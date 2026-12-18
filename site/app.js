@@ -4,8 +4,8 @@
 const TZ = "America/New_York";
 const isNew = (e) => e.first_seen > state.firstImport && e.first_seen >= addDays(today(), -7);
 const state = {
-  firstImport: "", token: null, events: [], flags: {}, history: [],
-  view: "tonight", search: "", categories: new Set(), showHidden: false,
+  firstImport: "", token: null, open: new Set(), events: [], flags: {}, history: [],
+  view: "upcoming", search: "", categories: new Set(), showHidden: false,
 };
 const $ = (id) => document.getElementById(id);
 
@@ -187,7 +187,6 @@ function visible() {
       if (!words.every((w) => text.includes(w))) return false;
     }
     switch (state.view) {
-      case "tonight": return onDay(e, t);
       case "weekend": return firstDay(e) <= wkEnd && lastDay(e) >= wkStart;
       case "new": return isNew(e);
       case "starred": return flag.star || flag.going || e.favorite;
@@ -196,46 +195,84 @@ function visible() {
   });
 }
 
-function card(e) {
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function row(e) {
   const flag = state.flags[e.id] || {};
-  const el = document.createElement("article");
-  el.className = "card" + (flag.hide ? " hidden-event" : "");
+  const r = el("div", "row" + (flag.hide ? " hidden-event" : "") + (flag.going ? " is-going" : ""));
 
-  const meta = document.createElement("div");
-  meta.className = "meta";
-  const time = document.createElement("span"); time.className = "time"; time.textContent = timeText(e);
-  const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = e.category_name;
-  meta.append(time, tag);
-  if (e.favorite) { const b = document.createElement("span"); b.className = "badge"; b.textContent = "★ favorite"; meta.append(b); }
-  if (isNew(e)) { const b = document.createElement("span"); b.className = "badge"; b.textContent = "new"; meta.append(b); }
-  if (e.status === "gone") { const b = document.createElement("span"); b.className = "badge"; b.textContent = "no longer listed"; meta.append(b); }
+  r.append(el("div", "time", timeText(e)));
 
-  const title = document.createElement("a");
-  title.className = "title"; title.href = e.url; title.target = "_blank"; title.rel = "noopener"; title.textContent = e.title;
-  const venue = document.createElement("div"); venue.className = "venue"; venue.textContent = e.venue;
-  el.append(meta, title, venue);
-  if (e.details) { const d = document.createElement("div"); d.className = "details"; d.textContent = e.details; el.append(d); }
+  const what = el("div", "what");
+  const title = el("a", "title", e.title);
+  title.href = e.url; title.target = "_blank"; title.rel = "noopener";
+  const sub = el("div", "sub");
+  sub.append(el("span", "venue", e.venue.split(",")[0]), el("span", "tag", e.category_name));
+  if (flag.going) sub.append(el("span", "badge going-badge", "✓ going"));
+  if (e.favorite) sub.append(el("span", "badge", "★ favorite"));
+  if (isNew(e)) sub.append(el("span", "badge", "new"));
+  if (e.status === "gone") sub.append(el("span", "badge", "no longer listed"));
+  what.append(title, sub);
 
-  const actions = document.createElement("div");
-  actions.className = "actions";
-  const toggle = (label, onLabel, field, extra = "") => {
-    const b = document.createElement("button");
-    b.textContent = flag[field] ? onLabel : label;
-    b.className = (flag[field] ? "on " : "") + extra;
-    b.onclick = () => setFlag(e.id, { [field]: !flag[field] });
-    return b;
-  };
+  const acts = el("div", "acts");
   if (state.view !== "history") {
-    actions.append(toggle("☆ Star", "★ Starred", "star"), toggle("Going?", "✓ Going", "going", "going"),
-      toggle("Hide", "Unhide", "hide"));
+    const star = el("button", "icon" + (flag.star ? " on" : ""), flag.star ? "★" : "☆");
+    star.title = flag.star ? "Unstar" : "Star";
+    star.setAttribute("aria-label", star.title);
+    star.onclick = () => setFlag(e.id, { star: !flag.star });
+    acts.append(star);
   }
-  const gcal = document.createElement("a");
-  gcal.href = googleLink(e); gcal.target = "_blank"; gcal.rel = "noopener"; gcal.textContent = "Add to Google Calendar";
-  const ics = document.createElement("button"); ics.textContent = ".ics"; ics.title = "Download for other calendar apps";
+  const gcal = el("a", "icon", "+");
+  gcal.href = googleLink(e); gcal.target = "_blank"; gcal.rel = "noopener";
+  gcal.title = "Add to Google Calendar"; gcal.setAttribute("aria-label", gcal.title);
+  const more = el("button", "icon", "⋯");
+  more.title = "More"; more.setAttribute("aria-label", "More options");
+  acts.append(gcal, more);
+
+  const panel = el("div", "panel");
+  panel.hidden = !state.open.has(e.id);
+  panel.append(el("div", "full-venue", e.venue));
+  if (e.details) panel.append(el("div", "details", e.details));
+  const buttons = el("div", "buttons");
+  if (state.view !== "history") {
+    const going = el("button", flag.going ? "on" : "", flag.going ? "✓ Going" : "Going?");
+    going.onclick = () => setFlag(e.id, { going: !flag.going });
+    const hide = el("button", "", flag.hide ? "Unhide" : "Hide");
+    hide.onclick = () => setFlag(e.id, { hide: !flag.hide });
+    buttons.append(going, hide);
+  }
+  const ics = el("button", "", "Download .ics");
   ics.onclick = () => downloadIcs(e);
-  actions.append(gcal, ics);
-  el.append(actions);
-  return el;
+  const link = el("a", "", "Event page ↗");
+  link.href = e.url; link.target = "_blank"; link.rel = "noopener";
+  buttons.append(ics, link);
+  panel.append(buttons);
+  more.onclick = () => {
+    panel.hidden = !panel.hidden;
+    panel.hidden ? state.open.delete(e.id) : state.open.add(e.id);
+  };
+
+  r.append(what, acts, panel);
+  return r;
+}
+
+function dayLabel(day) {
+  const label = el("div", "day-label");
+  const date = new Date(day + "T12:00:00Z");
+  const long = date.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+  const short = date.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+  const name = day === today() ? "Today" : day === addDays(today(), 1) ? "Tomorrow" : null;
+  const nameEl = el("span", "day-name");
+  nameEl.append(el("span", "long", name || long), el("span", "short", name === "Tomorrow" ? "Tmrw" : name || short));
+  label.append(nameEl,
+    el("span", "day-date", date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })));
+  if (day === today()) label.classList.add("is-today");
+  return label;
 }
 
 function render() {
@@ -249,14 +286,22 @@ function render() {
   }
   const days = [...groups.keys()].sort();
   if (state.view === "history") days.reverse();
-  const out = [];
-  for (const day of days) {
-    const h = document.createElement("h2"); h.className = "day"; h.textContent = dayHeading(day);
-    out.push(h, ...groups.get(day).map(card));
-  }
-  $("list").replaceChildren(...out);
-  const empty = { tonight: "Nothing on tonight.", new: "Nothing new this week.", starred: "No starred events yet.", history: "Nothing marked as going yet." };
+  $("list").replaceChildren(...days.map((day) => {
+    const section = el("section", "day");
+    const rows = el("div", "rows");
+    rows.append(...groups.get(day).map(row));
+    section.append(dayLabel(day), rows);
+    return section;
+  }));
+  const empty = { new: "Nothing new this week.", starred: "No starred events yet.", history: "Nothing marked as going yet." };
   setStatus(items.length ? "" : (empty[state.view] || "No matching events."));
+}
+
+// Keep the pinned day labels just under the header, whatever its height.
+function trackHeader() {
+  const set = () => document.documentElement.style.setProperty("--head", $("top").offsetHeight + "px");
+  new ResizeObserver(set).observe($("top"));
+  set();
 }
 
 // ------------------------------------------------------------ controls
@@ -274,6 +319,7 @@ $("views").onclick = async (event) => {
 $("search").oninput = (event) => { state.search = event.target.value; render(); };
 $("showHidden").onchange = (event) => { state.showHidden = event.target.checked; render(); };
 
+trackHeader();
 (async function start() {
   try { state.token = sessionStorage.getItem("token"); } catch (_) {}
   const config = await (await fetch("/api/config")).json();

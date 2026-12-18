@@ -58,6 +58,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 if not (ROOT / ".data" / "events.json").exists():
     sys.exit("No events yet. Run ./run.sh sync first.")
+PORT = int(os.environ.get("PORT", "8000"))
 mode = "real Google sign-in" if REAL_SIGN_IN else "test mode: no sign-in"
-print(f"Open http://localhost:8000  ({mode})", flush=True)
-ThreadingHTTPServer(("127.0.0.1", 8000), Handler).serve_forever()
+print(f"Open http://localhost:{PORT}  ({mode})", flush=True)
+ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
