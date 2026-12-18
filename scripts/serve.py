@@ -42,6 +42,11 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def end_headers(self):
+        # Google sign-in on plain-http localhost needs this (Google's setup guide).
+        self.send_header("Referrer-Policy", "no-referrer-when-downgrade")
+        super().end_headers()
+
     def do_GET(self):
         if self.path.startswith("/api/"):
             return self.api("GET")
