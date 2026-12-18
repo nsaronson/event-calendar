@@ -412,19 +412,7 @@ function row(e) {
   if (state.view !== "history") {
     const going = el("button", flag.going ? "on" : "", flag.going ? "✓ Going" : "Going?");
     going.onclick = () => setFlag(e.id, { going: !flag.going });
-    const hide = el("button", "", flag.hide ? "Unhide this date" : series ? "Hide this date" : "Hide");
-    hide.onclick = () => setFlag(e.id, { hide: !flag.hide });
-    buttons.append(going, hide);
-    if (series) {
-      const off = state.hiddenSeries.has(seriesKey(e));
-      const all = el("button", "", off ? "Unhide all dates" : `Hide all ${series.count} dates`);
-      all.onclick = () => toggleHidden("series", seriesKey(e));
-      buttons.append(all);
-    }
-    const venueOff = state.hiddenVenues.has(venueName(e));
-    const place = el("button", "", `${venueOff ? "Unhide" : "Hide everything at"} ${venueName(e)}`);
-    place.onclick = () => toggleHidden("venue", venueName(e));
-    buttons.append(place);
+    buttons.append(going, hideMenu(e, flag, series));
   }
   const ics = el("button", "", "Download .ics");
   ics.onclick = () => downloadIcs(e);
@@ -443,6 +431,42 @@ function row(e) {
   r.append(what, acts, panel);
   return r;
 }
+
+// One "Hide ▾" menu for the three ways to hide; each turns into "Unhide …" once used.
+function hideMenu(e, flag, series) {
+  const venue = venueName(e), key = seriesKey(e);
+  const seriesOff = state.hiddenSeries.has(key), venueOff = state.hiddenVenues.has(venue);
+  const anyOff = flag.hide || seriesOff || venueOff;
+  const menu = el("div", "hide-menu" + (anyOff ? " on" : ""));
+  const toggle = el("button", "menu-toggle", anyOff ? "Hidden ▾" : "Hide ▾");
+  toggle.type = "button";
+  toggle.setAttribute("aria-haspopup", "menu");
+  toggle.setAttribute("aria-expanded", "false");
+  const list = el("div", "menu-list");
+  list.setAttribute("role", "menu");
+  list.hidden = true;
+  const setOpen = (open) => { list.hidden = !open; toggle.setAttribute("aria-expanded", String(open)); };
+  toggle.onclick = () => setOpen(list.hidden);
+  menu.close = () => setOpen(false);
+  const choice = (text, act) => {
+    const b = el("button", "", text);
+    b.type = "button";
+    b.setAttribute("role", "menuitem");
+    b.onclick = () => { setOpen(false); act(); };
+    list.append(b);
+  };
+  choice(flag.hide ? "Unhide this event" : "Hide this event", () => setFlag(e.id, { hide: !flag.hide }));
+  if (series) choice(seriesOff ? "Unhide this series" : `Hide this series (${series.label.toLowerCase()})`,
+    () => toggleHidden("series", key));
+  choice(venueOff ? `Unhide all from ${venue}` : `Hide all from ${venue}`, () => toggleHidden("venue", venue));
+  menu.append(toggle, list);
+  return menu;
+}
+
+// Close an open Hide menu when tapping elsewhere.
+document.addEventListener("click", (event) => {
+  for (const m of document.querySelectorAll(".hide-menu")) if (!m.contains(event.target)) m.close();
+});
 
 function dayLabel(day) {
   const label = el("div", "day-label");

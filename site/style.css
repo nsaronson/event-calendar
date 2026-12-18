@@ -91,6 +91,21 @@ main { max-width: 860px; margin: 0 auto; padding: 0 16px 40px; }
   border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px;
   padding: 5px 10px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none;
 }
+.hide-menu { position: relative; }
+.buttons .menu-toggle {
+  border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  border-radius: 8px; padding: 5px 10px; font-size: 13px; cursor: pointer; user-select: none;
+}
+.buttons .hide-menu.on .menu-toggle { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.menu-list[hidden] { display: none; }
+.menu-list {
+  position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; min-width: 200px; max-width: 62vw;
+  display: flex; flex-direction: column; padding: 4px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+}
+.buttons .menu-list button { border: 0; text-align: left; white-space: normal; padding: 8px 10px; border-radius: 6px; background: transparent; }
+.buttons .menu-list button:hover { background: var(--chip); }
 .buttons .on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 
 .day-name .short { display: none; }
