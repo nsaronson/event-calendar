@@ -1,0 +1,173 @@
+# Everything you'd normally want to change lives in this file.
+# Preview changes:  ./run.sh preview      Publish them:  ./scripts/deploy.sh
+
+horizon_days = 270            # how far ahead to look
+calendar_prefix = "Going Out: "
+
+# Leave out events whose start time hasn't been announced (e.g. Red Sox games
+# months away). They appear automatically once a time is posted.
+hide_unknown_times = true
+
+# Titles containing any of these are dropped, from every source.
+exclude = ["parking", "suite rental", "gift card", "vip upgrade"]
+
+# Titles containing any of these get a star and #favorite.
+favorites = ["Aeronaut", "Satellite", "Winter Hill"]
+
+# ---------------------------------------------------------------- Categories
+# One Google Calendar per category, created the first time it has an event.
+#   Add:    new [categories.<key>] block.
+#   Rename: change `name`, keep the key.
+#   Remove: delete the block. Upcoming events are cleared from its calendar;
+#           the calendar itself stays until you delete it in Google.
+# `keywords` are only used for sources that host a mix (classify = true).
+
+[categories.comedy]
+name = "Comedy"
+keywords = ["comedy", "comedian", "comedians", "comic", "stand-up", "standup", "stand up", "improv", "sketch", "netflix special", "hilarious", "jokes", "snl", "saturday night live"]
+
+[categories.sports]
+name = "Sports"
+keywords = ["basketball", "hockey", "baseball", "soccer", "wrestling", "boxing"]
+
+[categories.music]
+name = "Live Music"
+keywords = ["music", "concert", "band", "album", "albums", "singer", "songwriter", "guitarist", "acoustic", "orchestra", "symphony", "grammy", "tribute", "vocalist", "songs", "reggae", "jazz", "rock", "billboard"]
+
+[categories.theater]
+name = "Theater"
+keywords = ["theatre", "broadway", "musical", "ballet", "opera", "playwright", "nutcracker"]
+
+[categories.trivia]
+name = "Trivia"
+keywords = ["trivia", "quiz", "pub quiz"]
+
+[categories.other]
+name = "Other"
+keywords = ["podcast", "podcasts", "true crime", "journalist", "lecture"]
+
+# Force a category when the keywords guess wrong (first match wins).
+[[overrides]]
+match = "jokers of magic"
+category = "other"
+
+# ------------------------------------------------------------------- Sources
+# category       category for everything here (or the fallback, with classify)
+# classify       true = pick a category per event using the keywords above
+# favorite       true = star everything from this source
+# exclude        extra title words to drop, for this source only
+# allow_empty    true = zero events is normal (off-season), so don't alert
+
+[sources.red-sox]
+type = "mlb"
+team_id = 111
+home_venue = "Fenway Park"    # leaves out spring training in Florida
+category = "sports"
+allow_empty = true
+
+[sources.bruins]
+type = "nhl"
+team = "BOS"
+category = "sports"
+allow_empty = true
+
+[sources.goofs]
+type = "goofs"
+category = "comedy"
+
+[sources.laugh-boston]
+type = "jsonld"               # any page with schema.org Event data
+url = "https://calendar.laughboston.com/"
+venue = "Laugh Boston"
+category = "comedy"
+
+[sources.wilbur]
+type = "wilbur"               # the Wilbur and Chevalier share a website system
+url = "https://thewilbur.com"
+venue = "The Wilbur, 246 Tremont St, Boston, MA"
+category = "other"
+classify = true
+
+[sources.chevalier]
+type = "wilbur"
+url = "https://chevaliertheatre.com"
+venue = "Chevalier Theatre, 30 Forest St, Medford, MA"
+category = "other"
+classify = true
+
+[sources.big-night-live]
+type = "big_night_live"
+category = "music"
+classify = true
+
+[sources.fenway-concerts]
+type = "fenway_concerts"
+category = "music"
+allow_empty = true
+
+# The Opera House, via the two companies that perform there.
+[sources.broadway-in-boston]
+type = "broadway_in_boston"
+theaters = ["Citizens Opera House"]   # add "Emerson Colonial Theatre" etc. for more
+category = "theater"
+
+[sources.boston-ballet]
+type = "boston_ballet"
+category = "theater"
+allow_empty = true
+
+# Trivia: weekly nights, only two weeks ahead so the calendar stays readable.
+[sources.trivia]
+type = "trivianearme"
+pages = ["boston", "brookline", "somerville-ma"]
+towns = ["Boston", "Cambridge", "Somerville", "Brookline", "Medford",
+         "Charlestown", "South Boston", "East Boston", "Brighton", "Allston",
+         "Dorchester", "Jamaica Plain", "Roxbury", "Back Bay"]
+category = "trivia"
+horizon_days = 14
+
+[sources.winter-hill-trivia]
+type = "weekly"
+title = "Trivia at Winter Hill Brewing"
+weekday = "thursday"
+# time = "19:00"              # not published; shown as all-day until set
+venue = "Winter Hill Brewing, 328 Broadway, Somerville, MA"
+url = "https://winterhillbrewing.com/"
+category = "trivia"
+horizon_days = 14
+
+# --------------------------------------------- Need your own Ticketmaster key
+# Skipped (existing events kept) until .secrets/keys.json has one.
+
+[sources.celtics]
+type = "ticketmaster"
+venue_names = ["TD Garden"]
+keyword = "Celtics"
+category = "sports"
+allow_empty = true
+
+[sources.orpheum]
+type = "ticketmaster"
+venue_names = ["Orpheum Theatre", "Orpheum Theatre Boston", "Orpheum Theatre-Boston"]
+city = "Boston"
+category = "music"
+classify = true
+
+[sources.house-of-blues]
+type = "ticketmaster"
+venue_names = ["Citizens House of Blues Boston", "House of Blues Boston"]
+category = "music"
+classify = true
+
+[sources.mgm-music-hall]
+type = "ticketmaster"
+venue_names = ["MGM Music Hall at Fenway"]
+category = "music"
+classify = true
+
+[sources.gillette]
+type = "ticketmaster"
+venue_names = ["Gillette Stadium"]
+classification = "music"      # concerts only, so no Patriots
+category = "music"
+allow_empty = true

@@ -1,0 +1,8 @@
+.secrets/
+.venv/
+build/
+.aws-sam/
+__pycache__/
+samconfig.toml
+.claude/settings.local.json
+.data/

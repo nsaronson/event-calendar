@@ -1,0 +1,81 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Collects local events every morning and publishes them to Google Calendar
+
+Parameters:
+  AlertEmail:
+    Type: String
+  SsmPrefix:
+    Type: String
+    Default: /social-calendar
+
+Resources:
+  Sync:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: build/
+      Handler: social_calendar.main.handler
+      Runtime: python3.13
+      Architectures: [arm64]
+      MemorySize: 512
+      Timeout: 900
+      Environment:
+        Variables:
+          SSM_PREFIX: !Ref SsmPrefix
+          ALERT_TOPIC: !Ref Alerts
+      EventInvokeConfig:
+        MaximumRetryAttempts: 0
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmPrefix}/*
+            - Effect: Allow
+              Action: ssm:PutParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmPrefix}/calendars
+            - Effect: Allow
+              Action: sns:Publish
+              Resource: !Ref Alerts
+      Events:
+        Daily:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: cron(0 6 * * ? *)
+            ScheduleExpressionTimezone: America/New_York
+            RetryPolicy:
+              MaximumRetryAttempts: 0
+
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${Sync}
+      RetentionInDays: 30
+
+  Alerts:
+    Type: AWS::SNS::Topic
+    Properties:
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlertEmail
+
+  # Covers crashes and timeouts; single broken sources are emailed by the code.
+  CrashAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The daily social calendar sync crashed
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref Sync
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+
+Outputs:
+  FunctionName:
+    Value: !Ref Sync
