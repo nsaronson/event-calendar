@@ -1,31 +1,56 @@
-# Social calendar
+# Going Out (social calendar)
 
 Every morning at 6:00 (Boston time) this collects events from the venues and
-teams in `config.toml` and saves them to a DynamoDB table. A website for
-searching, filtering and adding events to your calendar is next; see
-`docs/PLAN.md`.
+teams in `config.toml` into a DynamoDB table. A small website lets you browse
+them: Tonight, This weekend, Upcoming, New, Starred and Been to views, plus
+search, category filters, and star, hide and going. Each event has
+"Add to Google Calendar" and `.ics` buttons. You sign in with your Google
+account; only the accounts you list can get in.
+
+Plans and decisions: `docs/PLAN.md`.
 
 ## Everyday use
 Edit `config.toml`, then:
 
     ./run.sh preview            # show what would be saved
     ./run.sh preview wilbur     # just one source
-    ./run.sh sync               # save to .data/events.json on this computer
+    ./run.sh sync               # save to .data/ on this computer
+    ./scripts/serve.sh          # the website at http://127.0.0.1:8000 (no sign-in locally)
     ./run.sh test
-    ALERT_EMAIL=you@example.com ./scripts/deploy.sh
 
 - If a site breaks, its saved events stay and you get an email.
 - An event a venue stops listing is marked "gone", not deleted.
+- Events are deleted a year after they happen; ones you marked "going" are kept
+  in your Been to history permanently.
 - Every source is a venue's or listing site's own public page or feed whose
   terms allow this kind of personal, low-volume use. Gillette Stadium's,
   JamBase's and ESPN's terms forbid automated access, so they are not used.
+
+## Deploying to AWS
+You need working AWS credentials. Then:
+
+1. **First deploy** (creates everything and prints the site address):
+
+       ALERT_EMAIL=you@example.com SIGNIN_EMAILS=you@gmail.com ./scripts/deploy.sh
+
+   Confirm the alert subscription email AWS sends you.
+2. **Google sign-in** (about two minutes). At console.cloud.google.com:
+   - Create a project (or reuse one).
+   - Under *Google Auth Platform*, set it up as External, then **publish it to
+     production**. It only asks for name and email, so Google doesn't need to
+     review it.
+   - Under *Clients*, create a **Web application** client. In *Authorized
+     JavaScript origins*, add the site address from step 1 (and
+     `http://localhost:8000` if you like). No redirect URIs are needed.
+   - Copy the client ID.
+3. **Deploy again** with it:
+
+       ALERT_EMAIL=... SIGNIN_EMAILS=... GOOGLE_CLIENT_ID=xxxx.apps.googleusercontent.com ./scripts/deploy.sh
+
+Rerun the same command after any change.
 
 ## Ticketmaster sources
 Celtics, Orpheum, House of Blues, MGM Music Hall and Gillette concerts need
 your own key from developer.ticketmaster.com (*My Apps*, "Consumer Key"),
 saved as `.secrets/keys.json`: `{"ticketmaster": "YOUR_KEY"}`. Without one
 they're skipped.
-
-## Deploying
-With working AWS credentials, run the deploy command above, then confirm the
-alert subscription email.

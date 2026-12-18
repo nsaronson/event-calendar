@@ -1,0 +1,64 @@
+import json
+import os
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+from social_calendar import api
+from social_calendar.events import LocalStore, save
+from social_calendar.flags import LocalFlags
+from social_calendar.model import TZ, Event, SourceResult
+
+CONFIG = {"categories": {"comedy": {"name": "Comedy"}}}
+
+
+class ApiTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.events = LocalStore(Path(self.dir.name) / "e.json")
+        self.flags = LocalFlags(Path(self.dir.name) / "f.json")
+        soon = datetime.now(TZ) + timedelta(days=2)
+        self.show = Event("club", "1", "Show", soon, "Club", "https://e.com", category="comedy")
+        save(self.events, CONFIG, [SourceResult("club", [self.show])], datetime.now(timezone.utc))
+        env = {"DEV_USER": "me@example.com", "GOOGLE_CLIENT_ID": "app"}
+        self.env = patch.dict(os.environ, env)
+        self.env.start()
+        os.environ.pop("AWS_LAMBDA_FUNCTION_NAME", None)
+
+    def tearDown(self):
+        self.env.stop()
+        self.dir.cleanup()
+
+    def call(self, method, path, body=None, headers=None):
+        result = api.route(method, path, headers or {}, json.dumps(body) if body else "",
+                           events=self.events, flags=self.flags)
+        return result["statusCode"], json.loads(result["body"])
+
+    def test_events_and_flags(self):
+        status, data = self.call("GET", "/api/events")
+        self.assertEqual((status, [e["title"] for e in data["events"]]), (200, ["Show"]))
+        self.assertNotIn("hash", data["events"][0])
+        status, data = self.call("PUT", f"/api/flags/{self.show.key}", {"star": True, "going": True})
+        self.assertEqual(data["flag"]["event"]["title"], "Show")
+        self.assertEqual(self.call("GET", "/api/events")[1]["flags"][self.show.key]["star"], True)
+        self.assertEqual([e["title"] for e in self.call("GET", "/api/history")[1]["events"]], ["Show"])
+        self.call("PUT", f"/api/flags/{self.show.key}", {"star": False, "going": False})
+        self.assertEqual(self.flags.for_user("me@example.com"), {})
+
+    def test_bad_requests(self):
+        self.assertEqual(self.call("PUT", "/api/flags/" + "0" * 40, {"star": True})[0], 404)
+        self.assertEqual(self.call("PUT", f"/api/flags/{self.show.key}", ["x"])[0], 400)
+        self.assertEqual(self.call("GET", "/api/nope")[0], 404)
+
+    def test_sign_in_required_on_aws(self):
+        with patch.dict(os.environ, {"AWS_LAMBDA_FUNCTION_NAME": "f", "ALLOWED_EMAILS": "me@example.com"}):
+            self.assertEqual(self.call("GET", "/api/events")[0], 401)
+            self.assertFalse(self.call("GET", "/api/config")[1]["dev"])
+            bad = {"Authorization": "Bearer not.a.token"}
+            self.assertEqual(self.call("GET", "/api/events", headers=bad)[0], 401)
+
+    def test_lambda_event_shape(self):
+        event = {"requestContext": {"http": {"method": "GET"}}, "rawPath": "/api/config", "headers": {}}
+        self.assertEqual(api.handler(event, None)["statusCode"], 200)

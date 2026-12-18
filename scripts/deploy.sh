@@ -1,11 +1,18 @@
 #!/bin/sh
-# Usage: ALERT_EMAIL=you@example.com ./scripts/deploy.sh
-# Safe to rerun; do so after every config.toml change.
+# Usage:
+#   ALERT_EMAIL=you@example.com SIGNIN_EMAILS=you@gmail.com \
+#   GOOGLE_CLIENT_ID=xxxx.apps.googleusercontent.com ./scripts/deploy.sh
+# GOOGLE_CLIENT_ID can be left out on the very first deploy (see README).
+# Safe to rerun; do so after every change.
 set -eu
 cd "$(dirname "$0")/.."
 : "${ALERT_EMAIL:?Set ALERT_EMAIL to the address that should get failure alerts}"
+: "${SIGNIN_EMAILS:?Set SIGNIN_EMAILS to the Google account(s) allowed to sign in}"
 export AWS_REGION="${AWS_REGION:-us-east-1}" AWS_DEFAULT_REGION="${AWS_REGION:-us-east-1}"
+export SAM_CLI_TELEMETRY=0
 PREFIX=/social-calendar
+STACK=social-calendar
+AWS="uvx --from awscli aws"
 
 ./run.sh test
 rm -rf build && mkdir build
@@ -15,6 +22,15 @@ uv pip install --quiet --no-config --python 3.13 --target build tzdata
 
 uv run --no-project --python 3.13 --with boto3 python scripts/push_secrets.py "$PREFIX"
 uvx --from aws-sam-cli sam deploy \
-  --template-file template.yaml --stack-name social-calendar \
+  --template-file template.yaml --stack-name "$STACK" \
   --resolve-s3 --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset \
-  --parameter-overrides "AlertEmail=$ALERT_EMAIL" "SsmPrefix=$PREFIX"
+  --parameter-overrides "AlertEmail=$ALERT_EMAIL" "SsmPrefix=$PREFIX" \
+    "SignInEmails=$SIGNIN_EMAILS" "GoogleClientId=${GOOGLE_CLIENT_ID:-}"
+
+output() {
+  $AWS cloudformation describe-stacks --stack-name "$STACK" \
+    --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
+}
+$AWS s3 sync site/ "s3://$(output SiteBucket)/" --delete --exclude "_*"
+$AWS cloudfront create-invalidation --distribution-id "$(output DistributionId)" --paths "/*" >/dev/null
+echo "Site: $(output SiteUrl)"

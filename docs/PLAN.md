@@ -11,7 +11,7 @@ by category and with favorites marked.
 
 ## Where things stand
 
-Built and tested locally, **not yet live**. Website build step 1 (DynamoDB) is done.
+Built and tested locally, **not yet live**. Website build steps 1 to 4 are done: DynamoDB, the API with Google sign-in, the website, and stars, hides and "new" (all untested on AWS).
 
 - 12 sources are working, giving about 630 upcoming events with known times across 6
   categories.
@@ -111,6 +111,10 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-18 | The website is the product; Google gets "add to calendar" links only | Solves clutter; removes the Google API and its tokens |
 | 2026-12-18 | Sign in with Google (name and email only), restricted to my email | No passwords; simplest secure option |
 | 2026-12-18 | DynamoDB for events and personal flags | Needed for stars, hides, "new this week" and learning |
+| 2026-12-18 | Events expire a year after they happen; "going" ones are copied to a permanent history | Small table, without losing where I've been |
+| 2026-12-18 | Sign-in tokens checked in our code, against Google's public keys | No extra libraries or services; fully tested |
+| 2026-12-18 | Site and API share one CloudFront address | No cross-site setup; one origin for Google sign-in |
+| 2026-12-18 | "New" excludes everything from the very first collection | Otherwise the first week everything is "new" |
 
 ## Open questions
 
@@ -119,7 +123,8 @@ Mostly yes, for one person and roughly 20 sources:
 3. Ticketmaster: get our own key, or leave those five sources out?
 4. How should the calendars be used day to day? See "Fighting clutter".
 5. Website address: the free CloudFront address, or a custom domain?
-6. Past events: delete them, or keep a "been to" history?
+6. ~~Past events~~ Decided: deleted after a year, except ones marked "going", which are kept
+   in the Been to history.
 
 ## Proposal: a small website backed by DynamoDB
 
