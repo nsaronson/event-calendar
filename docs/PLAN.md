@@ -120,6 +120,14 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-18 | Hide a date, a whole series, or a venue; venue and series hides saved to the account | Clutter control without editing config |
 | 2026-12-18 | Added Lilypad (Squarespace page), Middle East (TicketWeb list on its site), Cantab (TuneHatch public show list), Jungle open mic (weekly) | Each venue's own published listing |
 | 2026-12-18 | Sources can be added on the website: event pages in a format already supported, weekly events, or reminders for later | Common cases need no code; the rest waits in a list |
+| 2026-12-18 | Our own 30-day login after one Google sign-in (signed with a secret in Parameter Store) | Google's lasts an hour; phones drop it constantly |
+| 2026-12-18 | Private calendar-feed link per person instead of one-time "add" copies | Time changes and cancellations reach your calendar by themselves |
+| 2026-12-18 | Change emails via Amazon SES for starred/going events | You find out before you show up at the wrong time |
+| 2026-12-18 | Sudden-drop guard and source health | A half-broken site can't quietly delete events |
+| 2026-12-18 | Merge the same show from two sources; prefer the venue's own listing | Overlap grows as sources are added (Ticketmaster, trivia sites) |
+| 2026-12-18 | Friends = everyone on the sign-in list; sharing on by default, can be turned off | Simplest version of "social"; no friend requests needed |
+| 2026-12-18 | Suggestions computed in the browser from your stars, history and friends | No extra data or services; explains every suggestion |
+| 2026-12-18 | Bruins switch to Ticketmaster automatically once there's a key; Cantab stays on TuneHatch | NHL data terms are unclear; TuneHatch's list is the venue's own public calendar |
 | 2026-12-18 | Not added: Remnant's calendar (Elfsight requires a widget token), the Jungle's full calendar (Eventbrite; needs your own Eventbrite key) | Don't get around access controls; Eventbrite's terms forbid scraping |
 
 ## Open questions

@@ -8,6 +8,7 @@ const state = {
   view: "upcoming", search: "", categories: new Set(), showHidden: false,
   home: null, maxMiles: 0,
   hiddenVenues: new Set(), hiddenSeries: new Set(), series: new Map(),
+  friends: {}, reasons: new Map(), feed: "", share: true, emails: true, dev: false,
   nextOnly: localStorage.getItem("nextOnly") === "1",
 };
 const $ = (id) => document.getElementById(id);
@@ -60,6 +61,13 @@ async function saveProfile(change) {
 
 function applySettings(data) {
   state.home = data.home || null;
+  if (data.feed) state.feed = data.feed;
+  if ("share" in data) state.share = data.share;
+  if ("emails" in data) state.emails = data.emails;
+  $("prefShare").checked = state.share;
+  $("prefEmails").checked = state.emails;
+  const feedUrl = location.origin + state.feed;
+  $("feedGoogle").href = "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent(feedUrl.replace(/^https?:/, "webcal:"));
   state.hiddenVenues = new Set(data.hidden_venues || []);
   state.hiddenSeries = new Set(data.hidden_series || []);
   showHome();
@@ -322,7 +330,7 @@ async function load() {
   setStatus("Loading…");
   try {
     const data = await api("/api/events");
-    state.events = data.events; state.flags = data.flags || {};
+    state.events = data.events; state.flags = data.flags || {}; state.friends = data.friends || {};
     applySettings(data);
     findSeries();
     // Everything from the very first collection isn't "new"; only later arrivals are.
@@ -349,9 +357,28 @@ async function setFlag(id, change) {
 
 // -------------------------------------------------------------- sign-in
 
-function saveToken(token) {
+// Google's sign-in lasts an hour; it's swapped once for our own 30-day login.
+function saveToken(token, expires) {
   state.token = token;
-  try { token ? sessionStorage.setItem("token", token) : sessionStorage.removeItem("token"); } catch (_) {}
+  try {
+    if (token) localStorage.setItem("session", JSON.stringify({ token, expires }));
+    else localStorage.removeItem("session");
+  } catch (_) {}
+}
+
+function storedToken() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("session") || "null");
+    if (saved && saved.expires * 1000 > Date.now() + 60e3) return saved.token;
+  } catch (_) {}
+  return null;
+}
+
+async function exchange(googleToken) {
+  const response = await fetch("/api/session", { method: "POST", headers: { Authorization: `Bearer ${googleToken}` } });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Sign-in didn't work.");
+  saveToken(data.session, data.expires);
 }
 
 function signOut() {
@@ -369,7 +396,10 @@ function loadGoogle(clientId) {
   script.onload = () => {
     google.accounts.id.initialize({
       client_id: clientId, auto_select: true, use_fedcm_for_prompt: true,
-      callback: (answer) => { saveToken(answer.credential); $("signin").hidden = true; load(); },
+      callback: async (answer) => {
+        try { await exchange(answer.credential); $("signin").hidden = true; load(); }
+        catch (error) { setStatus(error.message); }
+      },
     });
     google.accounts.id.renderButton($("gbutton"), { theme: "outline", size: "large", shape: "pill" });
     if (!state.token) { $("signin").hidden = false; setStatus(""); google.accounts.id.prompt(); }
@@ -451,6 +481,8 @@ function visible() {
       case "weekend": return firstDay(e) <= wkEnd && lastDay(e) >= wkStart;
       case "new": return isNew(e);
       case "starred": return flag.star || flag.going || e.favorite;
+      case "friends": return Boolean(state.friends[e.id]);
+      case "foryou": return state.reasons.has(e.id);
       default: return true;
     }
   });
@@ -501,11 +533,18 @@ function row(e) {
     badge.append(el("span", "repeat-text", ` ${series.label}`));
     sub.append(badge);
   }
+  const pals = state.view !== "history" ? state.friends[e.id] || [] : [];
   if (flag.going) sub.append(el("span", "badge going-badge", "✓ going"));
   if (e.favorite) sub.append(el("span", "badge", "★ favorite"));
   if (isNew(e)) sub.append(el("span", "badge", "new"));
   if (e.status === "gone") sub.append(el("span", "badge", "no longer listed"));
   what.append(title, sub);
+  if (pals.length) {
+    const going = pals.filter((p) => p.going), starred = pals.filter((p) => !p.going);
+    what.append(el("div", "friends-line", "👥 " + [going.length && `${names(going)} going`,
+      starred.length && `${names(starred)} starred`].filter(Boolean).join(" · ")));
+  }
+  if (state.view === "foryou" && state.reasons.get(e.id)) what.append(el("div", "reason", state.reasons.get(e.id)));
 
   const acts = el("div", "acts");
   if (state.view !== "history") {
@@ -601,7 +640,79 @@ function dayLabel(day) {
   return label;
 }
 
+// ---------------------------------------------------------- suggestions
+
+const PLAIN = new Set(("the a an and at with w vs live music night show presents present tour trivia comedy " +
+  "comedian special edition tickets party jazz band open mic karaoke dance the of in on for from " +
+  "brewing brewery company bar pub tavern restaurant kitchen club cafe lounge hall theatre theater boston " +
+  "cambridge somerville").split(" "));
+// Words that say who or what it is: not filler, not the venue's own name.
+const keyWords = (e) => {
+  const venue = new Set(venueName(e).toLowerCase().match(/[a-z0-9']+/g) || []);
+  return (e.title.toLowerCase().match(/[a-z0-9']{4,}/g) || []).filter((w) => !PLAIN.has(w) && !venue.has(w));
+};
+
+// Score upcoming events against what you've starred, gone to, and friends' plans.
+function suggest() {
+  state.reasons = new Map();
+  const liked = [];
+  for (const [id, flag] of Object.entries(state.flags)) {
+    if (!(flag.star || flag.going)) continue;
+    const e = state.events.find((x) => x.id === id) || (flag.event && { id, ...flag.event });
+    if (e) liked.push(e);
+  }
+  const likedIds = new Set(liked.map((e) => e.id));
+  const bySeries = new Map(liked.map((e) => [seriesKey(e), e]));
+  const byVenue = new Map();
+  const byCategory = new Map();
+  for (const e of liked) {
+    byVenue.set(venueName(e), (byVenue.get(venueName(e)) || 0) + 1);
+    byCategory.set(e.category_name, (byCategory.get(e.category_name) || 0) + 1);
+  }
+  // A shared word only counts if few different shows use it (a name, not "secret").
+  const spread = new Map();
+  for (const key of new Set(state.events.map(seriesKey))) {
+    const e = state.events.find((x) => seriesKey(x) === key);
+    for (const w of new Set(keyWords(e))) spread.set(w, (spread.get(w) || 0) + 1);
+  }
+  const rare = (w) => (spread.get(w) || 0) <= 3;
+  const likedWords = liked.map((e) => [e, new Set(keyWords(e).filter(rare))]);
+  for (const e of state.events) {
+    const flag = state.flags[e.id] || {};
+    if (likedIds.has(e.id) || flag.star || flag.going || isHidden(e)) continue;
+    let score = 0;
+    const why = [];
+    const same = bySeries.get(seriesKey(e));
+    if (same) { score += 5; why.push(`Another date of ${same.title}`); }
+    else {
+      // Alike: two uncommon words in common (a full name), or one title's key words all in the other.
+      const words = [...new Set(keyWords(e).filter(rare))];
+      const like = words.length && likedWords.find(([, set]) => {
+        const shared = words.filter((w) => set.has(w)).length;
+        return shared >= 2 || (shared && (shared === words.length || shared === set.size));
+      });
+      if (like) { score += 4; why.push(`Like ${like[0].title}`); }
+    }
+    const visits = byVenue.get(venueName(e)) || 0;
+    if (visits && !same) { score += Math.min(3, visits + 1); why.push(`At ${venueName(e)}, which you've starred before`); }
+    score += 2 * (byCategory.get(e.category_name) || 0) / (liked.length || 1);
+    const pals = state.friends[e.id] || [];
+    const going = pals.filter((p) => p.going);
+    if (going.length) { score += 3; why.push("Friends are going"); }
+    else if (pals.length) { score += 1; why.push("Friends starred it"); }
+    const away = distance(e);
+    if (away !== null && away <= 1.5) score += 1;
+    if (e.favorite) score += 1;
+    const text = why.filter((w) => !w.startsWith("Friends")).slice(0, 2).join(" · ");
+    if (score >= 3 && why.length) state.reasons.set(e.id, text);
+  }
+}
+
+const names = (people) => people.length <= 2 ? people.map((p) => p.name).join(" and ")
+  : `${people[0].name} and ${people.length - 1} others`;
+
 function render() {
+  if (state.view === "foryou") suggest();
   const items = visible();
   const groups = new Map();
   const t = today();
@@ -619,7 +730,11 @@ function render() {
     section.append(dayLabel(day), rows);
     return section;
   }));
-  const empty = { new: "Nothing new this week.", starred: "No starred events yet.", history: "Nothing marked as going yet." };
+  const empty = {
+    new: "Nothing new this week.", starred: "No starred events yet.", history: "Nothing marked as going yet.",
+    friends: "No friends' plans yet. Friends need to be added to the site's sign-in list.",
+    foryou: "Star a few things (or mark them going) and suggestions will show up here.",
+  };
   setStatus(items.length ? "" : (empty[state.view] || "No matching events."));
 }
 
@@ -649,7 +764,47 @@ $("nextOnly").onchange = (event) => {
   render();
 };
 $("distance").onchange = (event) => { state.maxMiles = Number(event.target.value) || 0; render(); };
+async function savePrefs(change, message) {
+  try {
+    applySettings(await send("/api/profile", "PUT", change));
+    $("settingsMessage").textContent = message || "Saved.";
+  } catch (error) { $("settingsMessage").textContent = error.message; }
+}
+$("prefEmails").onchange = (event) => savePrefs({ emails: event.target.checked });
+$("prefShare").onchange = (event) => savePrefs({ share: event.target.checked });
+$("feedCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText(location.origin + state.feed); $("settingsMessage").textContent = "Link copied."; }
+  catch (_) { prompt("Copy this link:", location.origin + state.feed); }
+};
+$("feedReset").onclick = () => {
+  if (confirm("Make a new link? The old one stops working, so calendars using it need the new one.")) {
+    savePrefs({ new_feed_link: true }, "New link made. Subscribe again with it.");
+  }
+};
+$("signOut").onclick = () => {
+  saveToken(null);
+  window.google?.accounts?.id?.disableAutoSelect();
+  location.reload();
+};
+
+async function loadHealth() {
+  try {
+    const { sources } = await send("/api/health", "GET");
+    $("healthList").replaceChildren(...sources.map((src) => {
+      const li = el("li", "health-" + src.status.replace(" ", "-"));
+      const last = src.last_ok ? new Date(src.last_ok).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "never";
+      const left = el("span", "");
+      left.append(el("strong", "", src.name), el("span", "muted",
+        src.status === "ok" ? ` · ${src.count} events · ${last}${src.count ? "" : " (none right now)"}` : ` · ${src.status}${src.problem ? ": " + src.problem : ""}`));
+      li.append(left);
+      return li;
+    }));
+  } catch (error) { $("healthList").replaceChildren(el("li", "", error.message)); }
+}
+
 $("homeButton").onclick = () => {
+  $("settingsMessage").textContent = "";
+  loadHealth();
   $("homeInput").value = state.home ? state.home.address : "";
   $("homeMessage").textContent = state.home ? `Found as: ${state.home.matched}` : "";
   $("homeClear").hidden = !state.home;
@@ -684,8 +839,10 @@ $("showHidden").onchange = (event) => { state.showHidden = event.target.checked;
 
 trackHeader();
 (async function start() {
-  try { state.token = sessionStorage.getItem("token"); } catch (_) {}
+  state.token = storedToken();
   const config = await (await fetch("/api/config")).json();
+  state.dev = config.dev;
+  $("signOut").hidden = config.dev;
   if (config.dev) { $("who").textContent = "local test mode"; return load(); }
   loadGoogle(config.client_id);
   if (state.token) load();

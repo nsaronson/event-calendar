@@ -1,12 +1,16 @@
 """The website's API, run as a Lambda behind a function URL (and locally by scripts/serve.py).
 
 GET  /api/config          sign-in settings (no sign-in needed)
-GET  /api/events          upcoming events, plus my flags
+POST /api/session         swap a Google sign-in (1 hour) for our own 30-day login
+GET  /api/feed/<t>.ics    my starred and going events as a calendar feed (the link is the key)
+GET  /api/events          upcoming events, my flags and settings, and what friends starred or are going to
+GET  /api/health          how each source did on its last runs
 PUT  /api/flags/<id>      change my flags on one event: {"star": true} etc.
 GET  /api/history         events I marked "going", including past ones
 PUT  /api/profile         change my settings; send only what changes:
                           {"address": "..."} home address ("" removes it),
-                          {"hidden_venues": [...]}, {"hidden_series": [...]}
+                          {"hidden_venues": [...]}, {"hidden_series": [...]},
+                          {"share": bool}, {"emails": bool}, {"new_feed_link": true}
 GET  /api/sources         sources and reminders added on the website, and the categories
 POST /api/sources/check   {"url": ...}: can this page be collected? with a preview
 POST /api/sources         add one ({"type": "jsonld" | "squarespace_events" | "weekly", ...});
@@ -20,9 +24,10 @@ import base64
 import json
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from .auth import AuthError, verify
+from . import auth, health, ics
+from .auth import AuthError
 from . import added
 from .collect import load_config, run_source
 from .events import get_store, is_upcoming, save
@@ -39,12 +44,40 @@ PUBLIC_FIELDS = (
 PROFILE = "profile"  # stored alongside flags, under this id instead of an event id
 
 
-def settings(profile: dict) -> dict:
+def settings(profile: dict, user: str) -> dict:
     return {
         "home": profile.get("home"),
         "hidden_venues": profile.get("hidden_venues", []),
         "hidden_series": profile.get("hidden_series", []),
+        "share": profile.get("share", True),
+        "emails": profile.get("emails", True),
+        "feed": f"/api/feed/{auth.feed_token(user, int(profile.get('feed_version', 0)), auth.secret())}.ics",
     }
+
+
+def allowed_emails() -> set[str]:
+    return {e.strip().lower() for e in os.environ.get("ALLOWED_EMAILS", "").split(",") if e.strip()}
+
+
+def on_aws() -> bool:
+    return bool(os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
+
+
+def friends_on(flags, user: str) -> dict[str, list[dict]]:
+    """For each event, the other people who starred it or are going (if they share)."""
+    found: dict[str, list[dict]] = {}
+    for other, marks in flags.everyone().items():
+        if other in (user, added.SITE):
+            continue
+        profile = marks.get(PROFILE, {})
+        if profile.get("share", True) is False:
+            continue
+        name = profile.get("name") or other.split("@")[0]
+        for event_id, flag in marks.items():
+            if event_id != PROFILE and (flag.get("star") or flag.get("going")):
+                found.setdefault(event_id, []).append(
+                    {"name": name, "going": bool(flag.get("going")), "star": bool(flag.get("star"))})
+    return found
 
 
 def split_profile(mine: dict) -> tuple[dict, dict]:
@@ -62,13 +95,14 @@ def reply(status: int, body) -> dict:
 
 def signed_in_user(headers: dict) -> str:
     dev_user = os.environ.get("DEV_USER")
-    if dev_user and not os.environ.get("AWS_LAMBDA_FUNCTION_NAME"):
+    if dev_user and not on_aws():
         return dev_user  # local testing only; never honoured on AWS
     token = headers.get("authorization", "").removeprefix("Bearer ").strip()
     if not token:
         raise AuthError("not signed in")
-    allowed = {e.strip().lower() for e in os.environ.get("ALLOWED_EMAILS", "").split(",") if e.strip()}
-    return verify(token, os.environ["GOOGLE_CLIENT_ID"], allowed)
+    if token.startswith("s1."):
+        return auth.read_session(token, auth.secret(), allowed_emails())
+    return auth.verify(token, os.environ["GOOGLE_CLIENT_ID"], allowed_emails())
 
 
 def route(method: str, path: str, headers: dict, body: str, events=None, flags=None) -> dict:
@@ -77,12 +111,32 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
             "client_id": os.environ.get("GOOGLE_CLIENT_ID", ""),
             "dev": bool(os.environ.get("DEV_USER")) and not os.environ.get("AWS_LAMBDA_FUNCTION_NAME"),
         })
-    try:
-        user = signed_in_user({k.lower(): v for k, v in headers.items()})
-    except AuthError as error:
-        return reply(401, {"error": str(error)})
     events = events or get_store()
     flags = flags or get_flags()
+    found = re.fullmatch(r"/api/feed/(f1\.[A-Za-z0-9_-]+\.\d+\.[A-Za-z0-9_-]+)\.ics", path)
+    if method == "GET" and found:
+        return calendar_feed(found.group(1), events, flags)
+    lower = {k.lower(): v for k, v in headers.items()}
+
+    if method == "POST" and path == "/api/session":
+        token = lower.get("authorization", "").removeprefix("Bearer ").strip()
+        try:
+            if os.environ.get("DEV_USER") and not on_aws():
+                who = {"email": os.environ["DEV_USER"], "name": "Me"}
+            else:
+                who = auth.verify_claims(token, os.environ["GOOGLE_CLIENT_ID"], allowed_emails())
+        except (AuthError, KeyError) as error:
+            return reply(401, {"error": str(error) or "not signed in"})
+        profile, _ = split_profile(flags.for_user(who["email"]))
+        if profile.get("name") != who["name"]:
+            flags.put(who["email"], PROFILE, {**profile, "name": who["name"]})
+        session, expires = auth.make_session(who["email"], who["name"], auth.secret())
+        return reply(200, {"session": session, "expires": expires, "user": who["email"], "name": who["name"]})
+
+    try:
+        user = signed_in_user(lower)
+    except AuthError as error:
+        return reply(401, {"error": str(error)})
 
     if method == "GET" and path == "/api/events":
         profile, mine = split_profile(flags.for_user(user))
@@ -93,7 +147,11 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
             if is_upcoming(e, now) and (e.get("status") == "active" or e["id"] in mine)
         ]
         listed.sort(key=lambda e: e["start"])
-        return reply(200, {"user": user, "events": listed, "flags": mine, **settings(profile)})
+        return reply(200, {"user": user, "events": listed, "flags": mine, **settings(profile, user),
+                           "friends": friends_on(flags, user)})
+
+    if method == "GET" and path == "/api/health":
+        return reply(200, {"sources": health.overview(flags, load_config())})
 
     found = re.fullmatch(r"/api/flags/([0-9a-f]{40})", path)
     if method == "PUT" and found:
@@ -117,6 +175,11 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
         except (ValueError, AssertionError):
             return reply(400, {"error": "expected a JSON object"})
         profile, _ = split_profile(flags.for_user(user))
+        for key in ("share", "emails"):
+            if key in change:
+                profile[key] = bool(change[key])
+        if change.get("new_feed_link"):
+            profile["feed_version"] = int(profile.get("feed_version", 0)) + 1
         for key in ("hidden_venues", "hidden_series"):
             if key in change:
                 names = change[key]
@@ -136,9 +199,9 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
                     return reply(400, {"error": "couldn't find that address; include the street number and town"})
                 profile["home"] = {"address": address, "matched": found["matched"],
                                    "geo": f"{found['lat']},{found['lon']}"}
-        profile = {k: v for k, v in profile.items() if v}
+        profile = {k: v for k, v in profile.items() if v or v is False}
         flags.put(user, PROFILE, profile or None)
-        return reply(200, settings(profile))
+        return reply(200, settings(profile, user))
 
     if path == "/api/sources" or path.startswith(("/api/sources/", "/api/reminders")):
         return sources_route(method, path, body, user, events, flags)
@@ -149,6 +212,31 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
         return reply(200, {"events": sorted(been, key=lambda e: e["start"], reverse=True)})
 
     return reply(404, {"error": "not found"})
+
+
+def calendar_feed(token: str, events, flags) -> dict:
+    """No sign-in header here (calendar apps can't send one); the signed link is the key."""
+    try:
+        user, version = auth.read_feed_token(token, auth.secret())
+    except AuthError:
+        return reply(404, {"error": "not found"})
+    profile, mine = split_profile(flags.for_user(user))
+    if user not in allowed_emails() and not (os.environ.get("DEV_USER") == user and not on_aws()):
+        return reply(404, {"error": "not found"})
+    if version != int(profile.get("feed_version", 0)):
+        return reply(404, {"error": "this link was replaced; copy the new one from Settings"})
+    now = datetime.now(timezone.utc)
+    stored = events.load()
+    wanted = []
+    for event_id, flag in mine.items():
+        if not (flag.get("star") or flag.get("going")):
+            continue
+        item = stored.get(event_id) or ({"id": event_id, **flag["event"]} if flag.get("event") else None)
+        if item and item["start"][:10] >= (now - timedelta(days=60)).date().isoformat():
+            wanted.append(item)
+    body = ics.feed(sorted(wanted, key=lambda i: i["start"]), "Going Out", now)
+    return {"statusCode": 200, "body": body, "headers": {
+        "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "private, max-age=900"}}
 
 
 def sources_route(method: str, path: str, body: str, user: str, events, flags) -> dict:

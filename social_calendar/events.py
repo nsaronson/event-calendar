@@ -59,8 +59,17 @@ def is_upcoming(item: dict, now: datetime) -> bool:
     return datetime.fromisoformat(item["start"]) > now
 
 
-def save(store, config: dict, results: list[SourceResult], now: datetime, only: set | None = None) -> Counter:
-    """Write what the sources found. With `only`, other sources' events are left alone."""
+WATCHED = ("start", "end", "title", "venue")
+
+
+def save(store, config: dict, results: list[SourceResult], now: datetime, only: set | None = None,
+         changes: list | None = None) -> Counter:
+    """Write what the sources found. With `only`, other sources' events are left alone.
+
+    If `changes` is a list, what changed about existing events is added to it
+    (for telling people about their plans).
+    """
+    changes = [] if changes is None else changes
     counts = Counter()
     today = now.astimezone(TZ).date().isoformat()
     untouchable = {r.name for r in results if not r.ok}
@@ -79,6 +88,10 @@ def save(store, config: dict, results: list[SourceResult], now: datetime, only: 
         elif old.get("hash") != item["hash"] or old.get("status") != "active":
             counts["back" if old.get("status") == "gone" else "updated"] += 1
             changed.append({**old, **item, "status": "active"})
+            if old.get("status") == "gone":
+                changes.append({"id": event_id, "kind": "back", "old": old, "new": item})
+            elif any(old.get(k) != item.get(k) for k in WATCHED):
+                changes.append({"id": event_id, "kind": "changed", "old": old, "new": item})
         else:
             counts["unchanged"] += 1
 
@@ -93,6 +106,7 @@ def save(store, config: dict, results: list[SourceResult], now: datetime, only: 
             continue
         changed.append({**old, "status": "gone", "gone_since": today})
         counts["gone"] += 1
+        changes.append({"id": event_id, "kind": "gone", "old": old, "new": None})
 
     store.write(changed)
     return counts

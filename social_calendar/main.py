@@ -6,7 +6,8 @@ from collections import Counter
 from datetime import datetime, timezone
 
 from .added import SITE, web_sources
-from .collect import collect, load_config
+from . import health, notify
+from .collect import collect, load_config, merge_duplicates
 from .flags import get_flags
 from .events import get_store, save
 from .geo import get_places, locate
@@ -40,11 +41,21 @@ def run() -> tuple[str, bool]:
     load_keys()
     results = collect(config, now)
     located = locate([e for r in results for e in r.events], config, get_places())
-    counts = save(get_store(), config, results, now)
+    merged = merge_duplicates(results, config)
+    flags = get_flags()
+    held = health.guard(results, flags, config)
+    changes: list = []
+    counts = save(get_store(), config, results, now, changes=changes)
+    health.record(results, flags, now, held)
+    try:
+        emailed = notify.send_all(changes, flags)
+    except Exception as error:  # a mail problem must not hide the collection report
+        emailed = f"failed ({type(error).__name__}: {error})"
     report = (
         summarise(results)
         + "\n\n" + ", ".join(f"{k}: {v}" for k, v in counts.items())
         + f"\nlocations: {located['found']} found, {located['missing']} missing"
+        + f"\nduplicates merged: {merged}; change emails: {emailed}"
     )
     return report, any(r.error for r in results)
 

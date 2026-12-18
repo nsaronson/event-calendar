@@ -30,8 +30,10 @@ Resources:
         Variables:
           SSM_PREFIX: !Ref SsmPrefix
           EVENTS_TABLE: !Ref Events
-          FLAGS_TABLE: !Ref Flags       # sources added on the website
+          FLAGS_TABLE: !Ref Flags       # web-added sources, source health, who to email
           ALERT_TOPIC: !Ref Alerts
+          NOTIFY_FROM: !Ref AlertEmail
+          SITE_URL: !Sub https://${Cdn.DomainName}
       EventInvokeConfig:
         MaximumRetryAttempts: 0
       Policies:
@@ -43,8 +45,14 @@ Resources:
               Action: [dynamodb:Scan, dynamodb:BatchWriteItem, dynamodb:PutItem]
               Resource: !GetAtt Events.Arn
             - Effect: Allow
-              Action: dynamodb:Query
+              Action: [dynamodb:Query, dynamodb:Scan, dynamodb:PutItem]
               Resource: !GetAtt Flags.Arn
+            - Effect: Allow
+              Action: ses:SendEmail
+              Resource: "*"
+              Condition:
+                StringEquals:
+                  ses:FromAddress: !Ref AlertEmail
             - Effect: Allow
               Action: sns:Publish
               Resource: !Ref Alerts
@@ -118,11 +126,14 @@ Resources:
               Action: [dynamodb:Scan, dynamodb:BatchWriteItem, dynamodb:PutItem]   # writes: new sources
               Resource: !GetAtt Events.Arn
             - Effect: Allow
-              Action: [dynamodb:Query, dynamodb:PutItem, dynamodb:DeleteItem]
+              Action: [dynamodb:Query, dynamodb:Scan, dynamodb:PutItem, dynamodb:DeleteItem]
               Resource: !GetAtt Flags.Arn
             - Effect: Allow
               Action: [ssm:GetParameter, ssm:PutParameter]   # venue-location cache
               Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmPrefix}/places
+            - Effect: Allow
+              Action: ssm:GetParameter                        # signs logins and feed links
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmPrefix}/session-secret
 
   # Since Oct 2025 a public function URL also needs lambda:InvokeFunction,
   # limited here to calls made through the URL.
@@ -245,6 +256,8 @@ Outputs:
     Value: !Ref Sync
   EventsTable:
     Value: !Ref Events
+  FlagsTable:
+    Value: !Ref Flags
   SiteBucket:
     Value: !Ref Site
   DistributionId:

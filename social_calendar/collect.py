@@ -1,6 +1,7 @@
 """Load the config, run every source, then filter and categorise the results."""
 from __future__ import annotations
 
+import os
 import re
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
@@ -52,6 +53,8 @@ def categorise(event: Event, source: dict, config: dict) -> str:
 
 def run_source(name: str, config: dict, window: Window) -> SourceResult:
     source = config["sources"][name]
+    if source.get("skip_if_env") and os.environ.get(source["skip_if_env"]):
+        return SourceResult(name, skipped=f"not needed: {source['skip_if_env']} is set, another source covers it")
     try:
         limit = min(window.days, source.get("horizon_days", window.days))
         found = SOURCE_TYPES[source["type"]](name, source, Window(window.now, limit))
@@ -82,3 +85,60 @@ def collect(config: dict, now: datetime) -> list[SourceResult]:
     window = Window(now, config["horizon_days"])
     with ThreadPoolExecutor(max_workers=6) as pool:
         return list(pool.map(lambda n: run_source(n, config, window), config["sources"]))
+
+
+# ------------------------------------------------------------ duplicates
+# The same show can come from two sources (a venue's own page and Ticketmaster,
+# or a bar's calendar and TriviaNearMe). Keep one copy, preferring the venue's
+# own listing over a general listing site, then the source listed first.
+
+LISTING_SITES = {"ticketmaster", "trivianearme"}
+FILLER = {"the", "a", "an", "and", "at", "with", "w", "vs", "live", "presents", "present", "tickets", "night", "show"}
+
+
+def words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in FILLER}
+
+
+def same_place(a: Event, b: Event) -> bool:
+    if a.geo and b.geo:
+        from .geo import miles
+
+        return miles(a.geo, b.geo) < 0.15
+    return words(a.venue.split(",")[0]) & words(b.venue.split(",")[0]) != set()
+
+
+def same_show(a: Event, b: Event) -> bool:
+    if a.start != b.start or not same_place(a, b):
+        return False
+    venue_words = words(a.venue.split(",")[0]) | words(b.venue.split(",")[0])
+    x, y = words(a.title) - venue_words, words(b.title) - venue_words
+    if not x or not y:  # e.g. "Trivia at X" vs "Trivia Night": the time and place already match
+        return True
+    return len(x & y) / len(x | y) >= 0.5 or x <= y or y <= x
+
+
+def merge_duplicates(results: list[SourceResult], config: dict) -> int:
+    order = list(config["sources"])
+
+    def rank(result):
+        kind = config["sources"].get(result.name, {}).get("type")
+        place = order.index(result.name) if result.name in order else len(order)
+        return (kind in LISTING_SITES, place)
+
+    kept: dict = {}
+    merged = 0
+    for result in sorted((r for r in results if r.ok), key=rank):
+        unique = []
+        for event in result.events:
+            slot = kept.setdefault(event.start, [])
+            twin = next((k for k in slot if k.source != event.source and same_show(k, event)), None)
+            if twin:
+                twin.details = twin.details or event.details
+                twin.geo = twin.geo or event.geo
+                merged += 1
+            else:
+                slot.append(event)
+                unique.append(event)
+        result.events = unique
+    return merged

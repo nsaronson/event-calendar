@@ -78,6 +78,9 @@ type = "nhl"
 team = "BOS"
 category = "sports"
 allow_empty = true
+# The NHL's own data has unclear terms for automated use; once there's a
+# Ticketmaster key, "bruins-ticketmaster" (below) is used instead.
+skip_if_env = "TICKETMASTER_API_KEY"
 
 [sources.goofs]
 type = "goofs"
@@ -197,6 +200,13 @@ horizon_days = 28
 type = "ticketmaster"
 venue_names = ["TD Garden"]
 keyword = "Celtics"
+category = "sports"
+allow_empty = true
+
+[sources.bruins-ticketmaster]
+type = "ticketmaster"
+venue_names = ["TD Garden"]
+keyword = "Bruins"
 category = "sports"
 allow_empty = true
 

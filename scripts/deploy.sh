@@ -21,6 +21,17 @@ find build -name __pycache__ -prune -exec rm -rf {} +
 uv pip install --quiet --no-config --python 3.13 --target build tzdata
 
 uv run --no-project --python 3.13 --with boto3 python scripts/push_secrets.py "$PREFIX"
+
+# Change emails go out through Amazon SES. Until SES lets this account email
+# anyone, each address must be verified once (SES emails a link to click).
+for address in $(echo "$ALERT_EMAIL,$SIGNIN_EMAILS" | tr ',' ' '); do
+  state=$($AWS ses get-identity-verification-attributes --identities "$address" \
+    --query "VerificationAttributes.\"$address\".VerificationStatus" --output text)
+  if [ "$state" != "Success" ]; then
+    $AWS ses verify-email-identity --email-address "$address"
+    echo "Sent an SES verification email to $address (click the link in it)"
+  fi
+done
 uvx --from aws-sam-cli sam deploy \
   --template-file template.yaml --stack-name "$STACK" \
   --resolve-s3 --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset \

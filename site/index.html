@@ -18,7 +18,9 @@
     <button data-view="upcoming" class="on">All upcoming</button>
     <button data-view="weekend">This weekend</button>
     <button data-view="new">New</button>
+    <button data-view="foryou">For you</button>
     <button data-view="starred">Starred</button>
+    <button data-view="friends">Friends</button>
     <button data-view="history">Been to</button>
   </nav>
   <div class="filters">
@@ -61,10 +63,24 @@
     <h2 class="second">Hidden venues and series</h2>
     <p id="hiddenNone" class="hint">Nothing hidden. Use ⋯ on an event to hide a venue or every date of a series.</p>
     <ul id="hiddenList" class="hidden-list"></ul>
+    <h2 class="second">Your calendar feed</h2>
+    <p class="hint">Subscribe once: your starred and going events appear in your calendar and stay up to date, including time changes and cancellations. The link is private; anyone with it can see those events.</p>
+    <div class="buttons">
+      <a id="feedGoogle" target="_blank" rel="noopener">Add to Google Calendar ↗</a>
+      <button type="button" id="feedCopy">Copy link</button>
+      <button type="button" id="feedReset">Make a new link</button>
+    </div>
+    <h2 class="second">Emails and friends</h2>
+    <label class="check"><input type="checkbox" id="prefEmails"> Email me when something I starred or am going to changes or is cancelled</label>
+    <label class="check"><input type="checkbox" id="prefShare"> Show my stars and plans to friends on this site</label>
     <h2 class="second">Sources</h2>
     <p class="hint">Add a venue's events page or a weekly event, or note one down for later.</p>
     <div class="buttons"><button type="button" id="openSources">Add or suggest a source…</button></div>
+    <h2 class="second">Source health</h2>
+    <ul id="healthList" class="hidden-list health"></ul>
+    <p id="settingsMessage" class="hint" role="status"></p>
     <div class="buttons end">
+      <button type="button" id="signOut">Sign out</button>
       <button type="button" id="homeCancel">Done</button>
     </div>
   </form>

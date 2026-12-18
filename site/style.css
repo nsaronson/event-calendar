@@ -199,3 +199,14 @@ main { max-width: 860px; margin: 0 auto; padding: 0 16px 40px; }
 #reminderList, #addedList { max-height: none; overflow: visible; }
 .reminder strong, .reminder a, .reminder .muted { display: block; }
 .reminder .muted { margin-top: 2px; }
+
+/* Friends, suggestions, settings */
+.friends-line { font-size: 12px; color: var(--accent); font-weight: 600; margin-top: 2px; }
+.reason { font-size: 12px; color: var(--accent); margin-top: 3px; }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; margin: 6px 0; }
+.home-dialog .check input { width: auto; flex: none; padding: 0; margin-top: 3px; }
+.health li { font-size: 13px; }
+.health .muted { color: var(--muted); }
+.health-failing strong { color: #d0453a; }
+.health-skipped strong, .health-never-run strong { color: var(--muted); }
+#healthList { max-height: none; }

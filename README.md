@@ -28,6 +28,32 @@ Edit `config.toml`, then:
   terms allow this kind of personal, low-volume use. Gillette Stadium's,
   JamBase's and ESPN's terms forbid automated access, so they are not used.
 
+## What the site does for you
+- **Stays signed in** for 30 days after one Google sign-in. Settings → Sign out.
+- **Calendar feed** (Settings): subscribe once in Google Calendar; your starred
+  and going events stay in sync, including time changes and cancellations.
+  "Make a new link" retires the old one.
+- **Change emails**: if something you starred or are going to changes time,
+  is renamed, moves or disappears from the venue's listing, you get one email
+  listing the changes. Off switch in Settings.
+- **For you**: suggestions from what you've starred and gone to (more dates of
+  the same show, the same performer, venues you like, what friends are going to).
+- **Friends**: everyone on the sign-in list sees each other's stars and
+  "going" (Friends view), unless they switch sharing off in Settings.
+- **Source health** (Settings): when each source last worked and how many
+  events it found. If a source suddenly finds far fewer events than usual, its
+  saved events are kept and you get an alert; if the lower number holds for 3
+  days it's accepted.
+- **Duplicates**: the same show from two sources is shown once, preferring the
+  venue's own listing.
+
+## Adding friends
+1. Add their Gmail address to `SIGNIN_EMAILS` (comma-separated) and redeploy.
+2. While the Google sign-in app is in Testing, also add them under Google
+   Auth Platform → Audience → Test users.
+3. The deploy asks Amazon SES to verify each address (they get a link to
+   click) so change emails can reach them.
+
 ## Adding sources from the website
 Settings → **Add or suggest a source…**
 - Paste a venue's events page. It's checked (robots.txt, then whether its
@@ -65,6 +91,14 @@ You need working AWS credentials. Then:
        ALERT_EMAIL=... SIGNIN_EMAILS=... GOOGLE_CLIENT_ID=xxxx.apps.googleusercontent.com ./scripts/deploy.sh
 
 Rerun the same command after any change.
+
+4. **Once, after the first deploy**: copy what's on this computer (stars,
+   home address, hidden venues, sources and reminders added on the site) to AWS:
+
+       ./scripts/copy-local-data.sh
+
+5. Click the Amazon SES verification link emailed to each address, or change
+   emails can't be sent.
 
 ## Ticketmaster sources
 Celtics, Orpheum, House of Blues, MGM Music Hall and Gillette concerts need

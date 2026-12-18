@@ -24,6 +24,9 @@ class LocalFlags:
     def for_user(self, user: str) -> dict[str, dict]:
         return self._all().get(user, {})
 
+    def everyone(self) -> dict[str, dict[str, dict]]:
+        return self._all()
+
     def put(self, user: str, event_id: str, flag: dict | None) -> None:
         data = self._all()
         mine = data.setdefault(user, {})
@@ -54,6 +57,18 @@ class DynamoFlags:
                 break
             query["ExclusiveStartKey"] = page["LastEvaluatedKey"]
         return {i["event_id"]: {k: v for k, v in i.items() if k not in ("user", "event_id")} for i in items}
+
+    def everyone(self) -> dict[str, dict[str, dict]]:
+        """Every user's flags. The table is small: a few people, a few hundred marks."""
+        found, scan = {}, {}
+        while True:
+            page = self.table.scan(**scan)
+            for i in page["Items"]:
+                found.setdefault(i["user"], {})[i["event_id"]] = {
+                    k: v for k, v in i.items() if k not in ("user", "event_id")}
+            if "LastEvaluatedKey" not in page:
+                return found
+            scan["ExclusiveStartKey"] = page["LastEvaluatedKey"]
 
     def put(self, user: str, event_id: str, flag: dict | None) -> None:
         if flag:
