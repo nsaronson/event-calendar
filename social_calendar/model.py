@@ -31,8 +31,8 @@ class Event:
         return self.start.astimezone(TZ).date() if self.timed else self.start
 
     @property
-    def google_id(self) -> str:
-        # Hex digits are a subset of the characters Google allows in event ids.
+    def key(self) -> str:
+        # Stable across runs, so the same show always maps to the same saved item.
         return hashlib.sha256(f"{self.source}|{self.uid}".encode()).hexdigest()[:40]
 
     @property

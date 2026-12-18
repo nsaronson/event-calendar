@@ -1,0 +1,143 @@
+"""The saved list of events: DynamoDB on AWS, a JSON file on this computer.
+
+Each event is one item, keyed by `id`. Rules when saving a day's results:
+- New event: added, with `first_seen` set to today (this powers "new this week").
+- Changed event (time, title, category...): updated; `first_seen` is kept.
+- Event a working source stopped listing: marked `status = "gone"`, not deleted,
+  so stars and hides attached to it survive if it comes back.
+- Sources that failed or were skipped: their events are left untouched.
+- Past events are never changed, and expire a year after they happen.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from collections import Counter
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from .model import TZ, Event, SourceResult
+
+LOCAL = Path(__file__).resolve().parent.parent / ".data" / "events.json"
+KEEP_PAST_DAYS = 365
+CONTENT = ("source", "title", "start", "end", "all_day", "venue", "url", "details", "category", "favorite")
+
+
+def to_item(event: Event, config: dict) -> dict:
+    def text(value):
+        return value.isoformat() if value is not None else None
+
+    item = {
+        "id": event.key,
+        "source": event.source,
+        "title": event.title,
+        "start": text(event.start),
+        "end": text(event.end) if event.end else None,
+        "all_day": not event.timed,
+        "venue": event.venue,
+        "url": event.url,
+        "details": event.details,
+        "category": event.category,
+        "category_name": config["categories"][event.category]["name"],
+        "favorite": event.favorite,
+    }
+    item["hash"] = hashlib.sha256(
+        json.dumps({k: item[k] for k in CONTENT}, sort_keys=True).encode()
+    ).hexdigest()[:16]
+    last = event.last_day + timedelta(days=KEEP_PAST_DAYS)
+    item["expires_at"] = int(datetime(last.year, last.month, last.day, tzinfo=TZ).timestamp())
+    return item
+
+
+def is_upcoming(item: dict, now: datetime) -> bool:
+    if item["all_day"]:
+        last = item.get("end") or item["start"]
+        return date.fromisoformat(last[:10]) >= now.astimezone(TZ).date()
+    return datetime.fromisoformat(item["start"]) > now
+
+
+def save(store, config: dict, results: list[SourceResult], now: datetime) -> Counter:
+    counts = Counter()
+    today = now.astimezone(TZ).date().isoformat()
+    untouchable = {r.name for r in results if not r.ok}
+    existing = store.load()
+    changed = []
+    wanted = {}
+    for result in results:
+        for event in result.events:
+            wanted[event.key] = to_item(event, config)
+
+    for event_id, item in wanted.items():
+        old = existing.get(event_id)
+        if old is None:
+            changed.append({**item, "status": "active", "first_seen": today})
+            counts["added"] += 1
+        elif old.get("hash") != item["hash"] or old.get("status") != "active":
+            counts["back" if old.get("status") == "gone" else "updated"] += 1
+            changed.append({**old, **item, "status": "active"})
+        else:
+            counts["unchanged"] += 1
+
+    for event_id, old in existing.items():
+        if (
+            event_id in wanted
+            or old.get("status") == "gone"
+            or old["source"] in untouchable
+            or not is_upcoming(old, now)
+        ):
+            continue
+        changed.append({**old, "status": "gone", "gone_since": today})
+        counts["gone"] += 1
+
+    store.write(changed)
+    return counts
+
+
+class LocalStore:
+    def __init__(self, path: Path = LOCAL):
+        self.path = path
+
+    def load(self) -> dict[str, dict]:
+        if not self.path.exists():
+            return {}
+        return {i["id"]: i for i in json.loads(self.path.read_text())}
+
+    def write(self, items: list[dict]) -> None:
+        if not items:
+            return
+        everything = self.load()
+        everything.update({i["id"]: i for i in items})
+        now = datetime.now(TZ).timestamp()
+        kept = [i for i in everything.values() if i.get("expires_at", now + 1) > now]
+        self.path.parent.mkdir(exist_ok=True)
+        self.path.write_text(json.dumps(sorted(kept, key=lambda i: i["start"]), indent=1))
+
+
+class DynamoStore:
+    def __init__(self, table_name: str, table=None):
+        if table is None:
+            import boto3
+
+            table = boto3.resource("dynamodb").Table(table_name)
+        self.table = table
+
+    def load(self) -> dict[str, dict]:
+        items, query = [], {}
+        while True:
+            page = self.table.scan(**query)
+            items += page["Items"]
+            if "LastEvaluatedKey" not in page:
+                return {i["id"]: i for i in items}
+            query["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+
+    def write(self, items: list[dict]) -> None:
+        with self.table.batch_writer() as batch:
+            for item in items:
+                # DynamoDB can't store None; leaving the field out means the same.
+                batch.put_item(Item={k: v for k, v in item.items() if v is not None})
+
+
+def get_store():
+    table = os.environ.get("EVENTS_TABLE")
+    return DynamoStore(table) if table else LocalStore()

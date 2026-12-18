@@ -11,10 +11,13 @@ by category and with favorites marked.
 
 ## Where things stand
 
-Built and tested locally, **not yet live**: Google sign-in and AWS deploy are still to do.
+Built and tested locally, **not yet live**. Website build step 1 (DynamoDB) is done.
 
-- 12 sources are working, giving about 700 upcoming events across 6 categories.
-- Publishing to Google is tested only against a stand-in for Google, not the real thing.
+- 12 sources are working, giving about 630 upcoming events with known times across 6
+  categories.
+- Events are saved to DynamoDB on AWS, or `.data/events.json` locally, with first-seen dates
+  and a "gone" status.
+- Publishing to Google Calendar has been removed.
 - The Ticketmaster sources are on hold (see Decisions).
 
 | Category | Sources |

@@ -1,0 +1,112 @@
+import tempfile
+import unittest
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+from social_calendar.events import DynamoStore, LocalStore, save
+from social_calendar.model import TZ, Event, SourceResult
+
+NOW = datetime(2027, 1, 10, 12, tzinfo=timezone.utc)
+CONFIG = {"categories": {"comedy": {"name": "Comedy"}, "music": {"name": "Live Music"}}}
+
+
+def show(uid="1", category="comedy", start=None, title="Show"):
+    start = start or (NOW + timedelta(days=5)).astimezone(TZ)
+    return Event("club", uid, title, start, "Club", "https://example.com", category=category)
+
+
+class SaveTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.store = LocalStore(Path(self.dir.name) / "events.json")
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def go(self, *events, now=NOW, **result):
+        return save(self.store, CONFIG, [SourceResult("club", list(events), **result)], now)
+
+    def item(self, uid="1"):
+        return self.store.load()[show(uid).key]
+
+    def test_adds_once(self):
+        self.assertEqual(self.go(show())["added"], 1)
+        self.assertEqual(self.go(show())["unchanged"], 1)
+        self.assertEqual(self.item()["first_seen"], "2027-01-10")
+
+    def test_update_keeps_first_seen(self):
+        self.go(show())
+        self.assertEqual(self.go(show(title="New"), now=NOW + timedelta(days=1))["updated"], 1)
+        self.assertEqual((self.item()["title"], self.item()["first_seen"]), ("New", "2027-01-10"))
+
+    def test_dropped_event_is_marked_gone_then_can_return(self):
+        self.go(show("1"), show("2"))
+        self.assertEqual(self.go(show("1"))["gone"], 1)
+        self.assertEqual(self.item("2")["status"], "gone")
+        self.assertEqual(self.go(show("1"), show("2"))["back"], 1)
+        self.assertEqual(self.item("2")["status"], "active")
+
+    def test_failed_or_skipped_source_keeps_events(self):
+        self.go(show())
+        self.go(error="site down")
+        self.go(skipped="no key")
+        self.assertEqual(self.item()["status"], "active")
+
+    def test_past_events_are_left_alone(self):
+        self.go(show())
+        self.go(now=NOW + timedelta(days=6))
+        self.assertEqual(self.item()["status"], "active")
+
+    def test_category_change_is_an_update(self):
+        self.go(show())
+        self.go(show(category="music"))
+        self.assertEqual((self.item()["category"], self.item()["category_name"]), ("music", "Live Music"))
+
+    def test_multi_day_run(self):
+        run = show(start=date(2027, 1, 5))
+        run.end = date(2027, 1, 24)
+        self.go(run)
+        self.assertEqual((self.item()["start"], self.item()["end"], self.item()["all_day"]),
+                         ("2027-01-05", "2027-01-24", True))
+        self.go(now=NOW + timedelta(days=3))  # still running, so dropping it counts
+        self.assertEqual(self.item()["status"], "gone")
+
+
+class FakeTable:
+    def __init__(self):
+        self.items, self.pages = {}, 0
+
+    def scan(self, **query):
+        self.pages += 1
+        items = sorted(self.items.values(), key=lambda i: i["id"])
+        start = query.get("ExclusiveStartKey", {}).get("id", "")
+        page = [i for i in items if i["id"] > start][:2]  # tiny pages to test paging
+        more = len([i for i in items if i["id"] > start]) > 2
+        return {"Items": page, **({"LastEvaluatedKey": {"id": page[-1]["id"]}} if more else {})}
+
+    def batch_writer(self):
+        table = self
+
+        class Batch:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def put_item(self, Item):
+                assert None not in Item.values()
+                table.items[Item["id"]] = Item
+
+        return Batch()
+
+
+class DynamoStoreTest(unittest.TestCase):
+    def test_round_trip_with_paging(self):
+        table = FakeTable()
+        store = DynamoStore("t", table)
+        events = [show(str(n)) for n in range(5)]
+        save(store, CONFIG, [SourceResult("club", events)], NOW)
+        self.assertEqual(len(store.load()), 5)
+        self.assertGreater(table.pages, 2)
+        self.assertNotIn("end", next(iter(table.items.values())))  # None fields left out
