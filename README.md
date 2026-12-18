@@ -28,6 +28,19 @@ Edit `config.toml`, then:
   terms allow this kind of personal, low-volume use. Gillette Stadium's,
   JamBase's and ESPN's terms forbid automated access, so they are not used.
 
+## Adding sources from the website
+Settings → **Add or suggest a source…**
+- Paste a venue's events page. It's checked (robots.txt, then whether its
+  events can be read on their own: schema.org event data or a Squarespace
+  events page) and shows a preview. **Add source** collects it straight away
+  and every morning after that.
+- **Add a weekly event** for regular nights (trivia, open mics).
+- Anything else: **Save as a reminder**. `./run.sh reminders` lists them, so
+  they can be added by hand later.
+
+Only add sites whose terms allow automated reading; the app can check
+robots.txt but not a site's terms.
+
 ## Deploying to AWS
 You need working AWS credentials. Then:
 

@@ -196,7 +196,10 @@ def wilbur(name: str, settings: dict, window: Window) -> list[Event]:
 
 def jsonld(name: str, settings: dict, window: Window) -> list[Event]:
     """Any page that embeds schema.org Event data."""
-    page = fetch(settings["url"])
+    return parse_jsonld(name, settings, fetch(settings["url"]))
+
+
+def parse_jsonld(name: str, settings: dict, page: str) -> list[Event]:
     events = []
 
     def visit(node):
@@ -241,8 +244,8 @@ def jsonld(name: str, settings: dict, window: Window) -> list[Event]:
             )
         )
 
-    for block in re.findall(r'<script type="application/ld\+json"[^>]*>(.*?)</script>', page, re.S):
-        visit(json.loads(block))
+    for block in ld_blocks(page):
+        visit(block)
     return events
 
 
@@ -588,8 +591,11 @@ def boston_ballet(name: str, settings: dict, window: Window) -> list[Event]:
 
 def squarespace_events(name: str, settings: dict, window: Window) -> list[Event]:
     """A Squarespace events page (the normal page, not its blocked JSON view)."""
+    return parse_squarespace(name, settings, fetch(settings["url"]), window)
+
+
+def parse_squarespace(name: str, settings: dict, page: str, window: Window) -> list[Event]:
     base = settings["url"]
-    page = fetch(base)
     articles = re.findall(r'<article class="eventlist-event eventlist-event--upcoming.*?</article>', page, re.S)
     if "eventlist" not in page:
         raise ValueError("no Squarespace event list on the page; the site may have changed")

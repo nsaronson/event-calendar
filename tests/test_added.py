@@ -1,0 +1,114 @@
+import json
+import os
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+from social_calendar import added, api
+from social_calendar.collect import load_config
+from social_calendar.events import LocalStore
+from social_calendar.flags import LocalFlags
+from social_calendar.model import TZ
+
+NOW = datetime.now(timezone.utc)
+SOON = (NOW + timedelta(days=3)).astimezone(TZ).replace(hour=20, minute=0, second=0, microsecond=0)
+LD_PAGE = (
+    '<meta property="og:site_name" content="The Little Club">'
+    '<script type="application/ld+json">'
+    + json.dumps([{"@type": "MusicEvent", "name": "Band", "startDate": SOON.isoformat(), "url": "https://c.example/band"}])
+    + "</script>"
+)
+
+
+def fake_fetch(pages):
+    def fetch(url, limit=0):
+        if url not in pages:
+            import urllib.error
+
+            raise urllib.error.HTTPError(url, 404, "nope", {}, None)
+        return url, pages[url]
+    return fetch
+
+
+class CheckTest(unittest.TestCase):
+    def test_finds_schema_events(self):
+        with patch.object(added, "safe_fetch", fake_fetch({"https://c.example/shows": LD_PAGE})):
+            found = added.check("https://c.example/shows", NOW)
+        self.assertEqual((found["ok"], found["type"], found["count"], found["name"]),
+                         (True, "jsonld", 1, "The Little Club"))
+
+    def test_respects_robots(self):
+        pages = {"https://c.example/shows": LD_PAGE, "https://c.example/robots.txt": "User-agent: *\nDisallow: /"}
+        with patch.object(added, "safe_fetch", fake_fetch(pages)):
+            found = added.check("https://c.example/shows", NOW)
+        self.assertFalse(found["ok"])
+        self.assertIn("robots.txt", found["reason"])
+
+    def test_nothing_readable_suggests_a_reminder(self):
+        with patch.object(added, "safe_fetch", fake_fetch({"https://c.example/": "<title>Club</title>"})):
+            found = added.check("https://c.example/", NOW)
+        self.assertFalse(found["ok"])
+        self.assertIn("reminder", found["reason"])
+
+    def test_private_addresses_refused(self):
+        for url in ("http://127.0.0.1/", "http://169.254.169.254/latest/", "file:///etc/passwd", "ftp://x.example/"):
+            with self.assertRaises(added.Unsafe):
+                added.check_address(url)
+
+
+class WebSourcesTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.flags = LocalFlags(Path(self.dir.name) / "f.json")
+        self.events = LocalStore(Path(self.dir.name) / "e.json")
+        self.env = patch.dict(os.environ, {"DEV_USER": "me@example.com"})
+        self.env.start()
+        os.environ.pop("AWS_LAMBDA_FUNCTION_NAME", None)
+
+    def tearDown(self):
+        self.env.stop()
+        self.dir.cleanup()
+
+    def call(self, method, path, body=None):
+        result = api.route(method, path, {}, json.dumps(body) if body is not None else "",
+                           events=self.events, flags=self.flags)
+        return result["statusCode"], json.loads(result["body"])
+
+    def test_add_collect_list_and_remove(self):
+        pages = {"https://c.example/shows": LD_PAGE}
+        with patch.object(added, "safe_fetch", fake_fetch(pages)), \
+                patch.object(added, "check_address", lambda url: None), \
+                patch("social_calendar.sources.fetch", lambda url: LD_PAGE), \
+                patch.object(api, "get_places", lambda: type("P", (), {"load": lambda s: {}, "save": lambda s, p: None})()):
+            status, data = self.call("POST", "/api/sources", {
+                "type": "jsonld", "url": "https://c.example/shows", "name": "The Little Club",
+                "venue": "The Little Club, 1 Main St, Somerville, MA", "category": "music"})
+        self.assertEqual((status, data["id"], data["collected"]), (200, "source:web-the-little-club", 1))
+        self.assertEqual([e["title"] for e in self.call("GET", "/api/events")[1]["events"]], ["Band"])
+        merged = added.web_sources(self.flags, load_config())
+        self.assertEqual(merged["web-the-little-club"]["type"], "jsonld")
+        listed = self.call("GET", "/api/sources")[1]
+        self.assertEqual([s["name"] for s in listed["sources"]], ["The Little Club"])
+        self.assertIn("music", [c["key"] for c in listed["categories"]])
+        self.assertEqual(self.call("DELETE", "/api/sources/source:web-the-little-club")[0], 200)
+        self.assertEqual(self.call("GET", "/api/events")[1]["events"], [])  # its events are gone
+        self.assertEqual(added.web_sources(self.flags, load_config()), {})
+
+    def test_weekly_and_reminders(self):
+        with patch.object(added, "check_address", lambda url: None), \
+                patch.object(api, "get_places", lambda: type("P", (), {"load": lambda s: {}, "save": lambda s, p: None})()):
+            status, data = self.call("POST", "/api/sources", {
+                "type": "weekly", "name": "Trivia at The Pub", "weekday": "Tuesday", "time": "19:30",
+                "venue": "The Pub, 2 Elm St, Cambridge, MA", "url": "https://pub.example/", "category": "trivia"})
+        self.assertEqual((status, data["collected"] >= 3), (200, True))
+        bad = {"type": "weekly", "name": "X", "weekday": "someday", "venue": "V", "url": "https://x.example/", "category": "trivia"}
+        with patch.object(added, "check_address", lambda url: None):
+            self.assertEqual(self.call("POST", "/api/sources", bad)[0], 400)
+        status, data = self.call("POST", "/api/reminders", {"name": "Remnant", "note": "Elfsight calendar"})
+        self.assertEqual(status, 200)
+        self.assertEqual([r["name"] for r in self.call("GET", "/api/sources")[1]["reminders"]], ["Remnant"])
+        self.assertEqual(self.call("POST", "/api/reminders", {})[0], 400)
+        self.assertEqual(self.call("DELETE", f"/api/sources/{data['id']}")[0], 200)
+        self.assertEqual(self.call("DELETE", "/api/sources/reminder:nope")[0], 404)

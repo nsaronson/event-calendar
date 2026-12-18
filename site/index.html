@@ -61,10 +61,68 @@
     <h2 class="second">Hidden venues and series</h2>
     <p id="hiddenNone" class="hint">Nothing hidden. Use ⋯ on an event to hide a venue or every date of a series.</p>
     <ul id="hiddenList" class="hidden-list"></ul>
+    <h2 class="second">Sources</h2>
+    <p class="hint">Add a venue's events page or a weekly event, or note one down for later.</p>
+    <div class="buttons"><button type="button" id="openSources">Add or suggest a source…</button></div>
     <div class="buttons end">
       <button type="button" id="homeCancel">Done</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="sourcesDialog" class="home-dialog sources-dialog">
+  <h2>Add from a web page</h2>
+  <p class="hint">Paste a venue's events or calendar page. It's checked to see whether its events can be read automatically.</p>
+  <form id="checkForm" class="inline-form">
+    <input id="checkUrl" type="url" required placeholder="https://venue.example/events">
+    <button type="submit" class="primary" id="checkButton">Check</button>
+  </form>
+  <div id="checkResult" class="check-result" hidden>
+    <p id="checkSummary"></p>
+    <ul id="checkSample" class="sample"></ul>
+    <div id="checkAddFields" class="fields">
+      <label>Name <input id="addName" type="text"></label>
+      <label>Venue and address <input id="addVenue" type="text" placeholder="The Club, 1 Main St, Cambridge, MA"></label>
+      <label>Category, when an event doesn't make it clear <select id="addCategory" class="category-select"></select></label>
+    </div>
+    <label id="checkNoteLabel">Note for later <textarea id="checkNote" rows="2" placeholder="What's there, e.g. calendar is an Eventbrite widget"></textarea></label>
+    <div class="buttons">
+      <button type="button" id="addSource" class="primary">Add source</button>
+      <button type="button" id="saveReminder">Save as a reminder</button>
+    </div>
+  </div>
+
+  <h2 class="second">Add a weekly event</h2>
+  <form id="weeklyForm" class="fields">
+    <label>What <input id="wkName" type="text" required placeholder="Trivia at The Pub"></label>
+    <div class="two">
+      <label>Day <select id="wkDay" required>
+        <option value="monday">Monday</option><option value="tuesday">Tuesday</option>
+        <option value="wednesday">Wednesday</option><option value="thursday">Thursday</option>
+        <option value="friday">Friday</option><option value="saturday">Saturday</option>
+        <option value="sunday">Sunday</option></select></label>
+      <label>Time <input id="wkTime" type="time"></label>
+    </div>
+    <label>Venue and address <input id="wkVenue" type="text" required placeholder="The Pub, 2 Elm St, Somerville, MA"></label>
+    <label>Link <input id="wkUrl" type="url" required placeholder="https://thepub.example"></label>
+    <label>Category <select id="wkCategory" class="category-select"></select></label>
+    <div class="buttons"><button type="submit" class="primary">Add weekly event</button></div>
+  </form>
+
+  <h2 class="second">Reminders for later</h2>
+  <form id="reminderForm" class="inline-form">
+    <input id="reminderText" type="text" placeholder="e.g. Remnant Brewing: live music calendar">
+    <button type="submit">Save</button>
+  </form>
+  <ul id="reminderList" class="hidden-list"></ul>
+  <p id="reminderNone" class="hint">No reminders.</p>
+
+  <h2 class="second">Added on this site</h2>
+  <ul id="addedList" class="hidden-list"></ul>
+  <p id="addedNone" class="hint">Nothing added here yet. Sources in config.toml aren't listed.</p>
+
+  <p id="sourcesMessage" class="hint" role="status"></p>
+  <div class="buttons end"><button type="button" id="sourcesDone">Done</button></div>
 </dialog>
 
 <script src="app.js"></script>

@@ -119,6 +119,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-18 | Repeating events detected in the browser: same title at the same venue | No extra data needed; weekly if same weekday and time |
 | 2026-12-18 | Hide a date, a whole series, or a venue; venue and series hides saved to the account | Clutter control without editing config |
 | 2026-12-18 | Added Lilypad (Squarespace page), Middle East (TicketWeb list on its site), Cantab (TuneHatch public show list), Jungle open mic (weekly) | Each venue's own published listing |
+| 2026-12-18 | Sources can be added on the website: event pages in a format already supported, weekly events, or reminders for later | Common cases need no code; the rest waits in a list |
 | 2026-12-18 | Not added: Remnant's calendar (Elfsight requires a widget token), the Jungle's full calendar (Eventbrite; needs your own Eventbrite key) | Don't get around access controls; Eventbrite's terms forbid scraping |
 
 ## Open questions

@@ -9,7 +9,7 @@ calendar_prefix = "Going Out: "
 hide_unknown_times = true
 
 # Titles containing any of these are dropped, from every source.
-exclude = ["parking", "suite rental", "gift card", "vip upgrade"]
+exclude = ["parking", "suite rental", "gift card", "vip upgrade", "private event"]
 
 # Titles containing any of these get a star and #favorite.
 favorites = ["Aeronaut", "Satellite", "Winter Hill"]

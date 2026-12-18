@@ -7,6 +7,12 @@ GET  /api/history         events I marked "going", including past ones
 PUT  /api/profile         change my settings; send only what changes:
                           {"address": "..."} home address ("" removes it),
                           {"hidden_venues": [...]}, {"hidden_series": [...]}
+GET  /api/sources         sources and reminders added on the website, and the categories
+POST /api/sources/check   {"url": ...}: can this page be collected? with a preview
+POST /api/sources         add one ({"type": "jsonld" | "squarespace_events" | "weekly", ...});
+                          its events are collected straight away
+POST /api/reminders       {"name", "url", "note"}: a source to add by hand later
+DELETE /api/sources/<id>  remove a source (its events go) or a reminder
 """
 from __future__ import annotations
 
@@ -17,7 +23,12 @@ import re
 from datetime import datetime, timezone
 
 from .auth import AuthError, verify
-from .events import get_store, is_upcoming
+from . import added
+from .collect import load_config, run_source
+from .events import get_store, is_upcoming, save
+from .geo import get_places, locate
+from .model import SourceResult
+from .sources import Window
 from .flags import get_flags, updated
 from .geo import census_match
 
@@ -129,10 +140,88 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
         flags.put(user, PROFILE, profile or None)
         return reply(200, settings(profile))
 
+    if path == "/api/sources" or path.startswith(("/api/sources/", "/api/reminders")):
+        return sources_route(method, path, body, user, events, flags)
+
     if method == "GET" and path == "/api/history":
         _, mine = split_profile(flags.for_user(user))
         been = [{"id": k, **f["event"]} for k, f in mine.items() if f.get("event")]
         return reply(200, {"events": sorted(been, key=lambda e: e["start"], reverse=True)})
+
+    return reply(404, {"error": "not found"})
+
+
+def sources_route(method: str, path: str, body: str, user: str, events, flags) -> dict:
+    config = load_config()
+    now = datetime.now(timezone.utc)
+    try:
+        data = json.loads(body or "{}")
+        if not isinstance(data, dict):
+            raise ValueError
+    except ValueError:
+        return reply(400, {"error": "expected a JSON object"})
+
+    if method == "GET" and path == "/api/sources":
+        categories = [{"key": k, "name": c["name"]} for k, c in config["categories"].items()]
+        return reply(200, {**added.listing(flags), "categories": categories})
+
+    def already(url: str) -> str | None:
+        """The source that already reads this page, if any."""
+        def norm(u):
+            return re.sub(r"^https?://(www\.)?", "", str(u or "")).rstrip("/").lower()
+        every = {**added.web_sources(flags, config), **config["sources"]}
+        pages = {name: [s.get("url"), *s.get("pages", [])] for name, s in every.items() if s.get("type") != "weekly"}
+        return next((name for name, urls in pages.items() if norm(url) in map(norm, urls)), None)
+
+    if method == "POST" and path == "/api/sources/check":
+        try:
+            found = added.check(str(data.get("url") or ""), now)
+        except added.Unsafe as error:
+            return reply(400, {"error": str(error)})
+        duplicate = already(found["url"]) or already(str(data.get("url") or ""))
+        if found["ok"] and duplicate:
+            found = {**found, "ok": False, "reason": f"this page is already a source ({duplicate})"}
+        return reply(200, found)
+
+    if method == "POST" and path == "/api/sources":
+        if data.get("type") != "weekly":
+            try:
+                found = added.check(str(data.get("url") or ""), now)
+            except added.Unsafe as error:
+                return reply(400, {"error": str(error)})
+            if not found["ok"]:
+                return reply(400, {"error": found["reason"]})
+            duplicate = already(found["url"]) or already(str(data.get("url") or ""))
+            if duplicate:
+                return reply(400, {"error": f"this page is already a source ({duplicate})"})
+            data["type"], data["url"] = found["type"], found["url"]
+        try:
+            key, settings = added.add_source(flags, config, data, user, now)
+        except (ValueError, added.Unsafe) as error:
+            return reply(400, {"error": str(error)})
+        config["sources"][key] = settings
+        result = run_source(key, config, Window(now, config.get("horizon_days", 270)))
+        if result.ok:
+            locate(result.events, config, get_places())
+            save(events, config, [result], now, only={key})
+        return reply(200, {"id": f"source:{key}", "collected": len(result.events), "error": result.error})
+
+    if method == "POST" and path == "/api/reminders":
+        try:
+            return reply(200, added.add_reminder(flags, data, user, now))
+        except ValueError as error:
+            return reply(400, {"error": str(error)})
+
+    found = re.fullmatch(r"/api/sources/((?:source|reminder):[a-z0-9-]+)", path)
+    if method == "DELETE" and found:
+        item_id = found.group(1)
+        if item_id not in flags.for_user(added.SITE):
+            return reply(404, {"error": "not found"})
+        flags.put(added.SITE, item_id, None)
+        if item_id.startswith("source:"):  # its upcoming events are marked gone
+            key = item_id.split(":", 1)[1]
+            save(events, config, [SourceResult(key, events=[])], now, only={key})
+        return reply(200, {"removed": item_id})
 
     return reply(404, {"error": "not found"})
 

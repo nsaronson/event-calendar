@@ -114,6 +114,125 @@ async function saveHome(address) {
   } catch (_) { $("homeMessage").textContent = "Couldn't reach the server; try again."; }
 }
 
+// -------------------------------------------------------------- sources
+
+const sourcesState = { checked: null, categories: [] };
+
+async function send(path, method, body) {
+  const response = await fetch(path, {
+    method, body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { "Content-Type": "application/json", ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}) },
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Something went wrong (${response.status}).`);
+  return data;
+}
+
+const say = (text) => { $("sourcesMessage").textContent = text; };
+
+async function loadSources() {
+  const data = await send("/api/sources", "GET");
+  sourcesState.categories = data.categories;
+  for (const select of document.querySelectorAll(".category-select")) {
+    const keep = select.value;
+    select.replaceChildren(...data.categories.map((c) => { const o = el("option", "", c.name); o.value = c.key; return o; }));
+    select.value = keep || (data.categories.some((c) => c.key === "other") ? "other" : data.categories[0]?.key);
+  }
+  const kinds = { jsonld: "event page", squarespace_events: "Squarespace events page", weekly: "weekly" };
+  $("addedList").replaceChildren(...data.sources.map((src) => {
+    const li = el("li");
+    const text = el("span", "", `${src.name} · ${kinds[src.type] || src.type}${src.type === "weekly" ? ` (${src.weekday}${src.time ? " " + src.time : ""})` : ""}`);
+    li.append(text, removeButton(src.id, `Remove ${src.name}? Its upcoming events will disappear.`));
+    return li;
+  }));
+  $("addedNone").hidden = data.sources.length > 0;
+  $("reminderList").replaceChildren(...data.reminders.map((r) => {
+    const li = el("li");
+    const text = el("span", "reminder");
+    if (r.name) text.append(el("strong", "", r.name + " "));
+    if (r.url) { const a = el("a", "", r.url.replace(/^https?:\/\//, "")); a.href = r.url; a.target = "_blank"; a.rel = "noopener"; text.append(a, " "); }
+    if (r.note) text.append(el("span", "muted", r.note));
+    li.append(text, removeButton(r.id));
+    return li;
+  }));
+  $("reminderNone").hidden = data.reminders.length > 0;
+}
+
+function removeButton(id, question) {
+  const b = el("button", "", "Remove");
+  b.type = "button";
+  b.onclick = async () => {
+    if (question && !confirm(question)) return;
+    try { await send(`/api/sources/${id}`, "DELETE"); await loadSources(); if (id.startsWith("source:")) load(); }
+    catch (error) { say(error.message); }
+  };
+  return b;
+}
+
+async function checkPage(event) {
+  event.preventDefault();
+  const url = $("checkUrl").value.trim();
+  $("checkButton").disabled = true;
+  $("checkResult").hidden = true;
+  say("Checking…");
+  try {
+    const found = await send("/api/sources/check", "POST", { url });
+    sourcesState.checked = found;
+    $("checkResult").hidden = false;
+    $("checkSummary").textContent = found.ok
+      ? `Found ${found.count} upcoming event${found.count === 1 ? "" : "s"}. For example:`
+      : `Can't add this automatically: ${found.reason}.`;
+    $("checkSample").replaceChildren(...(found.sample || []).map((x) =>
+      el("li", "", `${x.title} · ${new Date(x.start).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: TZ })}`)));
+    $("checkAddFields").hidden = !found.ok;
+    $("checkNoteLabel").hidden = found.ok;
+    $("saveReminder").textContent = found.ok ? "Save as a reminder instead" : "Save as a reminder";
+    $("addSource").hidden = !found.ok;
+    $("addName").value = found.name || "";
+    $("addVenue").value = found.name || "";
+    $("checkNote").value = found.ok ? "" : found.reason;
+    say("");
+  } catch (error) { say(error.message); }
+  $("checkButton").disabled = false;
+}
+
+async function addChecked() {
+  const found = sourcesState.checked;
+  say("Adding and collecting its events…");
+  try {
+    const data = await send("/api/sources", "POST", {
+      type: found.type, url: found.url, name: $("addName").value, venue: $("addVenue").value, category: $("addCategory").value,
+    });
+    say(data.error ? `Added, but the first collection failed (${data.error}); it'll retry tomorrow morning.`
+      : `Added. ${data.collected} event${data.collected === 1 ? " is" : "s are"} now in your list.`);
+    $("checkResult").hidden = true; $("checkUrl").value = "";
+    await loadSources(); load();
+  } catch (error) { say(error.message); }
+}
+
+async function saveReminder(body) {
+  try {
+    await send("/api/reminders", "POST", body);
+    say("Saved as a reminder.");
+    await loadSources();
+    return true;
+  } catch (error) { say(error.message); return false; }
+}
+
+async function addWeekly(event) {
+  event.preventDefault();
+  say("Adding…");
+  try {
+    const data = await send("/api/sources", "POST", {
+      type: "weekly", name: $("wkName").value, weekday: $("wkDay").value, time: $("wkTime").value,
+      venue: $("wkVenue").value, url: $("wkUrl").value, category: $("wkCategory").value,
+    });
+    say(`Added. The next ${data.collected} dates are in your list.`);
+    $("weeklyForm").reset();
+    await loadSources(); load();
+  } catch (error) { say(error.message); }
+}
+
 // ---------------------------------------------------------------- dates
 
 const parts = (date) => Object.fromEntries(
@@ -539,6 +658,27 @@ $("homeButton").onclick = () => {
 $("homeForm").onsubmit = (event) => { event.preventDefault(); const a = $("homeInput").value.trim(); if (a) saveHome(a); };
 $("homeClear").onclick = () => saveHome("");
 $("homeCancel").onclick = () => $("homeDialog").close();
+$("openSources").onclick = async () => {
+  $("homeDialog").close();
+  say("");
+  $("sourcesDialog").showModal();
+  try { await loadSources(); } catch (error) { say(error.message); }
+};
+$("sourcesDone").onclick = () => $("sourcesDialog").close();
+$("checkForm").onsubmit = checkPage;
+$("addSource").onclick = addChecked;
+$("saveReminder").onclick = async () => {
+  const found = sourcesState.checked || {};
+  if (await saveReminder({ name: $("addName").value || found.name || "", url: found.url || $("checkUrl").value, note: $("checkNote").value })) {
+    $("checkResult").hidden = true; $("checkUrl").value = "";
+  }
+};
+$("weeklyForm").onsubmit = addWeekly;
+$("reminderForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const text = $("reminderText").value.trim();
+  if (text && await saveReminder({ note: text })) $("reminderText").value = "";
+};
 $("search").oninput = (event) => { state.search = event.target.value; render(); };
 $("showHidden").onchange = (event) => { state.showHidden = event.target.checked; render(); };
 

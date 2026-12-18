@@ -5,7 +5,9 @@ import sys
 from collections import Counter
 from datetime import datetime, timezone
 
+from .added import SITE, web_sources
 from .collect import collect, load_config
+from .flags import get_flags
 from .events import get_store, save
 from .geo import get_places, locate
 from .store import read_keys
@@ -25,9 +27,16 @@ def summarise(results) -> str:
     return "\n".join(lines)
 
 
+def full_config() -> dict:
+    """config.toml plus the sources added on the website (config.toml wins on a clash)."""
+    config = load_config()
+    config["sources"] = {**web_sources(get_flags(), config), **config["sources"]}
+    return config
+
+
 def run() -> tuple[str, bool]:
     """Collect and save. Returns a summary and whether anything failed."""
-    config, now = load_config(), datetime.now(timezone.utc)
+    config, now = full_config(), datetime.now(timezone.utc)
     load_keys()
     results = collect(config, now)
     located = locate([e for r in results for e in r.events], config, get_places())
@@ -55,8 +64,21 @@ def handler(event, context):
     return {"failed": failed}
 
 
+def reminders() -> None:
+    """Print the sources and reminders added on the website."""
+    items = get_flags().for_user(SITE)
+    for key, item in sorted(items.items(), key=lambda kv: kv[1].get("added_at", "")):
+        kind = "SOURCE  " if key.startswith("source:") else "REMINDER"
+        print(f"{kind} {item.get('added_at', '')[:10]}  {item.get('name') or '-'}")
+        for field in ("type", "url", "venue", "note"):
+            if item.get(field):
+                print(f"           {field}: {item[field]}")
+    if not items:
+        print("Nothing added on the website yet.")
+
+
 def preview(names: list[str]) -> None:
-    config = load_config()
+    config = full_config()
     unknown = set(names) - set(config["sources"])
     if unknown:
         sys.exit(f"Unknown source: {', '.join(sorted(unknown))}")
@@ -77,9 +99,11 @@ if __name__ == "__main__":
     command, *rest = sys.argv[1:] or ["preview"]
     if command == "preview":
         preview(rest)
+    elif command == "reminders":
+        reminders()
     elif command == "sync":
         text, bad = run()
         print(text)
         sys.exit(bad)
     else:
-        sys.exit("Use: preview [source...] | sync")
+        sys.exit("Use: preview [source...] | sync | reminders")

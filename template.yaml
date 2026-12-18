@@ -30,6 +30,7 @@ Resources:
         Variables:
           SSM_PREFIX: !Ref SsmPrefix
           EVENTS_TABLE: !Ref Events
+          FLAGS_TABLE: !Ref Flags       # sources added on the website
           ALERT_TOPIC: !Ref Alerts
       EventInvokeConfig:
         MaximumRetryAttempts: 0
@@ -41,6 +42,9 @@ Resources:
             - Effect: Allow
               Action: [dynamodb:Scan, dynamodb:BatchWriteItem, dynamodb:PutItem]
               Resource: !GetAtt Events.Arn
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt Flags.Arn
             - Effect: Allow
               Action: sns:Publish
               Resource: !Ref Alerts
@@ -98,23 +102,27 @@ Resources:
       Runtime: python3.13
       Architectures: [arm64]
       MemorySize: 512
-      Timeout: 15
+      Timeout: 29              # adding a source collects it straight away; CloudFront waits 30s
       FunctionUrlConfig:
         AuthType: NONE        # every request is checked for a Google sign-in in code
       Environment:
         Variables:
           EVENTS_TABLE: !Ref Events
           FLAGS_TABLE: !Ref Flags
+          SSM_PREFIX: !Ref SsmPrefix
           GOOGLE_CLIENT_ID: !Ref GoogleClientId
           ALLOWED_EMAILS: !Ref SignInEmails
       Policies:
         - Statement:
             - Effect: Allow
-              Action: dynamodb:Scan
+              Action: [dynamodb:Scan, dynamodb:BatchWriteItem, dynamodb:PutItem]   # writes: new sources
               Resource: !GetAtt Events.Arn
             - Effect: Allow
               Action: [dynamodb:Query, dynamodb:PutItem, dynamodb:DeleteItem]
               Resource: !GetAtt Flags.Arn
+            - Effect: Allow
+              Action: [ssm:GetParameter, ssm:PutParameter]   # venue-location cache
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmPrefix}/places
 
   # Since Oct 2025 a public function URL also needs lambda:InvokeFunction,
   # limited here to calls made through the URL.

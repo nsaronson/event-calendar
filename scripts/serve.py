@@ -55,6 +55,12 @@ class Handler(SimpleHTTPRequestHandler):
     def do_PUT(self):
         return self.api("PUT")
 
+    def do_POST(self):
+        return self.api("POST")
+
+    def do_DELETE(self):
+        return self.api("DELETE")
+
 
 if not (ROOT / ".data" / "events.json").exists():
     sys.exit("No events yet. Run ./run.sh sync first.")

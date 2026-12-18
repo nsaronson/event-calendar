@@ -170,3 +170,32 @@ main { max-width: 860px; margin: 0 auto; padding: 0 16px 40px; }
   padding: 10px 12px; font: inherit; background: var(--card); color: var(--ink);
 }
 .buttons .primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+/* Sources dialog */
+.home-dialog { max-height: calc(100dvh - 32px); overflow: auto; }
+.sources-dialog { width: min(560px, calc(100vw - 32px)); }
+.inline-form { display: flex; gap: 8px; }
+.inline-form input { flex: 1; min-width: 0; }
+.home-dialog input, .home-dialog select, .home-dialog textarea {
+  box-sizing: border-box; border: 1px solid var(--line); border-radius: 10px;
+  padding: 9px 11px; font: inherit; background: var(--card); color: var(--ink);
+}
+.home-dialog textarea { width: 100%; resize: vertical; }
+.inline-form button {
+  border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  border-radius: 10px; padding: 0 14px; font: inherit; cursor: pointer;
+}
+.inline-form button.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.fields { display: flex; flex-direction: column; gap: 8px; }
+.fields label, .check-result > label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }
+.fields input, .fields select { width: 100%; color: var(--ink); }
+.fields .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.check-result { margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+.check-result p { margin: 0 0 6px; font-size: 14px; }
+.sample { margin: 0 0 10px; padding-left: 18px; font-size: 13px; color: var(--muted); }
+.reminder { font-size: 14px; overflow-wrap: anywhere; }
+.reminder .muted { color: var(--muted); }
+.reminder a { color: var(--accent); }
+#reminderList, #addedList { max-height: none; overflow: visible; }
+.reminder strong, .reminder a, .reminder .muted { display: block; }
+.reminder .muted { margin-top: 2px; }

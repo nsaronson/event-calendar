@@ -1,6 +1,7 @@
 #!/bin/sh
-# ./run.sh preview [source...]   show what would be published
-# ./run.sh sync                  publish to Google Calendar from this computer
+# ./run.sh preview [source...]   show what would be saved
+# ./run.sh sync                  collect and save (to .data/ on this computer)
+# ./run.sh reminders             sources and reminders added on the website
 # ./run.sh test                  run the tests
 cd "$(dirname "$0")" || exit 1
 PY="uv run --no-project --python 3.13 --with tzdata python"

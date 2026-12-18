@@ -59,7 +59,8 @@ def is_upcoming(item: dict, now: datetime) -> bool:
     return datetime.fromisoformat(item["start"]) > now
 
 
-def save(store, config: dict, results: list[SourceResult], now: datetime) -> Counter:
+def save(store, config: dict, results: list[SourceResult], now: datetime, only: set | None = None) -> Counter:
+    """Write what the sources found. With `only`, other sources' events are left alone."""
     counts = Counter()
     today = now.astimezone(TZ).date().isoformat()
     untouchable = {r.name for r in results if not r.ok}
@@ -86,6 +87,7 @@ def save(store, config: dict, results: list[SourceResult], now: datetime) -> Cou
             event_id in wanted
             or old.get("status") == "gone"
             or old["source"] in untouchable
+            or (only is not None and old["source"] not in only)
             or not is_upcoming(old, now)
         ):
             continue
