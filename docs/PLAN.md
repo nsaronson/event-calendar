@@ -44,9 +44,8 @@ Lambda ──► each source's page or feed ──► filter (dates, exclusions,
         │                          pick a category, mark favorites
         │                                    │
         ▼                                    ▼
-Parameter Store                  Google Calendar API: one calendar per category
-(Google login, keys,             (add / update / remove only what changed)
- calendar ids)
+Parameter Store                  DynamoDB events table
+(API keys)                       (add / update / mark gone; only what changed)
         │
         └──► email via SNS if a source breaks or the run crashes
 ```
@@ -54,34 +53,26 @@ Parameter Store                  Google Calendar API: one calendar per category
 Everything you'd normally change is in `config.toml`: categories, sources, keywords,
 favorites and exclusions.
 
-## Storage: do we need a database?
+## Storage
 
-**Not yet. Google Calendar already serves as the store.** Each event is saved with:
+One DynamoDB table, one item per event (`social_calendar/events.py`). Off AWS, a local file
+(`.data/events.json`) stands in for it. Each item has:
 
-- **A stable id** built from the source and the source's own id for the event. The same show
-  maps to the same calendar entry every day.
-- **A fingerprint of its contents**, in a private field on the event. If a venue changes the
-  time or title, the fingerprint changes and the entry is updated in place. Otherwise nothing
-  is sent.
-- **The source's name**, so events from a broken source are left alone, and events dropped
-  by a working source are removed.
+- **A stable id** built from the source and the source's own id for the event, so the same
+  show maps to the same item every day.
+- **A fingerprint of its contents.** If a venue changes the time or title, the item is
+  updated. Otherwise nothing is written, so an ordinary day costs almost nothing.
+- **`first_seen`**, for "new this week".
+- **`status`**: `active`, or `gone` once a working source stops listing it. Gone events are
+  kept, so stars and hides survive if a show comes back.
+- **`expires_at`**: DynamoDB deletes the item a year after the event (an open question).
 
-So updates work today without a database. The only other stored data is the calendar ids and
-logins, kept in Parameter Store.
+Events from a failed or skipped source are never touched, and past events are never
+changed. The table keeps its data if the AWS stack is deleted, and can be restored to any
+point in the last 35 days.
 
-**Where a small database would earn its keep.** If we want any of these, add one DynamoDB
-table (free at this size):
-
-| Feature | Why Google alone can't do it |
-|---|---|
-| "Newly announced" digest | Needs to know when each event was *first seen* |
-| Keep "not interested" through a reschedule | A reschedule can give the event a new id, so a deleted show could come back |
-| Source health over time | Needs history, e.g. "Goofs returned 0 events 3 days running" |
-| Avoid re-asking an AI to categorize | Only if we add AI categorization (see below) |
-| Price drops or sold-out changes | Needs the previous value |
-
-Recommendation: stay database-free until we commit to one of these. The digest is the most
-likely trigger.
+Next, a second table (or items in this one) holds my stars, hides and "going" flags, once
+sign-in exists.
 
 ## Is this the right design?
 
