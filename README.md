@@ -15,7 +15,7 @@ Edit `config.toml`, then:
     ./run.sh preview            # show what would be saved
     ./run.sh preview wilbur     # just one source
     ./run.sh sync               # save to .data/ on this computer
-    ./scripts/serve.sh          # the website at http://127.0.0.1:8000 (no sign-in locally)
+    ./scripts/serve.sh          # the website at http://localhost:8000 (no sign-in locally)
     ./run.sh test
 
 - If a site breaks, its saved events stay and you get an email.
@@ -36,12 +36,14 @@ You need working AWS credentials. Then:
    Confirm the alert subscription email AWS sends you.
 2. **Google sign-in** (about two minutes). At console.cloud.google.com:
    - Create a project (or reuse one).
-   - Under *Google Auth Platform*, set it up as External, then **publish it to
-     production**. It only asks for name and email, so Google doesn't need to
-     review it.
+   - Under *Google Auth Platform*, set it up as External. Leave it in
+     **Testing** and add your Google account under *Audience* > *Test users*;
+     then only those accounts can sign in at all. (Sign-in only asks for name
+     and email, so the 7-day expiry and verification don't apply.)
    - Under *Clients*, create a **Web application** client. In *Authorized
-     JavaScript origins*, add the site address from step 1 (and
-     `http://localhost:8000` if you like). No redirect URIs are needed.
+     JavaScript origins*, add the site address from step 1, plus
+     `http://localhost` and `http://localhost:8000` for local testing. No
+     redirect URIs are needed.
    - Copy the client ID.
 3. **Deploy again** with it:
 
