@@ -21,6 +21,7 @@ class Event:
     text: str = ""  # extra text used only for picking a category
     category: str = ""
     favorite: bool = False
+    geo: tuple[float, float] | None = None  # (lat, lon)
 
     @property
     def timed(self) -> bool:

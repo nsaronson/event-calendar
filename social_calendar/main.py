@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from .collect import collect, load_config
 from .events import get_store, save
+from .geo import get_places, locate
 from .store import read_keys
 
 
@@ -29,8 +30,13 @@ def run() -> tuple[str, bool]:
     config, now = load_config(), datetime.now(timezone.utc)
     load_keys()
     results = collect(config, now)
+    located = locate([e for r in results for e in r.events], config, get_places())
     counts = save(get_store(), config, results, now)
-    report = summarise(results) + "\n\n" + ", ".join(f"{k}: {v}" for k, v in counts.items())
+    report = (
+        summarise(results)
+        + "\n\n" + ", ".join(f"{k}: {v}" for k, v in counts.items())
+        + f"\nlocations: {located['found']} found, {located['missing']} missing"
+    )
     return report, any(r.error for r in results)
 
 

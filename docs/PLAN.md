@@ -115,6 +115,9 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-18 | Sign-in tokens checked in our code, against Google's public keys | No extra libraries or services; fully tested |
 | 2026-12-18 | Site and API share one CloudFront address | No cross-site setup; one origin for Google sign-in |
 | 2026-12-18 | "New" excludes everything from the very first collection | Otherwise the first week everything is "new" |
+| 2026-12-18 | Distances are straight-line from a home address, venue positions from the US Census address lookup (free, no key) | Precise enough to filter; commute times would need a paid Google key, so a Directions link opens Google Maps instead |
+| 2026-12-18 | Repeating events detected in the browser: same title at the same venue | No extra data needed; weekly if same weekday and time |
+| 2026-12-18 | Hide a date, a whole series, or a venue; venue and series hides saved to the account | Clutter control without editing config |
 
 ## Open questions
 

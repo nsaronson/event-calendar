@@ -6,8 +6,113 @@ const isNew = (e) => e.first_seen > state.firstImport && e.first_seen >= addDays
 const state = {
   firstImport: "", token: null, open: new Set(), events: [], flags: {}, history: [],
   view: "upcoming", search: "", categories: new Set(), showHidden: false,
+  home: null, maxMiles: 0,
+  hiddenVenues: new Set(), hiddenSeries: new Set(), series: new Map(),
+  nextOnly: localStorage.getItem("nextOnly") === "1",
 };
 const $ = (id) => document.getElementById(id);
+
+// ------------------------------------------------------------- distance
+
+const point = (text) => (text ? text.split(",").map(Number) : null);
+
+// Straight-line miles between [lat, lon] points.
+function miles(a, b) {
+  const rad = Math.PI / 180;
+  const h = Math.sin((b[0] - a[0]) * rad / 2) ** 2
+    + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin((b[1] - a[1]) * rad / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.sqrt(h));
+}
+
+function distance(e) {
+  const home = state.home && point(state.home.geo), there = point(e.geo);
+  return home && there ? miles(home, there) : null;
+}
+
+// Streets add roughly a third to the straight line; walking is about 3 mph.
+const milesText = (d) => `${d < 10 ? d.toFixed(1) : Math.round(d)} mi`;
+const walkText = (d) => (d <= 1.5 ? `~${Math.max(5, Math.round((d * 1.3 / 3) * 60 / 5) * 5)} min walk` : "");
+
+function directionsLink(e) {
+  const query = { api: "1", destination: e.venue, travelmode: "transit" };
+  if (state.home) query.origin = state.home.address;
+  return "https://www.google.com/maps/dir/?" + new URLSearchParams(query);
+}
+
+function showHome() {
+  $("homeButton").hidden = false;
+  $("homeButton").textContent = "Settings";
+  $("homeButton").title = state.home ? state.home.matched : "Set your home address to see distances";
+  $("distance").hidden = !state.home;
+  if (!state.home) { state.maxMiles = 0; $("distance").value = ""; }
+}
+
+async function saveProfile(change) {
+  const response = await fetch("/api/profile", {
+    method: "PUT", body: JSON.stringify(change),
+    headers: { "Content-Type": "application/json", ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}) },
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "That didn't work.");
+  applySettings(data);
+  render();
+}
+
+function applySettings(data) {
+  state.home = data.home || null;
+  state.hiddenVenues = new Set(data.hidden_venues || []);
+  state.hiddenSeries = new Set(data.hidden_series || []);
+  showHome();
+  showHiddenList();
+}
+
+// Hide or unhide a whole venue or series; saved to your account.
+async function toggleHidden(kind, name) {
+  const set = kind === "venue" ? state.hiddenVenues : state.hiddenSeries;
+  const before = new Set(set);
+  set.has(name) ? set.delete(name) : set.add(name);
+  render();
+  try {
+    await saveProfile({ [kind === "venue" ? "hidden_venues" : "hidden_series"]: [...set] });
+  } catch (error) {
+    kind === "venue" ? (state.hiddenVenues = before) : (state.hiddenSeries = before);
+    render();
+    setStatus(error.message);
+  }
+}
+
+function showHiddenList() {
+  const list = $("hiddenList");
+  const items = [
+    ...[...state.hiddenVenues].sort().map((name) => ["venue", name, `Everything at ${name}`]),
+    ...[...state.hiddenSeries].sort().map((key) => ["series", key, key.replace("|", " · ")]),
+  ];
+  list.replaceChildren(...items.map(([kind, name, text]) => {
+    const li = el("li", "", "");
+    const undo = el("button", "", "Unhide");
+    undo.type = "button";
+    undo.onclick = () => toggleHidden(kind, name);
+    li.append(el("span", "", text), undo);
+    return li;
+  }));
+  $("hiddenNone").hidden = items.length > 0;
+}
+
+async function saveHome(address) {
+  $("homeMessage").textContent = address ? "Looking up…" : "";
+  try {
+    const response = await fetch("/api/profile", {
+      method: "PUT", body: JSON.stringify({ address }),
+      headers: { "Content-Type": "application/json", ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}) },
+    });
+    const data = await response.json();
+    if (!response.ok) { $("homeMessage").textContent = data.error || "That didn't work."; return; }
+    applySettings(data);
+    render();
+    $("homeMessage").textContent = state.home ? `Saved. Found as: ${state.home.matched}` : "Removed.";
+    $("homeClear").hidden = !state.home;
+  } catch (_) { $("homeMessage").textContent = "Couldn't reach the server; try again."; }
+}
 
 // ---------------------------------------------------------------- dates
 
@@ -99,6 +204,8 @@ async function load() {
   try {
     const data = await api("/api/events");
     state.events = data.events; state.flags = data.flags || {};
+    applySettings(data);
+    findSeries();
     // Everything from the very first collection isn't "new"; only later arrivals are.
     state.firstImport = state.events.reduce((m, e) => (e.first_seen && e.first_seen < m ? e.first_seen : m), "9999");
     $("who").textContent = data.user;
@@ -170,18 +277,53 @@ function buildChips() {
   }));
 }
 
+// ------------------------------------------------------- repeating events
+
+const venueName = (e) => e.venue.split(",")[0].trim();
+const seriesKey = (e) => `${e.title.trim()}|${venueName(e)}`;
+const DAY = 86400e3;
+
+// Same title at the same venue more than once is a series. Weekly if every
+// date is the same weekday and time, a whole number of weeks apart.
+function findSeries() {
+  const groups = new Map();
+  for (const e of state.events) {
+    const key = seriesKey(e);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(e);
+  }
+  state.series = new Map();
+  for (const [key, list] of groups) {
+    if (list.length < 2) continue;
+    list.sort((a, b) => a.start.localeCompare(b.start));
+    const days = list.map((e) => Date.parse(firstDay(e) + "T12:00:00Z"));
+    const sameTime = list.every((e) => timeText(e) === timeText(list[0]));
+    const gaps = days.slice(1).map((d, i) => Math.round((d - days[i]) / DAY));
+    const weekly = sameTime && gaps.every((g) => g > 0 && g % 7 === 0);
+    const weekday = new Date(days[0]).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+    const label = weekly ? (gaps.every((g) => g === 7) ? `Every ${weekday}` : `${weekday}s`) : `${list.length} dates`;
+    state.series.set(key, { label, count: list.length, weekly });
+  }
+}
+
+function isHidden(e) {
+  const flag = state.flags[e.id] || {};
+  return Boolean(flag.hide) || state.hiddenVenues.has(venueName(e)) || state.hiddenSeries.has(seriesKey(e));
+}
+
 function visible() {
   const t = today(), now = Date.now();
   const words = state.search.toLowerCase().split(/\s+/).filter(Boolean);
   const [wkStart, wkEnd] = weekendRange();
   const source = state.view === "history" ? state.history : state.events;
-  return source.filter((e) => {
+  const shown = source.filter((e) => {
     const flag = state.flags[e.id] || {};
     if (state.view !== "history") {
-      if (flag.hide && !state.showHidden) return false;
+      if (isHidden(e) && !state.showHidden) return false;
       if (!e.all_day && new Date(e.start).getTime() < now - 30 * 60e3) return false;
     }
     if (state.categories.size && !state.categories.has(e.category)) return false;
+    if (state.maxMiles && !(distance(e) <= state.maxMiles)) return false;
     if (words.length) {
       const text = `${e.title} ${e.venue} ${e.category_name} ${e.details || ""}`.toLowerCase();
       if (!words.every((w) => text.includes(w))) return false;
@@ -192,6 +334,17 @@ function visible() {
       case "starred": return flag.star || flag.going || e.favorite;
       default: return true;
     }
+  });
+  if (!state.nextOnly || state.view === "history") return shown;
+  // Only the next date of each series (dates you starred or are going to still show).
+  const seen = new Set();
+  return shown.filter((e) => {
+    const flag = state.flags[e.id] || {};
+    const key = seriesKey(e);
+    if (flag.star || flag.going || !state.series.has(key)) return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
   });
 }
 
@@ -204,15 +357,31 @@ function el(tag, className, text) {
 
 function row(e) {
   const flag = state.flags[e.id] || {};
-  const r = el("div", "row" + (flag.hide ? " hidden-event" : "") + (flag.going ? " is-going" : ""));
+  const hidden = state.view !== "history" && isHidden(e);
+  const r = el("div", "row" + (hidden ? " hidden-event" : "") + (flag.going ? " is-going" : ""));
 
-  r.append(el("div", "time", timeText(e)));
+  const when = el("div", "time", timeText(e));
+  const far = distance(e);
+  if (far !== null) when.append(el("span", "time-away", milesText(far)));
+  r.append(when);
 
   const what = el("div", "what");
   const title = el("a", "title", e.title);
   title.href = e.url; title.target = "_blank"; title.rel = "noopener";
   const sub = el("div", "sub");
   sub.append(el("span", "venue", e.venue.split(",")[0]), el("span", "tag", e.category_name));
+  const away = distance(e);
+  if (away !== null) {
+    sub.append(el("span", "away", milesText(away)));
+    if (walkText(away)) sub.append(el("span", "away walk", walkText(away)));
+  }
+  const series = state.view !== "history" && state.series.get(seriesKey(e));
+  if (series) {
+    const badge = el("span", "repeat", "↻");
+    badge.title = series.label;
+    badge.append(el("span", "repeat-text", ` ${series.label}`));
+    sub.append(badge);
+  }
   if (flag.going) sub.append(el("span", "badge going-badge", "✓ going"));
   if (e.favorite) sub.append(el("span", "badge", "★ favorite"));
   if (isNew(e)) sub.append(el("span", "badge", "new"));
@@ -237,20 +406,34 @@ function row(e) {
   const panel = el("div", "panel");
   panel.hidden = !state.open.has(e.id);
   panel.append(el("div", "full-venue", e.venue));
+  if (away !== null && walkText(away)) panel.append(el("div", "", `${milesText(away)} from home, ${walkText(away)}`));
   if (e.details) panel.append(el("div", "details", e.details));
   const buttons = el("div", "buttons");
   if (state.view !== "history") {
     const going = el("button", flag.going ? "on" : "", flag.going ? "✓ Going" : "Going?");
     going.onclick = () => setFlag(e.id, { going: !flag.going });
-    const hide = el("button", "", flag.hide ? "Unhide" : "Hide");
+    const hide = el("button", "", flag.hide ? "Unhide this date" : series ? "Hide this date" : "Hide");
     hide.onclick = () => setFlag(e.id, { hide: !flag.hide });
     buttons.append(going, hide);
+    if (series) {
+      const off = state.hiddenSeries.has(seriesKey(e));
+      const all = el("button", "", off ? "Unhide all dates" : `Hide all ${series.count} dates`);
+      all.onclick = () => toggleHidden("series", seriesKey(e));
+      buttons.append(all);
+    }
+    const venueOff = state.hiddenVenues.has(venueName(e));
+    const place = el("button", "", `${venueOff ? "Unhide" : "Hide everything at"} ${venueName(e)}`);
+    place.onclick = () => toggleHidden("venue", venueName(e));
+    buttons.append(place);
   }
   const ics = el("button", "", "Download .ics");
   ics.onclick = () => downloadIcs(e);
   const link = el("a", "", "Event page ↗");
   link.href = e.url; link.target = "_blank"; link.rel = "noopener";
-  buttons.append(ics, link);
+  const route = el("a", "", "Directions ↗");
+  route.href = directionsLink(e); route.target = "_blank"; route.rel = "noopener";
+  route.title = state.home ? "Transit directions from home" : "Directions (set a home address to start from home)";
+  buttons.append(route, ics, link);
   panel.append(buttons);
   more.onclick = () => {
     panel.hidden = !panel.hidden;
@@ -316,6 +499,22 @@ $("views").onclick = async (event) => {
   }
   render();
 };
+$("nextOnly").checked = state.nextOnly;
+$("nextOnly").onchange = (event) => {
+  state.nextOnly = event.target.checked;
+  localStorage.setItem("nextOnly", state.nextOnly ? "1" : "0");
+  render();
+};
+$("distance").onchange = (event) => { state.maxMiles = Number(event.target.value) || 0; render(); };
+$("homeButton").onclick = () => {
+  $("homeInput").value = state.home ? state.home.address : "";
+  $("homeMessage").textContent = state.home ? `Found as: ${state.home.matched}` : "";
+  $("homeClear").hidden = !state.home;
+  $("homeDialog").showModal();
+};
+$("homeForm").onsubmit = (event) => { event.preventDefault(); const a = $("homeInput").value.trim(); if (a) saveHome(a); };
+$("homeClear").onclick = () => saveHome("");
+$("homeCancel").onclick = () => $("homeDialog").close();
 $("search").oninput = (event) => { state.search = event.target.value; render(); };
 $("showHidden").onchange = (event) => { state.showHidden = event.target.checked; render(); };
 

@@ -111,3 +111,47 @@ main { max-width: 860px; margin: 0 auto; padding: 0 16px 40px; }
   .day-name { font-size: 15px; }
   .row { grid-template-columns: 76px minmax(0, 1fr) auto; }
 }
+
+/* Home address and distance */
+.bar { gap: 10px; }
+.home-button {
+  margin-left: auto; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.options { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.options select {
+  border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  border-radius: 8px; padding: 3px 6px; font: inherit; font-size: 13px;
+}
+.away { flex: none; font-variant-numeric: tabular-nums; }
+.repeat { flex: none; }
+.sub { overflow: hidden; }
+.venue { min-width: 3.5em; flex: 0 1 auto; }
+.time-away { display: none; }
+@media (max-width: 639px) {
+  .walk, .repeat-text, .sub .away { display: none; }
+  .time-away { display: block; font-weight: 400; color: var(--muted); font-size: 11px; margin-top: 2px; }
+}
+.home-dialog h2.second { margin-top: 18px; }
+.hidden-list { list-style: none; padding: 0; margin: 0; max-height: 40vh; overflow: auto; }
+.hidden-list li {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px;
+}
+.hidden-list button, .buttons.end button {
+  border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  border-radius: 8px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.buttons.end { justify-content: flex-end; }
+.home-dialog {
+  border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--ink);
+  width: min(420px, calc(100vw - 32px)); padding: 18px;
+}
+.home-dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+.home-dialog h2 { margin: 0 0 4px; font-size: 18px; }
+.home-dialog .hint { color: var(--muted); font-size: 13px; margin: 4px 0 10px; min-height: 1em; }
+.home-dialog input {
+  width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 12px; font: inherit; background: var(--card); color: var(--ink);
+}
+.buttons .primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }

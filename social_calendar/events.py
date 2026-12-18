@@ -21,7 +21,7 @@ from .model import TZ, Event, SourceResult
 
 LOCAL = Path(__file__).resolve().parent.parent / ".data" / "events.json"
 KEEP_PAST_DAYS = 365
-CONTENT = ("source", "title", "start", "end", "all_day", "venue", "url", "details", "category", "favorite")
+CONTENT = ("source", "title", "start", "end", "all_day", "venue", "url", "details", "category", "favorite", "geo")
 
 
 def to_item(event: Event, config: dict) -> dict:
@@ -41,6 +41,8 @@ def to_item(event: Event, config: dict) -> dict:
         "category": event.category,
         "category_name": config["categories"][event.category]["name"],
         "favorite": event.favorite,
+        # "lat,lon" as text: DynamoDB would need Decimals for numbers.
+        "geo": f"{event.geo[0]},{event.geo[1]}" if event.geo else None,
     }
     item["hash"] = hashlib.sha256(
         json.dumps({k: item[k] for k in CONTENT}, sort_keys=True).encode()

@@ -110,3 +110,32 @@ class DynamoStoreTest(unittest.TestCase):
         self.assertEqual(len(store.load()), 5)
         self.assertGreater(table.pages, 2)
         self.assertNotIn("end", next(iter(table.items.values())))  # None fields left out
+
+
+class GeoTest(unittest.TestCase):
+    def test_locate_prefers_source_then_config_then_lookup(self):
+        from social_calendar.geo import LocalPlaces, locate, miles, street_address
+
+        self.assertEqual(street_address("Goofs, 432 McGrath Hwy, Somerville, MA"), "432 McGrath Hwy, Somerville, MA")
+        self.assertIsNone(street_address("TD Garden"))
+        with tempfile.TemporaryDirectory() as folder:
+            cache = LocalPlaces(Path(folder) / "p.json")
+            given = show("1"); given.geo = (1.0, 2.0)
+            fixed = show("2"); fixed.venue = "TD Garden"
+            looked = show("3"); looked.venue = "Club, 1 Main St, Boston, MA"
+            unknown = show("4"); unknown.venue = "Somewhere"
+            calls = []
+
+            def lookup(address):
+                calls.append(address)
+                return (42.0, -71.0)
+
+            config = {"places": {"TD Garden": {"lat": 42.366, "lon": -71.062}}}
+            counts = locate([given, fixed, looked, unknown], config, cache, lookup)
+            self.assertEqual([e.geo for e in (given, fixed, looked, unknown)],
+                             [(1.0, 2.0), (42.366, -71.062), (42.0, -71.0), None])
+            self.assertEqual(counts, {"found": 3, "missing": 1})
+            again = show("5"); again.venue = "Club, 1 Main St, Boston, MA"
+            locate([again], config, cache, lookup)
+            self.assertEqual(len(calls), 1)  # cached
+        self.assertAlmostEqual(miles((42.3601, -71.0589), (42.3876, -71.0995)), 2.9, delta=0.2)

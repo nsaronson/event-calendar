@@ -417,6 +417,11 @@ def trivianearme(name: str, settings: dict, window: Window) -> list[Event]:
                 weekday = schedule["byDay"].rsplit("/", 1)[-1]
                 if schedule.get("repeatFrequency", "P1W") != "P1W" or weekday.lower() not in WEEKDAYS:
                     continue  # monthly nights are rare; skip rather than guess
+                spot = (bars[0] if bars else {}).get("geo") or night.get("location", {}).get("geo") or {}
+                try:
+                    geo = (round(float(spot["latitude"]), 5), round(float(spot["longitude"]), 5))
+                except (KeyError, TypeError, ValueError):
+                    geo = None
                 for day in weekly_dates(weekday, window):
                     events.append(
                         Event(
@@ -427,6 +432,7 @@ def trivianearme(name: str, settings: dict, window: Window) -> list[Event]:
                             venue=f"{host}, {street}",
                             url=url,
                             details=clean(night.get("description", ""))[:300],
+                            geo=geo,
                         )
                     )
     return events

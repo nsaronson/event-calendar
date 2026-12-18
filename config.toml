@@ -14,6 +14,14 @@ exclude = ["parking", "suite rental", "gift card", "vip upgrade"]
 # Titles containing any of these get a star and #favorite.
 favorites = ["Aeronaut", "Satellite", "Winter Hill"]
 
+# Fixed map positions for venues whose listings have no street address,
+# matched on the venue name (the part before the first comma).
+[places]
+"TD Garden" = { lat = 42.36621, lon = -71.06213 }
+"Citizens Opera House" = { lat = 42.35381, lon = -71.06233 }
+"Fenway Park" = { lat = 42.34665, lon = -71.09724 }
+"Gillette Stadium" = { lat = 42.09093, lon = -71.26436 }
+
 # ---------------------------------------------------------------- Categories
 # One Google Calendar per category, created the first time it has an event.
 #   Add:    new [categories.<key>] block.

@@ -62,3 +62,28 @@ class ApiTest(unittest.TestCase):
     def test_lambda_event_shape(self):
         event = {"requestContext": {"http": {"method": "GET"}}, "rawPath": "/api/config", "headers": {}}
         self.assertEqual(api.handler(event, None)["statusCode"], 200)
+
+    def test_home_address(self):
+        found = {"lat": 42.38, "lon": -71.1, "matched": "1 ELM ST, SOMERVILLE, MA, 02143"}
+        with patch.object(api, "census_match", lambda address: found):
+            status, data = self.call("PUT", "/api/profile", {"address": "1 Elm St, Somerville MA"})
+        self.assertEqual((status, data["home"]["geo"]), (200, "42.38,-71.1"))
+        status, data = self.call("GET", "/api/events")
+        self.assertEqual(data["home"]["matched"], "1 ELM ST, SOMERVILLE, MA, 02143")
+        self.assertNotIn("profile", data["flags"])  # not mixed in with event flags
+        with patch.object(api, "census_match", lambda address: None):
+            self.assertEqual(self.call("PUT", "/api/profile", {"address": "nowhere"})[0], 400)
+        self.call("PUT", "/api/profile", {"address": ""})
+        self.assertIsNone(self.call("GET", "/api/events")[1]["home"])
+
+    def test_hidden_venues_and_series_kept_with_home(self):
+        found = {"lat": 42.38, "lon": -71.1, "matched": "1 ELM ST"}
+        with patch.object(api, "census_match", lambda address: found):
+            self.call("PUT", "/api/profile", {"address": "1 Elm St"})
+        status, data = self.call("PUT", "/api/profile", {"hidden_venues": ["The Wilbur", "The Wilbur"]})
+        self.assertEqual((status, data["hidden_venues"]), (200, ["The Wilbur"]))
+        self.call("PUT", "/api/profile", {"hidden_series": ["trivia at x|x"]})
+        data = self.call("GET", "/api/events")[1]
+        self.assertEqual((data["home"]["matched"], data["hidden_venues"], data["hidden_series"]),
+                         ("1 ELM ST", ["The Wilbur"], ["trivia at x|x"]))
+        self.assertEqual(self.call("PUT", "/api/profile", {"hidden_venues": "nope"})[0], 400)

@@ -3,7 +3,9 @@
 Every morning at 6:00 (Boston time) this collects events from the venues and
 teams in `config.toml` into a DynamoDB table. A small website lets you browse
 them: Tonight, This weekend, Upcoming, New, Starred and Been to views, plus
-search, category filters, and star, hide and going. Each event has
+search, category filters, distance from your home address, and star, hide and
+going. Repeating events (weekly trivia, multi-night runs) are spotted
+automatically, and you can hide one date, a whole series, or a venue. Each event has
 "Add to Google Calendar" and `.ics` buttons. You sign in with your Google
 account; only the accounts you list can get in.
 
