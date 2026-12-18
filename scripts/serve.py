@@ -1,6 +1,11 @@
-"""Run the website on this computer, using .data/ instead of AWS, with sign-in skipped.
+"""Run the website on this computer, using .data/ instead of AWS.
 
-Usage: ./scripts/serve.sh   then open http://127.0.0.1:8000
+    ./scripts/serve.sh
+        Test mode: sign-in is skipped.
+    GOOGLE_CLIENT_ID=xxx.apps.googleusercontent.com ALLOWED_EMAILS=you@gmail.com ./scripts/serve.sh
+        Real Google sign-in.
+
+Then open http://localhost:8000 (Google sign-in needs "localhost", not 127.0.0.1).
 """
 import os
 import sys
@@ -9,7 +14,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("DEV_USER", "me@localhost")
+REAL_SIGN_IN = bool(os.environ.get("GOOGLE_CLIENT_ID"))
+if REAL_SIGN_IN:
+    os.environ.pop("DEV_USER", None)
+    if not os.environ.get("ALLOWED_EMAILS"):
+        sys.exit("Set ALLOWED_EMAILS to the Google account(s) that may sign in.")
+else:
+    os.environ.setdefault("DEV_USER", "me@localhost")
 os.environ.pop("EVENTS_TABLE", None)
 os.environ.pop("FLAGS_TABLE", None)
 from social_calendar.api import route  # noqa: E402
@@ -42,5 +53,6 @@ class Handler(SimpleHTTPRequestHandler):
 
 if not (ROOT / ".data" / "events.json").exists():
     sys.exit("No events yet. Run ./run.sh sync first.")
-print("Open http://127.0.0.1:8000  (local test mode: no sign-in)")
+mode = "real Google sign-in" if REAL_SIGN_IN else "test mode: no sign-in"
+print(f"Open http://localhost:8000  ({mode})", flush=True)
 ThreadingHTTPServer(("127.0.0.1", 8000), Handler).serve_forever()
