@@ -36,7 +36,7 @@ Resources:
       Policies:
         - Statement:
             - Effect: Allow
-              Action: ssm:GetParameter
+              Action: [ssm:GetParameter, ssm:PutParameter]   # keys; venue-location cache
               Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmPrefix}/*
             - Effect: Allow
               Action: [dynamodb:Scan, dynamodb:BatchWriteItem, dynamodb:PutItem]
