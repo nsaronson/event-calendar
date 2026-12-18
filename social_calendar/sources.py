@@ -584,7 +584,146 @@ def boston_ballet(name: str, settings: dict, window: Window) -> list[Event]:
     return events
 
 
+# ------------------------------------------------------------- Small clubs
+
+def squarespace_events(name: str, settings: dict, window: Window) -> list[Event]:
+    """A Squarespace events page (the normal page, not its blocked JSON view)."""
+    base = settings["url"]
+    page = fetch(base)
+    articles = re.findall(r'<article class="eventlist-event eventlist-event--upcoming.*?</article>', page, re.S)
+    if "eventlist" not in page:
+        raise ValueError("no Squarespace event list on the page; the site may have changed")
+    root = re.match(r"https?://[^/]+", base).group(0)
+    events = []
+    for article in articles:
+        link = re.search(r'class="eventlist-title"><a href="([^"]+)"[^>]*>(.*?)</a>', article, re.S)
+        day = re.search(r'<time class="event-date" datetime="(\d{4}-\d\d-\d\d)"', article)
+        if not (link and day):
+            continue
+        first = date.fromisoformat(day.group(1))
+        if not window.has(first):
+            continue
+        start_at = re.search(r'class="event-time-24hr-start"[^>]*>(\d{1,2}:\d\d)', article)
+        end_at = re.search(r'class="event-time-12hr-end" datetime="(\d{4}-\d\d-\d\d)">(\d{1,2}:\d\d)\s*([AP]M)', article)
+        start = at(first, start_at.group(1) if start_at else None)
+        end = None
+        if end_at and start_at:
+            clock = datetime.strptime(f"{end_at.group(2)} {end_at.group(3)}", "%I:%M %p").strftime("%H:%M")
+            end = at(date.fromisoformat(end_at.group(1)), clock)
+            if end <= start:
+                end = None
+        excerpt = re.search(r'<div class="eventlist-excerpt">(.*?)</div>', article, re.S)
+        events.append(
+            Event(
+                source=name,
+                uid=link.group(1),
+                title=clean(link.group(2)),
+                start=start,
+                end=end,
+                venue=settings["venue"],
+                url=root + link.group(1) if link.group(1).startswith("/") else link.group(1),
+                details=clean(excerpt.group(1))[:300] if excerpt else "",
+            )
+        )
+    return events
+
+
+def ticketweb_wordpress(name: str, settings: dict, window: Window) -> list[Event]:
+    """WordPress sites using TicketWeb's event-list plugin (the Middle East)."""
+    rooms = settings.get("rooms", {})
+    shows = {}
+    for page in fetch_all(settings["pages"]):
+        blocks = page.split('class="tw-section"')[1:]
+        if "tw-plugin-upcoming-event-list" not in page and not blocks:
+            raise ValueError("TicketWeb event list not found; the site may have changed")
+        for block in blocks:
+            link = re.search(r'<div class="tw-name">\s*<a[^>]*href="([^"]+)"[^>]*>(.*?)</a>', block, re.S)
+            stamp = re.search(r'title="[^"]*\| (\d{1,2}) (\w+) (\d{1,2}:\d\d [AP]M)"', block)
+            if not (link and stamp):
+                continue
+            url = html.unescape(link.group(1))
+            event_id = re.search(r"/(\d+)(?:\?|$)", url)
+            if not event_id or event_id.group(1) in shows:
+                continue
+            day_num, month_name, clock = stamp.groups()
+            month = datetime.strptime(month_name[:3], "%b").month
+            # No year on the page: the next time that date comes round.
+            year = window.first.year + (1 if (month, int(day_num)) < (window.first.month, window.first.day) else 0)
+            when = datetime.strptime(f"{year} {month} {day_num} {clock}", "%Y %m %d %I:%M %p").replace(tzinfo=TZ)
+            if not window.has(when.date()):
+                continue
+            room = clean(re.search(r'tw-venue-name">(.*?)</span>', block, re.S).group(1)).lstrip("@ ") \
+                if "tw-venue-name" in block else ""
+            prefix = re.search(r'<div class="tw-prefix">(.*?)</div>', block, re.S)
+            price = re.search(r'<span class="tw-price">(.*?)</span>', block, re.S)
+            age = re.search(r'<div class="tw-age-restriction">(.*?)</div>', block, re.S)
+            notes = [clean(x.group(1)) for x in (price, age) if x and clean(x.group(1))]
+            presenter = clean(prefix.group(1)) if prefix else ""
+            if presenter.lower().startswith("the middle east"):
+                presenter = ""  # the house presents nearly everything; only outside promoters are news
+            shows[event_id.group(1)] = Event(
+                source=name,
+                uid=event_id.group(1),
+                title=clean(link.group(2)),
+                start=when,
+                venue=rooms.get(room, settings["venue"]),
+                url=url.split("?")[0],
+                details=" · ".join(x for x in [presenter.rstrip(":"), *notes] if x),
+            )
+    return list(shows.values())
+
+
+def tunehatch(name: str, settings: dict, window: Window) -> list[Event]:
+    """Venues that list shows on TuneHatch (the Cantab). Public, published shows only."""
+    events = []
+    start_after = datetime.combine(window.first, datetime.min.time(), TZ).astimezone().isoformat()
+    for venue_id in settings["venue_ids"]:
+        offset = 0
+        while True:
+            query = urlencode({
+                "limit": 50, "offset": offset, "venue_id": venue_id,
+                "created_by_key": f"venue:{venue_id}", "published": "true", "private": "false",
+                "lineup_or_creator_only": "true", "sort_direction": "asc",
+                "starts_after": start_after,
+            })
+            reply = fetch_json(f"https://tunehatch.com/api/v1/shows?{query}")
+            if not reply.get("success"):
+                raise ValueError("TuneHatch didn't return shows")
+            for show in reply["data"]:
+                start = parse_time(show["startsAt"])
+                if show.get("private") or not show.get("published") or not window.has(start.date()):
+                    continue
+                end = parse_time(show["endsAt"]) if show.get("endsAt") else None
+                title = re.sub(r"\s*[-–]\s*TIX ON \w+\s*$", "", show["name"], flags=re.I).strip()
+                room = show.get("venueName") or "Cantab Lounge"
+                notes = [show.get("genre") or "", f"{show['minAge']}+" if show.get("minAge") else "",
+                         clean(show.get("about") or "")]
+                events.append(
+                    Event(
+                        source=name,
+                        uid=show["id"],
+                        title=title,
+                        start=start,
+                        end=end if end and end > start else None,
+                        venue=f"{room}, {show.get('streetAddress') or settings['address']}, Cambridge, MA",
+                        url=show.get("externalTicketURL") or f"https://tunehatch.com/shows/{show['slug']}",
+                        details=" · ".join(n for n in notes if n)[:300],
+                        geo=(show["venueLatitude"], show["venueLongitude"])
+                        if show.get("venueLatitude") and show.get("venueLongitude") else None,
+                    )
+                )
+            offset += len(reply["data"])
+            if not reply["data"] or offset >= reply.get("pagination", {}).get("total", 0):
+                break
+            if start.date() > window.last:
+                break
+    return events
+
+
 SOURCE_TYPES.update(
+    squarespace_events=squarespace_events,
+    ticketweb_wordpress=ticketweb_wordpress,
+    tunehatch=tunehatch,
     weekly=weekly,
     trivianearme=trivianearme,
     big_night_live=big_night_live,

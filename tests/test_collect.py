@@ -149,6 +149,64 @@ class FenwayTest(unittest.TestCase):
                          [("fenway", "The Band", 29, 18, 30), ("fenway", "The Band", 30, 18, 30)])
 
 
+class SmallClubTest(unittest.TestCase):
+    def test_squarespace_event_list(self):
+        page = (
+            '<div class="eventlist">'
+            '<article class="eventlist-event eventlist-event--upcoming">'
+            '<h1 class="eventlist-title"><a href="/home/2027/1/15/fools" class="eventlist-title-link">Fools &amp; Co</a></h1>'
+            '<time class="event-date" datetime="2027-01-15">Friday</time>'
+            '<time class="event-time-12hr-start" datetime="2027-01-15">7:00\u202fPM</time>'
+            '<time class="event-time-12hr-end" datetime="2027-01-15">8:30\u202fPM</time>'
+            '<time class="event-time-24hr-start" datetime="2027-01-15">19:00</time>'
+            '<div class="eventlist-excerpt"><p>$5 / all ages</p></div></article>'
+            '<article class="eventlist-event eventlist-event--past">'
+            '<h1 class="eventlist-title"><a href="/home/old">Old</a></h1></article></div>'
+        )
+        with patch.object(sources, "fetch", lambda url: page):
+            found = sources.squarespace_events("lily", {"url": "https://lily.example/events", "venue": "Lily"}, WINDOW)
+        [e] = found
+        self.assertEqual((e.title, e.start.hour, e.end.hour, e.end.minute, e.url, e.details),
+                         ("Fools & Co", 19, 20, 30, "https://lily.example/home/2027/1/15/fools", "$5 / all ages"))
+
+    def test_ticketweb_rooms_years_and_duplicates(self):
+        def show(title, when, room, number):
+            return (
+                '<div class="tw-section"><div class="tw-image"><a href="x" title="Event Image Link- '
+                f'{title} | {when}"></a></div><div class="tw-prefix">The Middle East presents:</div>'
+                f'<div class="tw-name"><a href="https://www.ticketweb.com/event/x/{number}?pl=me" '
+                f'title="Event Name - {title} | {when}">{title}</a></div>'
+                f'<span class="tw-venue-name">@ {room}</span><div class="tw-age-restriction">18+</div></div>'
+            )
+        home = "tw-plugin-upcoming-event-list" + show("Band", "12 February 8:00 PM", "Middle East - Upstairs", 1)
+        room = "tw-plugin-upcoming-event-list" + show("Band", "12 February 8:00 PM", "Middle East - Upstairs", 1) \
+            + show("Early", "5 January 7:00 PM", "Sonia", 2)
+        settings = {"pages": ["a", "b"], "venue": "ME", "rooms": {"Middle East - Upstairs": "Upstairs"}}
+        with patch.object(sources, "fetch_all", lambda urls: [home, room]):
+            found = sources.ticketweb_wordpress("me", settings, Window(NOW, 400))
+        self.assertEqual(
+            sorted((e.title, e.start.year, e.start.month, e.start.hour, e.venue, e.details) for e in found),
+            [("Band", 2027, 2, 20, "Upstairs", "18+"), ("Early", 2028, 1, 19, "ME", "18+")],
+        )  # Jan 5 is before "today" (Jan 10, 2027), so it means next year
+
+    def test_tunehatch_public_shows(self):
+        reply = {"success": True, "pagination": {"total": 2}, "data": [
+            {"id": "a", "name": "Dancehall - TIX ON EVENTBRITE", "startsAt": "2027-01-16T03:00:00Z",
+             "endsAt": "2027-01-16T07:00:00Z", "published": True, "private": False, "slug": "dancehall",
+             "venueName": "Cantab Underground", "streetAddress": "738 Massachusetts Ave", "minAge": 21,
+             "venueLatitude": 42.36, "venueLongitude": -71.1},
+            {"id": "b", "name": "Secret", "startsAt": "2027-01-17T03:00:00Z", "published": True,
+             "private": True, "slug": "secret"},
+        ]}
+        asked = []
+        with patch.object(sources, "fetch_json", lambda url: asked.append(url) or reply):
+            found = sources.tunehatch("cantab", {"venue_ids": ["v1"], "address": "738 Mass Ave"}, WINDOW)
+        [e] = found
+        self.assertEqual((e.title, e.start.hour, e.end.hour, e.url, e.geo, e.details),
+                         ("Dancehall", 22, 2, "https://tunehatch.com/shows/dancehall", (42.36, -71.1), "21+"))
+        self.assertIn("private=false", asked[0])
+
+
 class UnknownTimeTest(unittest.TestCase):
     def test_hidden_until_announced_but_runs_kept(self):
         from datetime import date

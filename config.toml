@@ -52,7 +52,7 @@ keywords = ["trivia", "quiz", "pub quiz"]
 
 [categories.other]
 name = "Other"
-keywords = ["podcast", "podcasts", "true crime", "journalist", "lecture"]
+keywords = ["podcast", "podcasts", "true crime", "journalist", "lecture", "yoga", "open mic", "karaoke"]
 
 # Force a category when the keywords guess wrong (first match wins).
 [[overrides]]
@@ -143,6 +143,52 @@ venue = "Winter Hill Brewing, 328 Broadway, Somerville, MA"
 url = "https://winterhillbrewing.com/"
 category = "trivia"
 horizon_days = 14
+
+[sources.lilypad]
+type = "squarespace_events"
+url = "https://www.lilypadinman.com/events"
+venue = "The Lilypad, 1353 Cambridge St, Cambridge, MA"
+category = "music"
+classify = true
+
+[sources.middle-east]
+type = "ticketweb_wordpress"
+pages = [
+  "https://mideastclub.com/",
+  "https://mideastclub.com/upstairs/",
+  "https://mideastclub.com/downstairs/",
+  "https://mideastclub.com/corner/",
+  "https://mideastclub.com/sonia/",
+]
+venue = "The Middle East, 472 Massachusetts Ave, Cambridge, MA"
+category = "music"
+classify = true
+# The room names the site uses, mapped to a venue line.
+[sources.middle-east.rooms]
+"Middle East - Upstairs" = "Middle East Upstairs, 472 Massachusetts Ave, Cambridge, MA"
+"Middle East - Downstairs" = "Middle East Downstairs, 480 Massachusetts Ave, Cambridge, MA"
+"Middle East - Corner/Bakery" = "Middle East Corner, 472 Massachusetts Ave, Cambridge, MA"
+"Middle East - Zuzu" = "ZuZu, 474 Massachusetts Ave, Cambridge, MA"
+"Sonia" = "Sonia, 10 Brookline St, Cambridge, MA"
+
+[sources.cantab]
+type = "tunehatch"
+# The Lounge (street level) and the Cantab Underground (basement).
+venue_ids = ["968ae511-dae2-43a9-a916-15ae44ef47b8", "6126dd7d-0e07-4aad-92ef-3b52c0955bd4"]
+address = "738 Massachusetts Ave"
+category = "music"
+classify = true
+
+[sources.jungle-open-mic]
+type = "weekly"
+title = "Open Mic & Karaoke at The Jungle"
+weekday = "wednesday"
+time = "19:00"
+venue = "The Jungle, 6 Sanborn Ct, Somerville, MA"
+url = "https://www.thejunglemusicclub.com/open-mic"
+details = "Free. Open mic 7-10pm (music, comedy, poetry, dance; sign-up from 6pm), karaoke 10pm-1am"
+category = "other"
+horizon_days = 28
 
 # --------------------------------------------- Need your own Ticketmaster key
 # Skipped (existing events kept) until .secrets/keys.json has one.
