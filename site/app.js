@@ -10,7 +10,7 @@ const state = {
   tab: "all", search: "", categories: new Set(), showHidden: false,
   expanded: new Set(), detail: null, historyLoaded: false, mineShowsPast: false,
   home: null, maxMiles: 0,
-  date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260, area: "",
+  date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260, areas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
   hiddenVenues: new Set(), hiddenSeries: new Set(), series: new Map(),
   favVenues: new Set(), favSeries: new Set(),
   categoryInfo: {}, reasons: new Map(), feed: "", emails: true, dev: false,
@@ -525,13 +525,15 @@ function timeMatches(e) {
 
 const areaText = (e) => [e.neighborhood, e.city].filter(Boolean).join(", ");
 
+// Any of the picked areas (a whole city, or one neighborhood).
 function areaMatches(e) {
-  if (!state.area) return true;
-  const [kind, city, name] = state.area.split("|");
-  return e.city === city && (kind === "city" || e.neighborhood === name);
+  if (!state.areas.size) return true;
+  return state.areas.has(`city|${e.city}`) || state.areas.has(`hood|${e.city}|${e.neighborhood}`);
 }
+const areaName = (key) => { const [kind, city, name] = key.split("|"); return kind === "city" ? city : name; };
 
 // Cities with the most events first; neighborhoods listed under their city.
+// Tap any number of chips; picking a whole city replaces its neighborhoods.
 function buildAreas() {
   const cities = new Map();
   for (const e of state.events) {
@@ -541,26 +543,40 @@ function buildAreas() {
     if (e.neighborhood) c.hoods.set(e.neighborhood, (c.hoods.get(e.neighborhood) || 0) + 1);
     cities.set(e.city, c);
   }
-  const option = (value, text) => { const o = document.createElement("option"); o.value = value; o.textContent = text; return o; };
-  const list = [option("", "Any area")];
+  const chip = (key, text) => {
+    const b = el("button", "area-chip", text);
+    b.type = "button";
+    b.dataset.v = key;
+    return b;
+  };
+  const rows = [];
   const towns = [];
   for (const [city, c] of [...cities].sort((a, b) => b[1].count - a[1].count)) {
-    if (!c.hoods.size) { towns.push(option(`city|${city}`, city)); continue; }
-    const group = document.createElement("optgroup");
-    group.label = city;
-    group.append(option(`city|${city}`, `All of ${city}`),
-      ...[...c.hoods.keys()].sort().map((name) => option(`hood|${city}|${name}`, name)));
-    list.push(group);
+    if (!c.hoods.size) { towns.push(chip(`city|${city}`, city)); continue; }
+    const row = el("div", "area-row");
+    row.append(el("div", "area-city", city), chip(`city|${city}`, `All of ${city}`),
+      ...[...c.hoods.keys()].sort().map((name) => chip(`hood|${city}|${name}`, name)));
+    rows.push(row);
   }
   if (towns.length) {
-    const group = document.createElement("optgroup");
-    group.label = "Other towns";
-    group.append(...towns);
-    list.push(group);
+    const row = el("div", "area-row");
+    row.append(el("div", "area-city", "Other towns"), ...towns);
+    rows.push(row);
   }
-  $("areaFilter").replaceChildren(...list);
-  $("areaFilter").value = state.area;
-  if ($("areaFilter").value !== state.area) state.area = "";
+  $("areaFilter").replaceChildren(...rows);
+  const known = new Set([...$("areaFilter").querySelectorAll("button")].map((b) => b.dataset.v));
+  for (const key of state.areas) if (!known.has(key)) state.areas.delete(key);
+}
+
+function toggleArea(key) {
+  const [kind, city] = key.split("|");
+  if (state.areas.has(key)) { state.areas.delete(key); return; }
+  if (kind === "city") {
+    for (const k of [...state.areas]) if (k.startsWith(`hood|${city}|`)) state.areas.delete(k);
+  } else {
+    state.areas.delete(`city|${city}`);
+  }
+  state.areas.add(key);
 }
 
 function isHidden(e) {
@@ -656,7 +672,7 @@ function activeFilters() {
     const hm = (m) => new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
     list.push([state.time === "custom" ? `Starts ${hm(state.timeFrom)}–${hm(state.timeTo)}` : names[state.time], () => { state.time = ""; }]);
   }
-  if (state.area) list.push([state.area.split("|").slice(-1)[0], () => { state.area = ""; }]);
+  for (const key of state.areas) list.push([areaName(key), () => { state.areas.delete(key); }]);
   if (state.maxMiles) list.push([`Within ${state.maxMiles} mi`, () => { state.maxMiles = 0; }]);
   if (state.showHidden) list.push(["Showing hidden", () => { state.showHidden = false; }]);
   return list;
@@ -686,7 +702,8 @@ function showPills() {
 }
 
 function clearFilters() {
-  Object.assign(state, { date: "", time: "", area: "", maxMiles: 0, showHidden: false });
+  Object.assign(state, { date: "", time: "", maxMiles: 0, showHidden: false });
+  state.areas.clear();
   syncFilterSheet();
   render();
 }
@@ -1129,7 +1146,11 @@ function syncFilterSheet() {
   for (const b of $("timeSeg").children) b.classList.toggle("on", b.dataset.v === state.time);
   $("dateRange").hidden = state.date !== "custom";
   $("timeRange").hidden = state.time !== "custom";
-  $("areaFilter").value = state.area;
+  for (const b of $("areaFilter").querySelectorAll("button")) {
+    const on = state.areas.has(b.dataset.v);
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  }
   $("distance").value = state.maxMiles ? String(state.maxMiles) : "";
   $("distance").disabled = !state.home;
   $("distanceHint").hidden = Boolean(state.home);
@@ -1164,7 +1185,11 @@ $("dateTo").onchange = (event) => { state.dateTo = event.target.value; filtersCh
 const clock = (value) => { const [h, m] = value.split(":").map(Number); return h * 60 + m; };
 $("timeFrom").onchange = (event) => { if (event.target.value) { state.timeFrom = clock(event.target.value); filtersChanged(); } };
 $("timeTo").onchange = (event) => { if (event.target.value) { state.timeTo = clock(event.target.value); filtersChanged(); } };
-$("areaFilter").onchange = (event) => { state.area = event.target.value; filtersChanged(); };
+$("areaFilter").onclick = (event) => {
+  const b = event.target.closest("button"); if (!b) return;
+  toggleArea(b.dataset.v);
+  filtersChanged();
+};
 $("distance").onchange = (event) => { state.maxMiles = Number(event.target.value) || 0; filtersChanged(); };
 // Repeating events: just the next date, or every date. Always on screen in the All tab.
 $("repeats").onclick = (event) => {

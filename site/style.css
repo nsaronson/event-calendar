@@ -241,7 +241,15 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
   border: 1px solid var(--line); background: var(--card); color: var(--ink);
   border-radius: 10px; padding: 7px 9px; font: inherit; font-size: 14px; min-width: 0;
 }
-.two-selects { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.two-selects { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 10px; }
+.areas { display: grid; gap: 10px; }
+.area-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.area-city { width: 100%; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.area-chip {
+  border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px;
+  padding: 5px 11px; font: inherit; font-size: 14px; cursor: pointer;
+}
+.area-chip.on { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
 .sheet .hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
 .check { display: flex; gap: 10px; align-items: center; font-size: 15px; margin: 8px 0; cursor: pointer; }
 .check input { width: 18px; height: 18px; margin: 0; flex: none; }

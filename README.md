@@ -33,7 +33,8 @@ Edit `config.toml`, then:
   For you (new this week, then suggestions), Mine (going, starred,
   favorites, been to) and Venues.
 - **Filters** button: date (today, this weekend, next 7 days, weeknights,
-  Fri–Sun, or chosen dates), start time, area and distance from home. Active
+  Fri–Sun, or chosen dates), start time, areas (pick any mix of cities and neighborhoods) and distance
+  from home. Active
   filters show as removable pills. Category chips stay on screen.
 - **Repeating events**: a "Next date | Every date" switch above the list (All
   tab). Each repeating event's `↻ +N` button opens just that one.
