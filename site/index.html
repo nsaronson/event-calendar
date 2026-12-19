@@ -7,10 +7,18 @@
 <title>Event Calendar</title>
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="guest">
 <div class="masthead">
   <h1>Event Calendar</h1>
-  <div class="hide-menu account" id="accountMenu" hidden>
+  <div class="hide-menu account guest-only" id="signin">
+    <button type="button" class="small-button menu-toggle" id="signinButton" aria-haspopup="dialog" aria-expanded="false">Sign in</button>
+    <div class="menu-list right signin-panel" role="dialog" aria-label="Sign in" hidden>
+      <p>For the calendar's owner: favorites, stars and hidden venues.</p>
+      <div id="gbutton"></div>
+      <p id="signinMessage" class="signin-message" role="alert" hidden></p>
+    </div>
+  </div>
+  <div class="hide-menu account mine-only" id="accountMenu">
     <button type="button" class="avatar menu-toggle" id="accountButton" aria-haspopup="menu" aria-expanded="false" aria-label="Account and settings"></button>
     <div class="menu-list right" role="menu" hidden>
       <div class="menu-who" id="who"></div>
@@ -24,8 +32,8 @@
 <header class="top" id="top">
   <nav class="tabs" id="views" aria-label="Views">
     <button data-view="all" class="on">All</button>
-    <button data-view="foryou">For you</button>
-    <button data-view="mine">Mine</button>
+    <button data-view="foryou" class="mine-only">For you</button>
+    <button data-view="mine" class="mine-only">Mine</button>
     <button data-view="venues">Venues</button>
   </nav>
   <input id="search" type="search" placeholder="Search shows, venues, neighborhoods…" autocomplete="off">
@@ -61,14 +69,14 @@
     <div class="pop" id="popWhere" role="dialog" aria-label="Where" hidden>
     <h3>Areas</h3>
       <div id="areaFilter" class="areas" role="group" aria-label="Areas (pick any)"></div>
-      <div class="two-selects">
+      <div class="two-selects mine-only">
         <select id="distance" aria-label="Distance from home">
           <option value="">Any distance</option>
           <option value="1">Within 1 mi</option><option value="2">Within 2 mi</option><option value="3">Within 3 mi</option>
           <option value="5">Within 5 mi</option><option value="10">Within 10 mi</option>
         </select>
       </div>
-      <p class="hint" id="distanceHint" hidden>Set a home address in Settings to filter by distance.</p>
+      <p class="hint mine-only" id="distanceHint" hidden>Set a home address in Settings to filter by distance.</p>
     </div>
     <div class="pop" id="popMore" role="dialog" aria-label="More filters" hidden>
     <h3>Price</h3>
@@ -76,18 +84,14 @@
         <button data-v="">Any price</button><button data-v="free">Free</button><button data-v="cheap">Free or cheap</button>
       </div>
       <p class="hint">Cheap: $12 or less, pay-what-you-can, or no cover. Only where the listing says so.</p>
-    <h3>Show</h3>
-      <label class="check"><input type="checkbox" id="showHidden"> Things I've hidden</label>
+    <h3 class="mine-only">Show</h3>
+      <label class="check mine-only"><input type="checkbox" id="showHidden"> Things I've hidden</label>
     </div>
   </div>
   <div class="week" id="week" aria-label="Jump to a day"></div>
 </header>
 
 <main id="main">
-  <section id="signin" class="signin" hidden>
-    <p>Sign in to see your events.</p>
-    <div id="gbutton"></div>
-  </section>
   <div class="resultbar">
   <p id="count" class="result-count" role="status"></p>
   <button type="button" id="clearFilters" class="clear-link" hidden>Clear filters</button>

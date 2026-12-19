@@ -3,6 +3,7 @@
 GET  /api/config          sign-in settings (no sign-in needed)
 POST /api/session         swap a Google sign-in (1 hour) for our own 30-day login
 GET  /api/feed/<t>.ics    my starred and going events as a calendar feed (the link is the key)
+GET  /api/public/events   upcoming events, for anyone (no sign-in needed)
 GET  /api/events          upcoming events, my flags and settings
 GET  /api/health          how each source did on its last runs
 PUT  /api/flags/<id>      change my flags on one event: {"star": true} etc.
@@ -60,6 +61,7 @@ def load_config() -> dict:
         raise
 
 
+PUBLIC_SECONDS = 600
 NAME_LISTS = ("fav_venues", "fav_series", "hidden_venues", "hidden_series")
 PROFILE = "profile"  # stored alongside flags, under this id instead of an event id
 
@@ -109,6 +111,42 @@ def signed_in_user(headers: dict) -> str:
     return auth.verify(token, os.environ["GOOGLE_CLIENT_ID"], allowed_emails())
 
 
+def listing(events, mine: dict) -> dict:
+    """Upcoming events and what's needed to show them; `mine` adds delisted ones I marked."""
+    now = datetime.now(timezone.utc)
+    stored = events.load().values()
+    listed = [
+        {k: e.get(k) for k in PUBLIC_FIELDS}
+        for e in stored
+        if is_upcoming(e, now) and (e.get("status") == "active" or e["id"] in mine)
+    ]
+    # The day each source was first collected: what it had then isn't "new",
+    # it's just the source being added. (Past events are kept a year, so
+    # this survives the first batch of events ending.)
+    started = {}
+    for e in stored:
+        if e.get("first_seen") and e.get("source"):
+            started[e["source"]] = min(started.get(e["source"], "9999"), e["first_seen"])
+    listed.sort(key=lambda e: e["start"])
+    categories = {k: {"name": c["name"], "color": c.get("color", "#8a8f98")}
+                  for k, c in load_config()["categories"].items()}
+    for e in listed:  # saved under a category since removed from config.toml
+        if e["category"] not in categories and "other" in categories:
+            e["category"], e["category_name"] = "other", categories["other"]["name"]
+    return {"events": listed, "categories": categories, "source_started": started}
+
+
+def public_events(events) -> dict:
+    """What anyone can see. Never reads the flags table, so nothing about the
+    owner can be in it. CloudFront keeps a copy for PUBLIC_SECONDS."""
+    found = listing(events, {})
+    for e in found["events"]:
+        del e["favorite"]  # my picks in config.toml
+    response = reply(200, found)
+    response["headers"]["Cache-Control"] = f"public, max-age=60, s-maxage={PUBLIC_SECONDS}"
+    return response
+
+
 def route(method: str, path: str, headers: dict, body: str, events=None, flags=None) -> dict:
     if method == "GET" and path == "/api/config":
         return reply(200, {
@@ -116,6 +154,8 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
             "dev": bool(os.environ.get("DEV_USER")) and not os.environ.get("AWS_LAMBDA_FUNCTION_NAME"),
         })
     events = events or get_store()
+    if method == "GET" and path == "/api/public/events":
+        return public_events(events)
     flags = flags or get_flags()
     found = re.fullmatch(r"/api/feed/(f1\.[A-Za-z0-9_-]+\.\d+\.[A-Za-z0-9_-]+)\.ics", path)
     if method == "GET" and found:
@@ -144,28 +184,7 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
 
     if method == "GET" and path == "/api/events":
         profile, mine = split_profile(flags.for_user(user))
-        now = datetime.now(timezone.utc)
-        stored = events.load().values()
-        listed = [
-            {k: e.get(k) for k in PUBLIC_FIELDS}
-            for e in stored
-            if is_upcoming(e, now) and (e.get("status") == "active" or e["id"] in mine)
-        ]
-        # The day each source was first collected: what it had then isn't "new",
-        # it's just the source being added. (Past events are kept a year, so
-        # this survives the first batch of events ending.)
-        started = {}
-        for e in stored:
-            if e.get("first_seen") and e.get("source"):
-                started[e["source"]] = min(started.get(e["source"], "9999"), e["first_seen"])
-        listed.sort(key=lambda e: e["start"])
-        categories = {k: {"name": c["name"], "color": c.get("color", "#8a8f98")}
-                      for k, c in load_config()["categories"].items()}
-        for e in listed:  # saved under a category since removed from config.toml
-            if e["category"] not in categories and "other" in categories:
-                e["category"], e["category_name"] = "other", categories["other"]["name"]
-        return reply(200, {"user": user, "events": listed, "flags": mine, **settings(profile, user),
-                           "categories": categories, "source_started": started})
+        return reply(200, {"user": user, "flags": mine, **settings(profile, user), **listing(events, mine)})
 
     if method == "GET" and path == "/api/health":
         return reply(200, {"sources": health.overview(flags, load_config())})

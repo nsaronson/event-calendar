@@ -108,8 +108,6 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
 
 main { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
 .status { color: var(--muted); text-align: center; margin: 32px 0; }
-.signin { text-align: center; margin: 40px 0; }
-.signin #gbutton { display: inline-block; }
 
 .day-head {
   position: sticky; top: var(--head, 150px); z-index: 2; margin: 0;
@@ -428,3 +426,9 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
 }
 .date-times button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
 .date-note { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+
+/* Visitors see the events; anything personal needs a sign-in. */
+.guest .mine-only, body:not(.guest) .guest-only { display: none !important; }
+.signin-panel { width: 260px; padding: 12px 14px 14px; }
+.signin-panel p { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+.signin-panel .signin-message { margin: 10px 0 0; color: var(--accent); }

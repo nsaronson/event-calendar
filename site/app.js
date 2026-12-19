@@ -67,7 +67,6 @@ function directionsLink(e) {
 }
 
 function showHome() {
-  $("accountMenu").hidden = false;
   if (!state.home) state.maxMiles = 0;
 }
 
@@ -383,36 +382,29 @@ async function api(path, options = {}) {
   return response.json();
 }
 
+// Signed in: everything. Otherwise the public list, with the personal features
+// hidden (.mine-only in style.css, and signedIn() where things are drawn).
+const signedIn = () => Boolean(state.token || state.dev);
+let loads = 0;
 async function load() {
+  const turn = ++loads, mine = signedIn();
   setStatus("Loading…");
   try {
-    const data = await api("/api/events");
+    const data = await api(mine ? "/api/events" : "/api/public/events");
+    if (turn !== loads) return; // signed in or out meanwhile; the newer load wins
+    document.body.classList.toggle("guest", !mine);
+    if (!mine && !["all", "venues"].includes(state.tab)) await setTab("all");
     state.events = data.events; state.flags = data.flags || {};
     state.categoryInfo = data.categories || {};
     applySettings(data);
     findSeries();
     // Everything from the very first collection isn't "new"; only later arrivals are.
     state.sourceStarted = data.source_started || {};
-    $("who").textContent = data.user;
+    $("who").textContent = data.user || "";
     $("accountButton").textContent = (data.user || "?").slice(0, 1).toUpperCase();
     buildAreas();
     render();
-  } catch (error) { setStatus(error.message); }
-}
-
-async function setFlag(id, change) {
-  const before = state.flags[id];
-  state.flags[id] = { ...(before || {}), ...change };
-  render();
-  try {
-    const data = await api(`/api/flags/${id}`, { method: "PUT", body: JSON.stringify(change) });
-    state.flags[id] = data.flag;
-    if ("going" in change) state.historyLoaded = false;
-  } catch (error) {
-    state.flags[id] = before;
-    render();
-    setStatus(error.message);
-  }
+  } catch (error) { if (turn === loads) setStatus(error.message); }
 }
 
 // -------------------------------------------------------------- sign-in
@@ -441,14 +433,16 @@ async function exchange(googleToken) {
   saveToken(data.session, data.expires);
 }
 
+// Back to what anyone can see.
 function signOut() {
   saveToken(null);
-  $("signin").hidden = false;
-  $("list").replaceChildren();
-  $("accountMenu").hidden = true;
-  setStatus("");
-  if (window.google?.accounts?.id) google.accounts.id.prompt();
+  Object.assign(state, { history: [], historyLoaded: false, showHidden: false, maxMiles: 0 });
+  for (const kept of Object.values(tabFilters)) Object.assign(kept, { showHidden: false, maxMiles: 0 });
+  $("detail").close();
+  load();
 }
+
+function signinMessage(text) { $("signinMessage").textContent = text; $("signinMessage").hidden = !text; }
 
 function loadGoogle(clientId) {
   const script = document.createElement("script");
@@ -456,14 +450,14 @@ function loadGoogle(clientId) {
   script.async = true;
   script.onload = () => {
     google.accounts.id.initialize({
-      client_id: clientId, auto_select: true, use_fedcm_for_prompt: true,
+      client_id: clientId, 
       callback: async (answer) => {
-        try { await exchange(answer.credential); $("signin").hidden = true; load(); }
-        catch (error) { setStatus(error.message); }
+        signinMessage("");
+        try { await exchange(answer.credential); closeMenus(); load(); }
+        catch (error) { signinMessage(error.message); }
       },
     });
     google.accounts.id.renderButton($("gbutton"), { theme: "outline", size: "large", shape: "pill" });
-    if (!state.token) { $("signin").hidden = false; setStatus(""); google.accounts.id.prompt(); }
   };
   document.head.append(script);
 }
@@ -802,7 +796,7 @@ function row(group, more) {
   const reason = state.tab === "foryou" && group.map((x) => state.reasons.get(x.id)).find(Boolean);
   if (reason) what.append(el("div", "reason", reason));
 
-  const star = el("button", "icon star" + (starred ? " on" : ""), starred ? "★" : "☆");
+  const star = el("button", "icon star mine-only" + (starred ? " on" : ""), starred ? "★" : "☆");
   star.type = "button";
   star.title = starred ? "Unstar" : "Star";
   star.setAttribute("aria-label", `${star.title} ${e.title}`);
@@ -951,7 +945,7 @@ function renderDetail() {
     const star = el("button", "action" + (flag.star ? " on" : ""), flag.star ? "★ Starred" : "☆ Star");
     star.type = "button";
     star.onclick = () => setFlag(e.id, { star: !flag.star });
-    main.append(going, star);
+    if (signedIn()) main.append(going, star);
   }
   const cal = dropdown("Add to calendar", false, "action");
   cal.choice("Google Calendar", () => window.open(googleLink(e), "_blank", "noopener"));
@@ -962,7 +956,7 @@ function renderDetail() {
   parts.push(main);
 
   const more = el("div", "detail-more");
-  more.append(favMenu(e, series), hideMenu(e, flag, series));
+  if (signedIn()) more.append(favMenu(e, series), hideMenu(e, flag, series));
   const link = el("a", "link", "Event page ↗");
   link.href = e.url; link.target = "_blank"; link.rel = "noopener";
   more.append(link);
@@ -1339,14 +1333,14 @@ for (const sheet of [$("detail")]) {
 }
 $("detail").addEventListener("close", () => { state.detail = null; });
 
-// Account menu
-(function accountMenu() {
-  const menu = $("accountMenu"), toggle = $("accountButton"), list = menu.querySelector(".menu-list");
+// Account menu, and the Sign in panel shown instead of it to visitors
+for (const menu of [$("accountMenu"), $("signin")]) {
+  const toggle = menu.querySelector(".menu-toggle"), list = menu.querySelector(".menu-list");
   const setOpen = (open) => { list.hidden = !open; toggle.setAttribute("aria-expanded", String(open)); };
   toggle.onclick = (event) => { event.stopPropagation(); closeMenus(menu); setOpen(list.hidden); };
   menu.close = () => setOpen(false);
   for (const b of list.querySelectorAll("button")) b.addEventListener("click", () => setOpen(false));
-})();
+}
 
 $("search").oninput = (event) => { state.search = event.target.value; render(); };
 
@@ -1512,7 +1506,7 @@ function renderVenues(items) {
         b.onclick = (event) => { event.stopPropagation(); run(); };
         return b;
       };
-      const actions = el("span", "venue-actions");
+      const actions = el("span", "venue-actions mine-only");
       actions.append(
         action(fav ? "♥ Favorited" : "♡ Favorite", "fav", fav, `${fav ? "Unfavorite" : "Favorite"} ${v.name}`, () => toggleFavorite("venue", v.name)),
         action(hidden ? "Unhide" : "Hide", "hide", hidden, `${hidden ? "Unhide" : "Hide"} ${v.name}`, () => toggleHidden("venue", v.name)),
@@ -1617,12 +1611,12 @@ $("reminderForm").onsubmit = async (event) => {
 trackHeader();
 (async function start() {
   state.token = storedToken();
+  document.body.classList.toggle("guest", !state.token);
   const config = await (await fetch("/api/config")).json();
   state.dev = config.dev;
   $("signOut").hidden = config.dev;
   $("signOutMenu").hidden = config.dev;
   if (config.dev) return load();
   loadGoogle(config.client_id);
-  if (state.token) load();
-  else $("list").replaceChildren();
+  load();
 })();

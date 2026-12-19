@@ -10,7 +10,7 @@ and deploy it is in `README.md`.
 - Also runs on this computer at http://localhost:8000. The two don't share changes;
   the AWS site is the main one.
 - About 2,060 upcoming events from 35 sources. A full sync takes 1 to 2
-  minutes. 80 automated tests pass.
+  minutes. 81 automated tests pass.
 
 ## Done
 
@@ -30,6 +30,7 @@ and deploy it is in `README.md`.
   triggers an alert email.
 
 **The site**
+- Anyone can browse events; personal features appear after signing in.
 - Four tabs (All, For you, Mine, Venues), each with its own search and filters.
 - Filter bar: Category, When, Where, More (price, hidden things).
 - Eight categories: Comedy, Sports, Live Music, Theater, Trivia, Film, Community, Other.

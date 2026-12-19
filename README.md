@@ -28,6 +28,13 @@ Edit `config.toml`, then:
   terms allow this kind of personal, low-volume use. Gillette Stadium's,
   JamBase's and ESPN's terms forbid automated access, so they are not used.
 
+## Who sees what
+Anyone can browse the events (All and Venues, with search and filters). Stars,
+Going, For you, Mine, favorites, hidden things, distance and Settings need a
+sign-in, and only the accounts in `SIGNIN_EMAILS` can sign in. Visitors get a separate
+list (`/api/public/events`) that never reads personal data; CloudFront keeps a copy
+for 10 minutes, so they can be that far behind a sync.
+
 ## What the site does for you
 - **Tabs**: All (every upcoming event, with a 2-week strip to jump to a day),
   For you (new this week, then suggestions), Mine (going, starred,

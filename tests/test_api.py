@@ -59,6 +59,32 @@ class ApiTest(unittest.TestCase):
             bad = {"Authorization": "Bearer not.a.token"}
             self.assertEqual(self.call("GET", "/api/events", headers=bad)[0], 401)
 
+    def test_anyone_can_see_events_but_nothing_personal(self):
+        event_id = next(iter(self.events.load()))
+        self.call("PUT", f"/api/flags/{event_id}", {"star": True})
+        self.call("PUT", "/api/profile", {"add": {"fav_venues": "My Secret Favorite", "hidden_venues": "My Secret Hide"}})
+        env = {"AWS_LAMBDA_FUNCTION_NAME": "x", "GOOGLE_CLIENT_ID": "c", "ALLOWED_EMAILS": "me@example.com"}
+
+        class NoFlags:  # the public list must not even look at my data
+            def __getattr__(self, name):
+                raise AssertionError("read the flags table")
+
+        with patch.dict("os.environ", env):
+            os.environ.pop("DEV_USER", None)
+            response = api.route("GET", "/api/public/events", {}, "", events=self.events, flags=NoFlags())
+            data = json.loads(response["body"])
+            self.assertEqual(response["statusCode"], 200)
+            self.assertEqual(sorted(data), ["categories", "events", "source_started"])
+            self.assertEqual([e["title"] for e in data["events"]], ["Show"])
+            self.assertNotIn("favorite", data["events"][0])
+            self.assertNotIn("Secret", response["body"])
+            self.assertIn("s-maxage=600", response["headers"]["Cache-Control"])
+            # Everything else still needs a sign-in.
+            for method, path in (("GET", "/api/events"), ("GET", "/api/history"), ("GET", "/api/health"), ("GET", "/api/sources"),
+                                 ("PUT", f"/api/flags/{event_id}"), ("PUT", "/api/profile"), ("POST", "/api/sources"),
+                                 ("POST", "/api/public/events"), ("DELETE", "/api/sources/x")):
+                self.assertEqual(api.route(method, path, {}, "{}", events=self.events, flags=self.flags)["statusCode"], 401, path)
+
     def test_lambda_event_shape(self):
         event = {"requestContext": {"http": {"method": "GET"}}, "rawPath": "/api/config", "headers": {}}
         self.assertEqual(api.handler(event, None)["statusCode"], 200)
