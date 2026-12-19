@@ -73,7 +73,7 @@ main { max-width: 860px; margin: 0 auto; padding: 0 16px 40px; }
 .sub { display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; font-size: 12px; color: var(--muted); margin-top: 2px; }
 .venue { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
 .sub > :not(.venue) { flex: none; }
-.tag { background: var(--chip); border-radius: 5px; padding: 0 6px; }
+
 .badge { color: var(--accent); font-weight: 600; }
 .going-badge { color: var(--accent); }
 .acts { display: flex; gap: 2px; }
@@ -210,3 +210,39 @@ main { max-width: 860px; margin: 0 auto; padding: 0 16px 40px; }
 .health-failing strong { color: #d0453a; }
 .health-skipped strong, .health-never-run strong { color: var(--muted); }
 #healthList { max-height: none; }
+
+/* Categories: a colored edge on every row, and a filled label. */
+.row { position: relative; padding-left: 10px; }
+.row::before {
+  content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 4px;
+  border-radius: 2px; background: var(--cat, var(--line));
+}
+.tag {
+  flex: none; display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase;
+  color: var(--ink); background: color-mix(in srgb, var(--cat, #888) 24%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--cat, #888) 55%, transparent);
+  border-radius: 999px; padding: 1px 8px; line-height: 1.5;
+}
+.cat-col { display: none; }
+.chips .dot, .tag::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--cat, #888); flex: none;
+}
+.chips .dot { display: inline-block; margin-right: 6px; vertical-align: 0; }
+.chips button { display: inline-flex; align-items: center; }
+.chips button.on {
+  background: color-mix(in srgb, var(--cat, var(--accent)) 30%, var(--card)); color: var(--ink);
+  border-color: var(--cat, var(--accent)); font-weight: 600;
+}
+@media (min-width: 640px) {
+  /* time | category | event | actions */
+  .row { grid-template-columns: 76px 112px minmax(0, 1fr) auto; }
+  .cat-col { display: block; padding-top: 1px; }
+  .sub .tag { display: none; }
+  .panel { grid-column: 3 / -1; }
+}
+@media (max-width: 639px) {
+  /* Label first; the venue drops to the next line rather than being cut to "The L…". */
+  .sub { flex-wrap: wrap; row-gap: 3px; }
+  .sub .venue { max-width: 100%; }
+}

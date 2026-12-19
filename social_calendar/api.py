@@ -147,8 +147,10 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
             if is_upcoming(e, now) and (e.get("status") == "active" or e["id"] in mine)
         ]
         listed.sort(key=lambda e: e["start"])
+        categories = {k: {"name": c["name"], "color": c.get("color", "#8a8f98")}
+                      for k, c in load_config()["categories"].items()}
         return reply(200, {"user": user, "events": listed, "flags": mine, **settings(profile, user),
-                           "friends": friends_on(flags, user)})
+                           "friends": friends_on(flags, user), "categories": categories})
 
     if method == "GET" and path == "/api/health":
         return reply(200, {"sources": health.overview(flags, load_config())})

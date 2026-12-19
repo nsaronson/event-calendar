@@ -8,7 +8,7 @@ const state = {
   view: "upcoming", search: "", categories: new Set(), showHidden: false,
   home: null, maxMiles: 0,
   hiddenVenues: new Set(), hiddenSeries: new Set(), series: new Map(),
-  friends: {}, reasons: new Map(), feed: "", share: true, emails: true, dev: false,
+  friends: {}, categoryInfo: {}, reasons: new Map(), feed: "", share: true, emails: true, dev: false,
   nextOnly: localStorage.getItem("nextOnly") === "1",
 };
 const $ = (id) => document.getElementById(id);
@@ -331,6 +331,7 @@ async function load() {
   try {
     const data = await api("/api/events");
     state.events = data.events; state.flags = data.flags || {}; state.friends = data.friends || {};
+    state.categoryInfo = data.categories || {};
     applySettings(data);
     findSeries();
     // Everything from the very first collection isn't "new"; only later arrivals are.
@@ -411,11 +412,18 @@ function loadGoogle(clientId) {
 
 function setStatus(text) { $("status").textContent = text; $("status").hidden = !text; }
 
+const colorOf = (key) => state.categoryInfo[key]?.color || "#8a8f98";
+
+// Chips in config order, colored like the rows, so they double as the key.
 function buildChips() {
-  const names = new Map(state.events.map((e) => [e.category, e.category_name]));
-  $("chips").replaceChildren(...[...names].sort((a, b) => a[1].localeCompare(b[1])).map(([key, name]) => {
+  const present = new Set(state.events.map((e) => e.category));
+  const order = Object.keys(state.categoryInfo).filter((k) => present.has(k));
+  for (const e of state.events) if (!order.includes(e.category)) order.push(e.category);
+  const label = (key) => state.categoryInfo[key]?.name || state.events.find((e) => e.category === key).category_name;
+  $("chips").replaceChildren(...order.map((key) => {
     const chip = document.createElement("button");
-    chip.textContent = name;
+    chip.style.setProperty("--cat", colorOf(key));
+    chip.append(el("span", "dot"), label(key));
     chip.classList.toggle("on", state.categories.has(key));
     chip.onclick = () => {
       state.categories.has(key) ? state.categories.delete(key) : state.categories.add(key);
@@ -481,7 +489,6 @@ function visible() {
       case "weekend": return firstDay(e) <= wkEnd && lastDay(e) >= wkStart;
       case "new": return isNew(e);
       case "starred": return flag.star || flag.going || e.favorite;
-      case "friends": return Boolean(state.friends[e.id]);
       case "foryou": return state.reasons.has(e.id);
       default: return true;
     }
@@ -510,17 +517,19 @@ function row(e) {
   const flag = state.flags[e.id] || {};
   const hidden = state.view !== "history" && isHidden(e);
   const r = el("div", "row" + (hidden ? " hidden-event" : "") + (flag.going ? " is-going" : ""));
+  r.style.setProperty("--cat", colorOf(e.category));
 
   const when = el("div", "time", timeText(e));
   const far = distance(e);
   if (far !== null) when.append(el("span", "time-away", milesText(far)));
-  r.append(when);
+  r.append(when, el("div", "cat-col", "")); // the category column on wider screens
+  r.lastChild.append(el("span", "tag", e.category_name));
 
   const what = el("div", "what");
   const title = el("a", "title", e.title);
   title.href = e.url; title.target = "_blank"; title.rel = "noopener";
   const sub = el("div", "sub");
-  sub.append(el("span", "venue", e.venue.split(",")[0]), el("span", "tag", e.category_name));
+  sub.append(el("span", "tag", e.category_name), el("span", "venue", e.venue.split(",")[0]));
   const away = distance(e);
   if (away !== null) {
     sub.append(el("span", "away", milesText(away)));
@@ -732,7 +741,6 @@ function render() {
   }));
   const empty = {
     new: "Nothing new this week.", starred: "No starred events yet.", history: "Nothing marked as going yet.",
-    friends: "No friends' plans yet. Friends need to be added to the site's sign-in list.",
     foryou: "Star a few things (or mark them going) and suggestions will show up here.",
   };
   setStatus(items.length ? "" : (empty[state.view] || "No matching events."));

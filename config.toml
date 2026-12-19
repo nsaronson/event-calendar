@@ -23,35 +23,41 @@ favorites = ["Aeronaut", "Satellite", "Winter Hill"]
 "Gillette Stadium" = { lat = 42.09093, lon = -71.26436 }
 
 # ---------------------------------------------------------------- Categories
-# One Google Calendar per category, created the first time it has an event.
-#   Add:    new [categories.<key>] block.
+# Each category is a filter on the site, with its own color.
+#   Add:    a new [categories.<key>] block (and point sources at it).
 #   Rename: change `name`, keep the key.
-#   Remove: delete the block. Upcoming events are cleared from its calendar;
-#           the calendar itself stays until you delete it in Google.
+#   Color:  any CSS color; it marks the category's rows and label.
+#   Remove: delete the block and any sources/overrides that use it.
 # `keywords` are only used for sources that host a mix (classify = true).
 
 [categories.comedy]
 name = "Comedy"
+color = "#e8833a"
 keywords = ["comedy", "comedian", "comedians", "comic", "stand-up", "standup", "stand up", "improv", "sketch", "netflix special", "hilarious", "jokes", "snl", "saturday night live"]
 
 [categories.sports]
 name = "Sports"
+color = "#2e9e5b"
 keywords = ["basketball", "hockey", "baseball", "soccer", "wrestling", "boxing"]
 
 [categories.music]
 name = "Live Music"
+color = "#8b5cf6"
 keywords = ["music", "concert", "band", "album", "albums", "singer", "songwriter", "guitarist", "acoustic", "orchestra", "symphony", "grammy", "tribute", "vocalist", "songs", "reggae", "jazz", "rock", "billboard"]
 
 [categories.theater]
 name = "Theater"
+color = "#d9465f"
 keywords = ["theatre", "broadway", "musical", "ballet", "opera", "playwright", "nutcracker"]
 
 [categories.trivia]
 name = "Trivia"
+color = "#2f80ed"
 keywords = ["trivia", "quiz", "pub quiz"]
 
 [categories.other]
 name = "Other"
+color = "#8a8f98"
 keywords = ["podcast", "podcasts", "true crime", "journalist", "lecture", "yoga", "open mic", "karaoke"]
 
 # Force a category when the keywords guess wrong (first match wins).
