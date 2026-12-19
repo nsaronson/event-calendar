@@ -5,9 +5,10 @@ and deploy it is in `README.md`.
 
 ## Status
 
-- **Works on this computer** at http://localhost:8000, with Google sign-in.
-- **Not on AWS yet.** The template validates and the package builds, but nothing
-  has been deployed, so the AWS parts are untested for real.
+- **On AWS** (us-east-1) since 2026-12-19, at https://nathancalendar.com. The first sync
+  there took 140 seconds and every source worked. It runs by itself at 6am.
+- Also runs on this computer at http://localhost:8000. The two don't share changes;
+  the AWS site is the main one.
 - About 2,060 upcoming events from 35 sources. A full sync takes 1 to 2
   minutes. 80 automated tests pass.
 
@@ -26,7 +27,7 @@ and deploy it is in `README.md`.
     Somerville Winter Farmers Market
 - Obeys robots.txt and goes slowly, one request at a time per site.
 - Saves each source as it finishes. A broken source keeps its old events and
-  triggers an alert (the alert emails need AWS).
+  triggers an alert email.
 
 **The site**
 - Four tabs (All, For you, Mine, Venues), each with its own search and filters.
@@ -42,19 +43,12 @@ and deploy it is in `README.md`.
 - Saves are locked and replaced whole, one change at a time, with 14 daily backups
   in `.data/backups/`.
 
-## Next: deploy to AWS
+## Next
 
-1. Run `scripts/deploy.sh` (see "Deploying to AWS" in the README). It prints the
-   site address.
-2. Add that address to the Google client's *Authorized JavaScript origins*.
-3. Run `./scripts/copy-local-data.sh` once, to copy events, stars and hidden venues.
-4. Click the links in the two kinds of email AWS sends (alerts, and sending address).
-5. Check it: sign in, favorite something, reload, and look at Settings > Source
-   health after the first 6am sync. Some venue sites may treat AWS differently from
-   a home connection.
-
-After that, use the AWS site as the main one: changes on this computer and on AWS
-don't sync with each other.
+1. Add `https://nathancalendar.com` to the Google client's *Authorized JavaScript
+   origins*, then sign in on the site.
+2. Click the links in the two kinds of email AWS sends (alerts, and sending address).
+3. After any change, rerun `scripts/deploy.sh` (README, "Deploying to AWS").
 
 ## Waiting on a decision or a key
 

@@ -139,6 +139,12 @@ You need working AWS credentials. Then:
 
 Rerun the same command after any change.
 
+**Domain**: the site is at `nathancalendar.com`, registered in the same AWS
+account. The deploy makes its certificate and DNS records, and sends `www` and
+the CloudFront address to it. To use another domain, set `DOMAIN=` to one with a
+Route 53 hosted zone in the account (or to nothing, for the CloudFront address),
+and add it to the Google client's JavaScript origins.
+
 4. **Once, after the first deploy**: copy what's on this computer (stars,
    home address, hidden venues, sources and reminders added on the site) to AWS:
 
