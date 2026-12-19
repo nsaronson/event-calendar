@@ -127,16 +127,24 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
     if method == "GET" and path == "/api/events":
         profile, mine = split_profile(flags.for_user(user))
         now = datetime.now(timezone.utc)
+        stored = events.load().values()
         listed = [
             {k: e.get(k) for k in PUBLIC_FIELDS}
-            for e in events.load().values()
+            for e in stored
             if is_upcoming(e, now) and (e.get("status") == "active" or e["id"] in mine)
         ]
+        # The day each source was first collected: what it had then isn't "new",
+        # it's just the source being added. (Past events are kept a year, so
+        # this survives the first batch of events ending.)
+        started = {}
+        for e in stored:
+            if e.get("first_seen") and e.get("source"):
+                started[e["source"]] = min(started.get(e["source"], "9999"), e["first_seen"])
         listed.sort(key=lambda e: e["start"])
         categories = {k: {"name": c["name"], "color": c.get("color", "#8a8f98")}
                       for k, c in load_config()["categories"].items()}
         return reply(200, {"user": user, "events": listed, "flags": mine, **settings(profile, user),
-                           "categories": categories})
+                           "categories": categories, "source_started": started})
 
     if method == "GET" and path == "/api/health":
         return reply(200, {"sources": health.overview(flags, load_config())})

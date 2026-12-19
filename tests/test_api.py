@@ -88,6 +88,15 @@ class ApiTest(unittest.TestCase):
                          ("1 ELM ST", ["The Wilbur"], ["trivia at x|x"]))
         self.assertEqual(self.call("PUT", "/api/profile", {"hidden_venues": "nope"})[0], 400)
 
+    def test_source_start_days_include_past_events(self):
+        items = self.events.load()
+        past = dict(next(iter(items.values())), id="old", start="2026-01-01T20:00:00-05:00", first_seen="2026-01-01")
+        items["old"] = past
+        self.events.path.write_text(json.dumps(list(items.values())))
+        data = self.call("GET", "/api/events")[1]
+        self.assertEqual(data["source_started"], {"club": "2026-01-01"})
+        self.assertEqual([e["title"] for e in data["events"]], ["Show"])  # the past one isn't listed
+
     def test_favorite_venues_and_series(self):
         self.call("PUT", "/api/profile", {"fav_venues": ["Goofs Comedy Club"]})
         self.call("PUT", "/api/profile", {"fav_series": ["trivia at the burren|the burren"]})

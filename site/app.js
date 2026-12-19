@@ -2,9 +2,11 @@
 // Going Out: browse events, keep stars/hides/going, add events to your calendar.
 
 const TZ = "America/New_York";
-const isNew = (e) => e.first_seen > state.firstImport && e.first_seen >= addDays(today(), -7);
+// New: found in the past week, but not in the batch that came when its source was added.
+const isNew = (e) => Boolean(e.first_seen) && e.first_seen >= addDays(today(), -7)
+  && e.first_seen > (state.sourceStarted[e.source] || "");
 const state = {
-  firstImport: "", token: null, open: new Set(), events: [], flags: {}, history: [],
+  sourceStarted: {}, token: null, open: new Set(), events: [], flags: {}, history: [],
   view: "upcoming", search: "", categories: new Set(), showHidden: false,
   home: null, maxMiles: 0,
   date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260, area: "",
@@ -377,7 +379,7 @@ async function load() {
     applySettings(data);
     findSeries();
     // Everything from the very first collection isn't "new"; only later arrivals are.
-    state.firstImport = state.events.reduce((m, e) => (e.first_seen && e.first_seen < m ? e.first_seen : m), "9999");
+    state.sourceStarted = data.source_started || {};
     $("who").textContent = data.user;
     buildChips(); buildAreas();
     render();
@@ -832,6 +834,11 @@ function suggest() {
     if (e) liked.push(e);
   }
   const likedIds = new Set(liked.map((e) => e.id));
+  // Favorite series count like a star on one of their dates.
+  for (const key of state.favSeries) {
+    const e = state.events.find((x) => seriesKey(x) === key);
+    if (e && !liked.some((x) => seriesKey(x) === key)) liked.push(e);
+  }
   const bySeries = new Map(liked.map((e) => [seriesKey(e), e]));
   const byVenue = new Map();
   const byCategory = new Map();
@@ -847,28 +854,52 @@ function suggest() {
   }
   const rare = (w) => (spread.get(w) || 0) <= 3;
   const likedWords = liked.map((e) => [e, new Set(keyWords(e).filter(rare))]);
+  // What you've hidden (events and series; whole venues are simply left out).
+  const hiddenOnes = [];
+  for (const [id, flag] of Object.entries(state.flags)) {
+    const e = flag.hide && state.events.find((x) => x.id === id);
+    if (e) hiddenOnes.push(e);
+  }
+  for (const key of state.hiddenSeries) {
+    const e = state.events.find((x) => seriesKey(x) === key);
+    if (e) hiddenOnes.push(e);
+  }
+  // Performers at favorite venues: a name that also turns up somewhere else.
+  const favVenueWords = state.events.filter((e) => state.favVenues.has(venueName(e)))
+    .map((e) => [e, new Set(keyWords(e).filter(rare))]).filter(([, set]) => set.size);
+  const hiddenWords = hiddenOnes.map((e) => new Set(keyWords(e).filter(rare)));
+  const hiddenCategory = new Map();
+  for (const e of hiddenOnes) hiddenCategory.set(e.category_name, (hiddenCategory.get(e.category_name) || 0) + 1);
+  const alike = (words, set) => {
+    const shared = words.filter((w) => set.has(w)).length;
+    return shared >= 2 || (shared > 0 && (shared === words.length || shared === set.size));
+  };
   for (const e of state.events) {
     const flag = state.flags[e.id] || {};
-    if (likedIds.has(e.id) || flag.star || flag.going || isHidden(e)) continue;
+    // Favorites have their own tab; For you is for finding other things.
+    if (likedIds.has(e.id) || flag.star || flag.going || isHidden(e) || isFavorite(e)) continue;
     let score = 0;
     const why = [];
     const same = bySeries.get(seriesKey(e));
+    const words = [...new Set(keyWords(e).filter(rare))];
     if (same) { score += 5; why.push(`Another date of ${same.title}`); }
     else {
       // Alike: two uncommon words in common (a full name), or one title's key words all in the other.
-      const words = [...new Set(keyWords(e).filter(rare))];
-      const like = words.length && likedWords.find(([, set]) => {
-        const shared = words.filter((w) => set.has(w)).length;
-        return shared >= 2 || (shared && (shared === words.length || shared === set.size));
-      });
+      const like = words.length && likedWords.find(([, set]) => alike(words, set));
       if (like) { score += 4; why.push(`Like ${like[0].title}`); }
     }
     const visits = byVenue.get(venueName(e)) || 0;
-    if (visits && !same) { score += Math.min(3, visits + 1); why.push(`At ${venueName(e)}, which you've starred before`); }
+    // One star at a big club isn't a taste for the club; two or more is.
+    if (visits >= 2 && !same) { score += 3; why.push(`At ${venueName(e)}, where you've starred ${visits} shows`); }
+    else if (visits === 1 && !same) score += 1;
+    const regular = !same && words.length && favVenueWords.find(([, set]) => alike(words, set));
+    if (regular) { score += 3; why.push(`${regular[0].title} at ${venueName(regular[0])}, a favorite venue`); }
     score += 2 * (byCategory.get(e.category_name) || 0) / (liked.length || 1);
+    // Pushed down: like something you hid, or a category you hide a lot.
+    if (words.length && hiddenWords.some((set) => alike(words, set))) score -= 4;
+    score -= Math.min(2, (hiddenCategory.get(e.category_name) || 0) / 3);
     const away = distance(e);
     if (away !== null && away <= 1.5) score += 1;
-    if (isFavorite(e)) score += 1;
     if (score >= 3 && why.length) state.reasons.set(e.id, why.slice(0, 2).join(" · "));
   }
 }
@@ -986,7 +1017,7 @@ function render() {
   }));
   const empty = {
     new: "Nothing new this week.", starred: "No starred events yet.", history: "Nothing marked as going yet.",
-    foryou: "Star a few things (or mark them going) and suggestions will show up here.",
+    foryou: "Star or favorite a few things (or mark them going) and suggestions will show up here.",
     favorites: "No favorites yet. Use ⋯ → Favorite on an event, or ♡ next to a venue in the Venues tab.",
   };
   setStatus(items.length ? "" : (empty[state.view] || "No matching events."));
