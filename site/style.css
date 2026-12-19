@@ -412,3 +412,19 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
 }
 
 .unmatched { display: block; font-size: 12px; color: var(--muted); }
+
+/* Event details: the other dates of a repeating event */
+.dates { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.dates h3 { margin: 0 0 6px; font-size: 14px; }
+.date-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.date-list li {
+  display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 3px 10px; align-items: center;
+  padding: 7px 8px; border-bottom: 1px solid var(--line); font-size: 14px;
+}
+.date-list li.on { background: color-mix(in srgb, var(--cat, var(--accent)) 12%, var(--card)); border-radius: 8px; }
+.date-times { display: flex; flex-wrap: wrap; gap: 6px; }
+.date-times button {
+  border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 11px; font-size: 13.5px; cursor: pointer;
+}
+.date-times button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
+.date-note { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }

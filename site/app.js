@@ -967,7 +967,73 @@ function renderDetail() {
   link.href = e.url; link.target = "_blank"; link.rel = "noopener";
   more.append(link);
   parts.push(more);
+  const dates = datesSection(e);
+  if (dates) parts.push(dates);
   body.replaceChildren(...parts);
+}
+
+// Every upcoming date of a repeating event, with what's different about each.
+// Picking one shows its full details above, to star it, go, or add it.
+const DATES_SHOWN = 8;
+function datesSection(current) {
+  const key = seriesKey(current);
+  const all = state.events.filter((x) => seriesKey(x) === key && (x.id === current.id
+    || (!(state.flags[x.id] || {}).hide && (x.all_day || new Date(x.start).getTime() >= Date.now() - 30 * 60e3))));
+  const byDay = new Map();
+  for (const x of all.sort((a, b) => a.start.localeCompare(b.start))) {
+    if (!byDay.has(firstDay(x))) byDay.set(firstDay(x), []);
+    byDay.get(firstDay(x)).push(x);
+  }
+  if (byDay.size < 2) return null;
+
+  const priceText = (x) => x.deal || (x.price ? `From $${x.price}` : "");
+  const varies = (of) => new Set(all.map(of)).size > 1;
+  const showPrice = varies(priceText), showDetails = varies((x) => x.details || "");
+  const extra = (x) => {
+    const price = showPrice ? priceText(x) : "", details = showDetails ? x.details || "" : "";
+    return [details.includes(price) ? "" : price, details, x.status === "gone" ? "No longer listed" : ""].filter(Boolean).join(" · ");
+  };
+
+  const section = el("section", "dates");
+  section.append(el("h3", "", `All dates (${byDay.size})`));
+  const list = el("ul", "date-list");
+  const days = [...byDay];
+  const at = days.findIndex(([day]) => day === firstDay(current));
+  const limit = state.detail.allDates ? days.length : Math.max(DATES_SHOWN, at + 1);
+  const year = today().slice(0, 4);
+  for (const [day, showings] of days.slice(0, limit)) {
+    const li = el("li", day === firstDay(current) ? "on" : "");
+    const times = el("span", "date-times");
+    for (const x of showings) {
+      const flag = state.flags[x.id] || {};
+      const text = x.all_day ? (x.end && x.end.slice(0, 10) !== day ? `to ${shortDate(x.end.slice(0, 10))}` : "All day") : timeText(x);
+      const b = el("button", x.id === current.id ? "on" : "", `${flag.going ? "✓ " : flag.star ? "★ " : ""}${text}`);
+      b.type = "button";
+      b.setAttribute("aria-label", `${shortDay(day)}, ${text}${flag.going ? ", going" : flag.star ? ", starred" : ""}`);
+      if (x.id === current.id) b.setAttribute("aria-current", "date");
+      b.onclick = () => {
+        state.detail = { ...state.detail, ids: showings.map((y) => y.id), index: showings.indexOf(x) };
+        renderDetail();
+        $("detail").scrollTop = 0; $("detailBody").scrollTop = 0;
+        $("detailBody").querySelector(".detail-title").focus({ preventScroll: true });
+      };
+      times.append(b);
+    }
+    li.append(el("span", "date-day", shortDay(day) + (day.slice(0, 4) === year ? "" : `, ${day.slice(0, 4)}`)), times);
+    const notes = [...new Set(showings.map(extra).filter(Boolean))];
+    // Showings that differ within a day say which time each note is about.
+    const lines = notes.length > 1 ? showings.filter(extra).map((x) => `${timeText(x)}: ${extra(x)}`) : notes;
+    for (const line of lines) li.append(el("span", "date-note", line));
+    list.append(li);
+  }
+  section.append(list);
+  if (limit < days.length) {
+    const b = el("button", "small-button", `Show all ${days.length} dates`);
+    b.type = "button";
+    b.onclick = () => { state.detail.allDates = true; renderDetail(); };
+    section.append(b);
+  }
+  return section;
 }
 
 // "♡ Favorite": the series and/or the venue.

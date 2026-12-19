@@ -40,7 +40,8 @@ Edit `config.toml`, then:
 - **Repeating events**: a "Next date | Every date" switch above the list (All
   tab). Each repeating event's `↻ +N` button opens just that one.
 - **Event details**: tap an event for Going, Star, Add to calendar, Directions,
-  Favorite and Hide. The same show twice in a night is one row with both times.
+  Favorite and Hide. A repeating event also lists all its dates there, with each
+  one's times, price and notes; pick one to see it in full. The same show twice in a night is one row with both times.
 - **Neighborhoods**: every venue is tagged with its city and neighborhood,
   worked out from its map position (Boston, Cambridge and Somerville
   neighborhood maps; the Census town elsewhere). Fix an odd one in
