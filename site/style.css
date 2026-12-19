@@ -62,17 +62,22 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
   min-width: 18px; height: 18px; border-radius: 9px; background: var(--accent); color: var(--accent-ink);
   font-size: 11px; display: inline-grid; place-items: center; padding: 0 5px;
 }
-.chips, .pills, .week { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-top: 8px; }
-.chips::-webkit-scrollbar, .pills::-webkit-scrollbar, .week::-webkit-scrollbar { display: none; }
-.chips button {
-  flex: none; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
-  border: 1px solid transparent; background: var(--chip); border-radius: 999px; padding: 4px 11px; font-size: 13px;
+.chips { display: flex; gap: 4px; margin-top: 6px; }
+.pills, .week { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-top: 8px; }
+.pills::-webkit-scrollbar, .week::-webkit-scrollbar { display: none; }
+/* Categories: plain labels with a color dot; only picked ones are filled. */
+.cat-chip {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap;
+  border: 0; background: none; border-radius: 8px; padding: 5px 8px; font-size: 13px; color: var(--ink);
 }
-.chips .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--cat, #888); }
-.chips button.on {
-  background: color-mix(in srgb, var(--cat, var(--accent)) 28%, var(--card));
-  border-color: var(--cat, var(--accent)); font-weight: 600;
-}
+.cat-chip:hover { background: var(--chip); }
+.cat-chip.on { background: color-mix(in srgb, var(--cat, var(--accent)) 22%, var(--card)); }
+.more-cats { color: var(--muted); font-weight: 600; }
+.chips .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--cat, #888); }
+.chips .menu-list { max-height: 60vh; overflow-y: auto; }
+.chips .menu-list button { display: flex; align-items: center; gap: 8px; }
+.chips .menu-list button.on { font-weight: 600; }
+.chips .menu-list button.on::after { content: "✓"; margin-left: auto; }
 .pill {
   flex: none; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
   border: 1px solid var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--card));

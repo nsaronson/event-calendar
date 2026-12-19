@@ -35,7 +35,8 @@ Edit `config.toml`, then:
 - **Filters** button: date (today, this weekend, next 7 days, weeknights,
   Fri–Sun, or chosen dates), start time, areas (pick any mix of cities and neighborhoods) and distance
   from home. Active
-  filters show as removable pills. Category chips stay on screen.
+  filters show as removable pills. Categories stay on screen
+  in one line; the ones that don't fit are under More.
 - **Repeating events**: a "Next date | Every date" switch above the list (All
   tab). Each repeating event's `↻ +N` button opens just that one.
 - **Event details**: tap an event for Going, Star, Add to calendar, Directions,
@@ -69,7 +70,7 @@ Events get a green deal tag ("Free", "Pay what you can", "No cover", "$10")
 only when the listing itself says so: a price from the source (Eventbrite,
 Boch Center, Brattle, the Middle East...) or plain wording in the title or
 description. Cheap means $12 or less (`CHEAP_AT` in `social_calendar/prices.py`).
-Use the Price filter, or the "Free & cheap this week" section in For you.
+Use the Price filter to see only those.
 
 ## Polite collecting
 Every request goes through `social_calendar/http.py`, which names the tool in

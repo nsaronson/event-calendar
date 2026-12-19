@@ -140,6 +140,8 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-19 | Eventbrite area search not used | The public search API was removed in 2020; the site's internal search endpoint isn't for outside use |
 | 2026-12-19 | Free/cheap tags only from what listings say; dollar amounts only from a source's price field (descriptions mention prizes and drink specials) | Keeps the tags trustworthy |
 | 2026-12-19 | Sync saves source by source; Goofs remembers show titles between runs | The polite pace made a full sync take 12 minutes; now about 1, and the site fills in as sources finish |
+| 2026-12-19 | Removed "Free & cheap this week" from For you (tags and Price filter stay); categories in one line with a More menu | Asked for |
+| 2026-12-19 | SeatGeek not added to the sync | Its API terms bar systematically downloading or storing its content, and require its logo wherever its data shows |
 | 2026-12-19 | Venues tab: Favorite and Hide buttons on every venue | Asked for |
 | 2026-12-19 | All fetching through one polite layer: robots.txt and its Crawl-delay, one request at a time per site 0.5 s apart, Retry-After, per-run cache | Avoids being blocked and respects sites |
 | 2026-12-18 | Suggestions computed in the browser from your stars and history | No extra data or services; explains every suggestion |

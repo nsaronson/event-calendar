@@ -600,26 +600,61 @@ function el(tag, className, text) {
 const colorOf = (key) => state.categoryInfo[key]?.color || "#8a8f98";
 
 // Chips in config order, colored like the rows, so they double as the key.
-function buildChips() {
+// One line of categories: as many as fit, the rest under "More". Picked ones
+// always get a place in the line, so you can see what's on.
+function buildChips(keepOpen = false) {
+  const bar = $("chips");
+  const scrolled = bar.querySelector(".menu-list")?.scrollTop || 0;
   const present = new Set(state.events.map((e) => e.category));
   const order = Object.keys(state.categoryInfo).filter((k) => present.has(k));
   for (const e of state.events) if (!order.includes(e.category)) order.push(e.category);
   const label = (key) => state.categoryInfo[key]?.name || state.events.find((e) => e.category === key).category_name;
-  $("chips").replaceChildren(...order.map((key) => {
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.style.setProperty("--cat", colorOf(key));
-    chip.append(el("span", "dot"), label(key));
-    chip.classList.toggle("on", state.categories.has(key));
-    chip.setAttribute("aria-pressed", String(state.categories.has(key)));
-    chip.onclick = () => {
-      state.categories.has(key) ? state.categories.delete(key) : state.categories.add(key);
-      buildChips();
+  const button = (key, inMenu) => {
+    const b = el("button", inMenu ? "" : "cat-chip");
+    const on = state.categories.has(key);
+    b.type = "button";
+    b.style.setProperty("--cat", colorOf(key));
+    b.append(el("span", "dot"), label(key));
+    b.classList.toggle("on", on);
+    if (inMenu) { b.setAttribute("role", "menuitemcheckbox"); b.setAttribute("aria-checked", String(on)); }
+    else b.setAttribute("aria-pressed", String(on));
+    b.onclick = (event) => {
+      event.stopPropagation(); // the menu stays open, to pick several
+      if (!inMenu) closeMenus();
+      on ? state.categories.delete(key) : state.categories.add(key);
+      buildChips(inMenu);
       render();
     };
-    return chip;
-  }));
+    return b;
+  };
+
+  const chips = new Map(order.map((key) => [key, button(key, false)]));
+  const { menu } = dropdown("More", false, "cat-chip more-cats");
+  bar.replaceChildren(...chips.values(), menu);
+  const gap = 4, width = (node) => node.getBoundingClientRect().width + gap;
+  const widths = new Map(order.map((key) => [key, width(chips.get(key))]));
+  const total = [...widths.values()].reduce((a, b) => a + b, 0) - gap;
+  if (total <= bar.clientWidth) { menu.remove(); return; }
+
+  let room = bar.clientWidth - width(menu) + gap;
+  const shown = new Set();
+  for (const key of [...order].sort((a, b) => state.categories.has(b) - state.categories.has(a))) {
+    if (widths.get(key) > room) break;
+    room -= widths.get(key);
+    shown.add(key);
+  }
+  for (const key of order) if (!shown.has(key)) chips.get(key).remove();
+  // The menu lists every category, so nothing moves while you pick several.
+  const list = menu.querySelector(".menu-list");
+  list.classList.add("right");
+  list.append(...order.map((key) => button(key, true)));
+  if (keepOpen) { menu.querySelector(".menu-toggle").click(); list.scrollTop = scrolled; }
 }
+let chipsWidth = 0;
+new ResizeObserver(() => {
+  const now = $("chips").clientWidth;
+  if (now !== chipsWidth && state.events.length) { chipsWidth = now; buildChips(); }
+}).observe($("chips"));
 
 // ------------------------------------------------------------- filtering
 
@@ -1098,12 +1133,9 @@ function render() {
     setStatus(items.length ? "" : (state.events.length ? "No events match. Try removing a filter." : ""));
   } else if (state.tab === "foryou") {
     suggest();
-    const weekOut = addDays(today(), 7);
-    const cheap = shown.filter((e) => e.deal && firstDay(e) <= weekOut);
     const fresh = shown.filter(isNew);
     const picks = shown.filter((e) => state.reasons.has(e.id) && !isNew(e));
     content = [
-      block("Free & cheap this week", "Nothing free or cheap in the next 7 days.", cheap, { collapse: true }),
       block("New this week", "Nothing new in the past week.", fresh, { collapse: true }),
       block("Suggested for you", "Star or favorite a few things, or mark them Going, and suggestions show up here.", picks),
     ];
