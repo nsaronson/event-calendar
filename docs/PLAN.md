@@ -1,6 +1,6 @@
 # Social calendar: plan
 
-Last updated 2026-12-18. This is the living plan: decisions, open questions and next steps.
+Last updated 2026-12-19. This is the living plan: decisions, open questions and next steps.
 How to *use* the tool is in `README.md`.
 
 ## Problem
@@ -11,26 +11,7 @@ by category and with favorites marked.
 
 ## Where things stand
 
-Built and tested locally, **not yet live**. Website build steps 1 to 4 are done: DynamoDB, the API with Google sign-in, the website, and stars, hides and "new" (all untested on AWS).
-
-- 12 sources are working, giving about 630 upcoming events with known times across 6
-  categories.
-- Events are saved to DynamoDB on AWS, or `.data/events.json` locally, with first-seen dates
-  and a "gone" status.
-- Publishing to Google Calendar has been removed.
-- The Ticketmaster sources are on hold (see Decisions).
-
-| Category | Sources |
-|---|---|
-| Comedy | Goofs, Laugh Boston, Wilbur and Chevalier (shared with other categories) |
-| Sports | Red Sox (MLB feed), Bruins (NHL feed) |
-| Live Music | Big Night Live, Fenway concerts, Wilbur and Chevalier |
-| Theater | Broadway In Boston (Opera House only), Boston Ballet |
-| Trivia | TriviaNearMe (nearby towns, 2 weeks ahead), Winter Hill (typed in by hand) |
-| Other | Leftovers from the Wilbur and Chevalier |
-
-**On hold (need a Ticketmaster key of our own):** Celtics, Orpheum, House of Blues,
-MGM Music Hall, Gillette concerts.
+See `PROGRESS.md`.
 
 ## How it works
 
@@ -248,6 +229,4 @@ About 700 events is a lot. In rough order of value:
 
 ## Next steps
 
-1. `git init` so the change to the website is tracked.
-2. Follow the website build order above, starting with DynamoDB.
-3. Deploy, then use it for a week or two and tune categories, exclusions and favorites.
+See `PROGRESS.md`.

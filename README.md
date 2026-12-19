@@ -9,7 +9,7 @@ automatically, and you can hide one date, a whole series, or a venue. Each event
 "Add to Google Calendar" and `.ics` buttons. You sign in with your Google
 account; only the accounts you list can get in.
 
-Plans and decisions: `docs/PLAN.md`.
+Progress and next steps: `docs/PROGRESS.md`. Plans and decisions: `docs/PLAN.md`.
 
 ## Everyday use
 Edit `config.toml`, then:
