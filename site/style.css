@@ -432,3 +432,10 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
 .signin-panel { width: 260px; padding: 12px 14px 14px; }
 .signin-panel p { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
 .signin-panel .signin-message { margin: 10px 0 0; color: var(--accent); }
+
+.site-foot { padding: 24px 16px 32px; text-align: center; font-size: 13px; }
+.site-foot a { color: var(--muted); }
+.privacy { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; line-height: 1.6; }
+.privacy h2 { margin: 28px 0 6px; font-size: 18px; }
+.privacy a { color: var(--accent); }
+.privacy .updated { color: var(--muted); font-size: 13px; }
