@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+import json
 import os
+import time
 import sys
 from collections import Counter
 from datetime import datetime, timezone
 
 from .added import SITE, web_sources
 from . import health, notify
-from .collect import collect, load_config, merge_duplicates
+from .collect import Deduper, collect, collect_each, is_listing_site, load_config
 from .flags import get_flags
 from .events import get_store, save
 from .geo import get_places, locate
@@ -25,8 +27,9 @@ def load_keys() -> None:
 def summarise(results) -> str:
     lines = []
     for r in results:
-        note = f"FAILED: {r.error}" if r.error else f"skipped: {r.skipped}" if r.skipped else ""
-        lines.append(f"{r.name:<20}{note or f'{len(r.events)} events'}")
+        note = f"FAILED: {r.error}" if r.error else f"skipped: {r.skipped}" if r.skipped else f"{len(r.events)} events"
+        note += f"  ({r.seconds:.0f}s)" if r.seconds >= 5 else ""
+        lines.append(f"{r.name:<21}{note}")
     return "\n".join(lines)
 
 
@@ -38,17 +41,46 @@ def full_config() -> dict:
 
 
 def run() -> tuple[str, bool]:
-    """Collect and save. Returns a summary and whether anything failed."""
+    """Collect and save. Each source is saved as soon as it's done, so the
+    website shows new events while slower sources are still running, and
+    what's already saved stays visible throughout. Returns a summary and
+    whether anything failed."""
     config, now = full_config(), datetime.now(timezone.utc)
     load_keys()
-    results = collect(config, now)
-    located = locate([e for r in results for e in r.events], config, get_places())
-    merged = merge_duplicates(results, config)
-    flags = get_flags()
-    held = health.guard(results, flags, config)
-    changes: list = []
-    counts = save(get_store(), config, results, now, changes=changes)
-    health.record(results, flags, now, held)
+    store, flags, places = get_store(), get_flags(), get_places()
+    existing = store.load()  # read once; save() keeps it current
+    # Things a source remembers between runs (e.g. Goofs show titles).
+    site = flags.for_user(SITE)
+    remembered = {}
+    for name, source in config["sources"].items():
+        remembered[name] = dict(site.get(f"memory:{name}", {}).get("data", {}))
+        source["_memory"] = json.loads(json.dumps(remembered[name]))
+    dedupe = Deduper()
+    counts, located, changes, results, later = Counter(), Counter(), [], [], []
+    merged = 0
+
+    def finish(result):
+        nonlocal merged
+        located.update(locate(result.events, config, places))
+        merged += dedupe.add(result)
+        held = health.guard([result], flags, config)
+        counts.update(save(store, config, [result], now, only={result.name}, changes=changes, existing=existing))
+        health.record([result], flags, now, held)
+        memory = config["sources"][result.name].get("_memory")
+        if result.ok and memory != remembered.get(result.name):
+            flags.put(SITE, f"memory:{result.name}", {"data": memory})
+        results.append(result)
+        status = result.error or result.skipped or f"{len(result.events)} events"
+        print(f"  saved {result.name}: {status} ({result.seconds:.0f}s)", flush=True)
+
+    for result in collect_each(config, now):
+        # Listing sites wait until the venues' own sites are in, so duplicates
+        # keep the venue's version.
+        (later.append if is_listing_site(result, config) else finish)(result)
+    for result in later:
+        finish(result)
+    order = list(config["sources"])
+    results.sort(key=lambda r: order.index(r.name))
     try:
         emailed = notify.send_all(changes, flags)
     except Exception as error:  # a mail problem must not hide the collection report
@@ -79,7 +111,7 @@ def handler(event, context):
 
 def reminders() -> None:
     """Print the sources and reminders added on the website."""
-    items = get_flags().for_user(SITE)
+    items = {k: v for k, v in get_flags().for_user(SITE).items() if k.startswith(("source:", "reminder:"))}
     for key, item in sorted(items.items(), key=lambda kv: kv[1].get("added_at", "")):
         kind = "SOURCE  " if key.startswith("source:") else "REMINDER"
         print(f"{kind} {item.get('added_at', '')[:10]}  {item.get('name') or '-'}")

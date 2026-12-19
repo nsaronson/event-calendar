@@ -22,7 +22,7 @@ from .model import TZ, Event, SourceResult
 LOCAL = Path(__file__).resolve().parent.parent / ".data" / "events.json"
 KEEP_PAST_DAYS = 365
 CONTENT = ("source", "title", "start", "end", "all_day", "venue", "url", "details", "category", "favorite", "geo",
-           "city", "neighborhood")
+           "city", "neighborhood", "price", "deal")
 
 
 def to_item(event: Event, config: dict) -> dict:
@@ -46,6 +46,8 @@ def to_item(event: Event, config: dict) -> dict:
         "geo": f"{event.geo[0]},{event.geo[1]}" if event.geo else None,
         "city": event.city,
         "neighborhood": event.neighborhood,
+        "price": f"{event.price:g}" if event.price is not None else None,  # text, like geo
+        "deal": event.deal,
     }
     item["hash"] = hashlib.sha256(
         json.dumps({k: item[k] for k in CONTENT}, sort_keys=True).encode()
@@ -66,7 +68,7 @@ WATCHED = ("start", "end", "title", "venue")
 
 
 def save(store, config: dict, results: list[SourceResult], now: datetime, only: set | None = None,
-         changes: list | None = None) -> Counter:
+         changes: list | None = None, existing: dict | None = None) -> Counter:
     """Write what the sources found. With `only`, other sources' events are left alone.
 
     If `changes` is a list, what changed about existing events is added to it
@@ -76,7 +78,10 @@ def save(store, config: dict, results: list[SourceResult], now: datetime, only: 
     counts = Counter()
     today = now.astimezone(TZ).date().isoformat()
     untouchable = {r.name for r in results if not r.ok}
-    existing = store.load()
+    # `existing` lets a caller saving source by source read the store just once;
+    # it's kept up to date with what this call writes.
+    cached = existing
+    existing = store.load() if existing is None else existing
     changed = []
     wanted = {}
     for result in results:
@@ -112,6 +117,8 @@ def save(store, config: dict, results: list[SourceResult], now: datetime, only: 
         changes.append({"id": event_id, "kind": "gone", "old": old, "new": None})
 
     store.write(changed)
+    if cached is not None:
+        cached.update({i["id"]: i for i in changed})
     return counts
 
 
@@ -132,7 +139,10 @@ class LocalStore:
         now = datetime.now(TZ).timestamp()
         kept = [i for i in everything.values() if i.get("expires_at", now + 1) > now]
         self.path.parent.mkdir(exist_ok=True)
-        self.path.write_text(json.dumps(sorted(kept, key=lambda i: i["start"]), indent=1))
+        # Write a new copy, then swap it in: the website never reads a half-written file.
+        fresh = self.path.with_suffix(".tmp")
+        fresh.write_text(json.dumps(sorted(kept, key=lambda i: i["start"]), indent=1))
+        fresh.replace(self.path)
 
 
 class DynamoStore:

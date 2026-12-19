@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import os
+import time
 import re
 import tomllib
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+from . import http, prices
 from datetime import datetime
 from pathlib import Path
 
@@ -39,6 +42,8 @@ def categorise(event: Event, source: dict, config: dict) -> str:
     for rule in config.get("overrides", []):
         if mentions(event.title, [rule["match"]]):
             return rule["category"]
+    if event.category and event.category in config["categories"]:
+        return event.category  # the source knew (e.g. the ICA's own event types)
     if source.get("classify"):
         scores = {
             key: 3 * mentions(event.title, c.get("keywords", []))
@@ -73,6 +78,7 @@ def run_source(name: str, config: dict, window: Window) -> SourceResult:
         found = [e for e in found if e.timed or e.end is not None]
     excluded = config.get("exclude", []) + source.get("exclude", [])
     kept = [e for e in found if not mentions(e.title, excluded)]
+    prices.mark(kept)
     for event in kept:
         event.category = categorise(event, source, config)
         event.favorite = bool(
@@ -81,10 +87,28 @@ def run_source(name: str, config: dict, window: Window) -> SourceResult:
     return SourceResult(name, events=sorted(kept, key=lambda e: (e.day, str(e.start), e.title)))
 
 
-def collect(config: dict, now: datetime) -> list[SourceResult]:
+def timed_source(name: str, config: dict, window: Window) -> SourceResult:
+    began = time.monotonic()
+    result = run_source(name, config, window)
+    result.seconds = time.monotonic() - began
+    return result
+
+
+def collect_each(config: dict, now: datetime):
+    """Yield each source's result as soon as it's done (fastest first)."""
     window = Window(now, config["horizon_days"])
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        return list(pool.map(lambda n: run_source(n, config, window), config["sources"]))
+    http.reset()  # fresh robots rules and page cache each run
+    # Each site still gets one request at a time (http.py); more workers just
+    # means slow sites don't hold up the others.
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        futures = [pool.submit(timed_source, n, config, window) for n in config["sources"]]
+        for future in as_completed(futures):
+            yield future.result()
+
+
+def collect(config: dict, now: datetime) -> list[SourceResult]:
+    order = list(config["sources"])
+    return sorted(collect_each(config, now), key=lambda r: order.index(r.name))
 
 
 # ------------------------------------------------------------ duplicates
@@ -118,6 +142,46 @@ def same_show(a: Event, b: Event) -> bool:
     return len(x & y) / len(x | y) >= 0.5 or x <= y or y <= x
 
 
+def is_listing_site(result: SourceResult, config: dict) -> bool:
+    return config["sources"].get(result.name, {}).get("type") in LISTING_SITES
+
+
+def absorb_twin(twin: Event, event: Event) -> None:
+    """Fill gaps in the kept copy from the duplicate being dropped."""
+    twin.details = twin.details or event.details
+    twin.geo = twin.geo or event.geo
+    twin.city = twin.city or event.city
+    twin.neighborhood = twin.neighborhood or event.neighborhood
+    if twin.price is None:
+        twin.price = event.price
+    twin.deal = twin.deal or event.deal
+
+
+class Deduper:
+    """merge_duplicates, one source at a time: events that duplicate one
+    already kept (from another source) are dropped. Feed venue sites first and
+    listing sites last, so a venue's own listing wins."""
+
+    def __init__(self):
+        self.kept: dict = {}
+
+    def add(self, result: SourceResult) -> int:
+        if not result.ok:
+            return 0
+        unique, merged = [], 0
+        for event in result.events:
+            slot = self.kept.setdefault(event.start, [])
+            twin = next((k for k in slot if k.source != event.source and same_show(k, event)), None)
+            if twin:
+                absorb_twin(twin, event)
+                merged += 1
+            else:
+                slot.append(event)
+                unique.append(event)
+        result.events = unique
+        return merged
+
+
 def merge_duplicates(results: list[SourceResult], config: dict) -> int:
     order = list(config["sources"])
 
@@ -134,10 +198,7 @@ def merge_duplicates(results: list[SourceResult], config: dict) -> int:
             slot = kept.setdefault(event.start, [])
             twin = next((k for k in slot if k.source != event.source and same_show(k, event)), None)
             if twin:
-                twin.details = twin.details or event.details
-                twin.geo = twin.geo or event.geo
-                twin.city = twin.city or event.city
-                twin.neighborhood = twin.neighborhood or event.neighborhood
+                absorb_twin(twin, event)
                 merged += 1
             else:
                 slot.append(event)

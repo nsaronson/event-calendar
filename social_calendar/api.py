@@ -41,7 +41,7 @@ from .geo import census_match
 PUBLIC_FIELDS = (
     "id", "title", "start", "end", "all_day", "venue", "url", "details",
     "category", "category_name", "favorite", "first_seen", "status", "source", "geo",
-    "city", "neighborhood",
+    "city", "neighborhood", "price", "deal",
 )
 PROFILE = "profile"  # stored alongside flags, under this id instead of an event id
 

@@ -134,6 +134,14 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-19 | The Druid: weekly music nights from its own site's schedule | Its site has no dated calendar (the listings in its code are placeholders) |
 | 2026-12-19 | Not added: Trina's, Parlor Sports (no websites), Tall Order (no calendar), Remnant (not on Eventbrite under its own name); saved as reminders | Nothing public to read |
 | 2026-12-19 | Site renamed "Event Calendar"; UI redesigned (4 tabs, filter panel, details card) | |
+| 2026-12-19 | New categories: Film, Open Mic & DJ, Markets & Food, Talks & Community, Classes, Festivals | Asked for; each has its own color and keywords |
+| 2026-12-19 | Added Brattle, Coolidge (film pages; dated showtime pages are robots-disallowed), Harvard Film Archive, Comedy Studio, Boch Center (Wang/Shubert/Cutler Majestic), ICA calendar, Somerville city calendar (meetings filtered out), Somerville Winter Farmers Market | Each venue's own pages, robots.txt checked |
+| 2026-12-19 | Not added: Somerville Theatre, Harvard Book Store, Porter Square Books, Brookline Booksmith, Gardner (block bots); Boston Calendar (terms ban scrapers); libraries and CCAE (private APIs); Boston.gov feed (mostly meetings); orpheumtheatremaboston.com (resale site, no times) | Respect site rules; saved as reminders where useful |
+| 2026-12-19 | Eventbrite area search not used | The public search API was removed in 2020; the site's internal search endpoint isn't for outside use |
+| 2026-12-19 | Free/cheap tags only from what listings say; dollar amounts only from a source's price field (descriptions mention prizes and drink specials) | Keeps the tags trustworthy |
+| 2026-12-19 | Sync saves source by source; Goofs remembers show titles between runs | The polite pace made a full sync take 12 minutes; now about 1, and the site fills in as sources finish |
+| 2026-12-19 | Venues tab: Favorite and Hide buttons on every venue | Asked for |
+| 2026-12-19 | All fetching through one polite layer: robots.txt and its Crawl-delay, one request at a time per site 0.5 s apart, Retry-After, per-run cache | Avoids being blocked and respects sites |
 | 2026-12-18 | Suggestions computed in the browser from your stars and history | No extra data or services; explains every suggestion |
 | 2026-12-18 | Bruins switch to Ticketmaster automatically once there's a key; Cantab stays on TuneHatch | NHL data terms are unclear; TuneHatch's list is the venue's own public calendar |
 | 2026-12-18 | Not added: Remnant's calendar (Elfsight requires a widget token); the Jungle's full calendar waited for an Eventbrite key (added 12-19) | Don't get around access controls; Eventbrite's terms forbid scraping |

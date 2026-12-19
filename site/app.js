@@ -10,7 +10,9 @@ const state = {
   tab: "all", search: "", categories: new Set(), showHidden: false,
   expanded: new Set(), detail: null, historyLoaded: false, mineShowsPast: false,
   home: null, maxMiles: 0,
-  date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260, areas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
+  date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260,
+  price: "", // "", "free" or "cheap"
+  areas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
   hiddenVenues: new Set(), hiddenSeries: new Set(), series: new Map(),
   favVenues: new Set(), favSeries: new Set(),
   categoryInfo: {}, reasons: new Map(), feed: "", emails: true, dev: false,
@@ -630,6 +632,8 @@ function passesFilters(e, { history = false, keepHidden = false } = {}) {
     if (!dateMatches(e) || !timeMatches(e)) return false;
   }
   if (state.categories.size && !state.categories.has(e.category)) return false;
+  if (state.price === "free" && e.deal !== "Free") return false;
+  if (state.price === "cheap" && !e.deal) return false;
   if (state.maxMiles && !(distance(e) <= state.maxMiles)) return false;
   if (!areaMatches(e)) return false;
   const words = state.search.toLowerCase().split(/\s+/).filter(Boolean);
@@ -667,6 +671,7 @@ function activeFilters() {
       ? `${state.dateFrom ? shortDay(state.dateFrom) : "…"} – ${state.dateTo ? shortDay(state.dateTo) : "…"}` : dateNames[state.date];
     list.push([text, () => { state.date = ""; }]);
   }
+  if (state.price) list.push([state.price === "free" ? "Free" : "Free or cheap", () => { state.price = ""; }]);
   if (state.time) {
     const names = { "0-1020": "Before 5 PM", "1020-1200": "5–8 PM", "1200-1440": "8 PM or later" };
     const hm = (m) => new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -702,7 +707,7 @@ function showPills() {
 }
 
 function clearFilters() {
-  Object.assign(state, { date: "", time: "", maxMiles: 0, showHidden: false });
+  Object.assign(state, { date: "", time: "", price: "", maxMiles: 0, showHidden: false });
   state.areas.clear();
   syncFilterSheet();
   render();
@@ -751,7 +756,9 @@ function row(group, more) {
   const place = el("span", "venue", venueName(e));
   const where = [e.neighborhood || e.city, away !== null ? milesText(away) : ""].filter(Boolean);
   if (where.length) place.append(el("span", "place-extra", ` · ${where.join(" · ")}`));
-  sub.append(el("span", "cat-word", e.category_name), place);
+  sub.append(el("span", "cat-word", e.category_name));
+  if (e.deal) sub.append(el("span", "badge deal-badge", e.deal)); // before the venue, so it never gets cut off
+  sub.append(place);
   const key = seriesKey(e);
   const series = !state.mineShowsPast ? state.series.get(key) : null;
   // No "2 dates" when both are the times already in this row.
@@ -910,6 +917,8 @@ function renderDetail() {
 
   const series = state.series.get(seriesKey(e));
   const notes = [];
+  if (e.deal) notes.push(["Free", "No cover", "Pay what you can"].includes(e.deal) ? `Price: ${e.deal}` : `Cheap: ${e.deal}`);
+  else if (e.price !== null && e.price !== undefined && e.price !== "") notes.push(`From $${e.price}`);
   if (series) notes.push(`↻ ${series.label}`);
   if (isFavorite(e)) notes.push(favoriteWhy(e) === "series" ? "♥ Favorite series" : "♥ Favorite venue");
   if (state.reasons.get(e.id)) notes.push(state.reasons.get(e.id));
@@ -1089,9 +1098,12 @@ function render() {
     setStatus(items.length ? "" : (state.events.length ? "No events match. Try removing a filter." : ""));
   } else if (state.tab === "foryou") {
     suggest();
+    const weekOut = addDays(today(), 7);
+    const cheap = shown.filter((e) => e.deal && firstDay(e) <= weekOut);
     const fresh = shown.filter(isNew);
     const picks = shown.filter((e) => state.reasons.has(e.id) && !isNew(e));
     content = [
+      block("Free & cheap this week", "Nothing free or cheap in the next 7 days.", cheap, { collapse: true }),
       block("New this week", "Nothing new in the past week.", fresh, { collapse: true }),
       block("Suggested for you", "Star or favorite a few things, or mark them Going, and suggestions show up here.", picks),
     ];
@@ -1144,6 +1156,7 @@ $("views").onclick = (event) => {
 function syncFilterSheet() {
   for (const b of $("dateSeg").children) b.classList.toggle("on", b.dataset.v === state.date);
   for (const b of $("timeSeg").children) b.classList.toggle("on", b.dataset.v === state.time);
+  for (const b of $("priceSeg").children) b.classList.toggle("on", b.dataset.v === state.price);
   $("dateRange").hidden = state.date !== "custom";
   $("timeRange").hidden = state.time !== "custom";
   for (const b of $("areaFilter").querySelectorAll("button")) {
@@ -1173,6 +1186,11 @@ $("dateSeg").onclick = (event) => {
     $("dateFrom").value = state.dateFrom = today();
     $("dateTo").value = state.dateTo = addDays(today(), 6);
   }
+  filtersChanged();
+};
+$("priceSeg").onclick = (event) => {
+  const b = event.target.closest("button"); if (!b) return;
+  state.price = b.dataset.v;
   filtersChanged();
 };
 $("timeSeg").onclick = (event) => {
@@ -1367,19 +1385,29 @@ function renderVenues(items) {
       item.setAttribute("role", "button"); item.tabIndex = 0;
       item.onkeydown = (event) => { if (event.key === "Enter") showVenue(v.name); };
       const main = el("span", "venue-main");
-      const on = state.favVenues.has(v.name);
-      const heart = el("button", "icon fav-toggle" + (on ? " on" : ""), on ? "♥" : "♡");
-      heart.type = "button";
-      heart.title = on ? `Unfavorite ${v.name}` : `Favorite ${v.name}`;
-      heart.setAttribute("aria-label", heart.title);
-      heart.onclick = (event) => { event.stopPropagation(); toggleFavorite("venue", v.name); };
-      main.append(heart, el("span", "venue-name", v.name), el("span", "venue-area", [v.hood, v.city].filter(Boolean).join(", ")));
+      main.append(el("span", "venue-name", v.name), el("span", "venue-area", [v.hood, v.city].filter(Boolean).join(", ")));
+      // Favorite / Hide right on the row; the rest of the row opens the venue's events.
+      const fav = state.favVenues.has(v.name);
+      const hidden = state.hiddenVenues.has(v.name);
+      const action = (text, cls, pressed, label, run) => {
+        const b = el("button", `venue-action ${cls}` + (pressed ? " on" : ""), text);
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(pressed));
+        b.setAttribute("aria-label", label);
+        b.onclick = (event) => { event.stopPropagation(); run(); };
+        return b;
+      };
+      const actions = el("span", "venue-actions");
+      actions.append(
+        action(fav ? "♥ Favorited" : "♡ Favorite", "fav", fav, `${fav ? "Unfavorite" : "Favorite"} ${v.name}`, () => toggleFavorite("venue", v.name)),
+        action(hidden ? "Unhide" : "Hide", "hide", hidden, `${hidden ? "Unhide" : "Hide"} ${v.name}`, () => toggleHidden("venue", v.name)),
+      );
       const facts = el("span", "venue-facts",
         `${v.events.length} event${v.events.length === 1 ? "" : "s"} · next ${shortDay(next)}`);
       const series = new Set(v.events.map(seriesKey).filter((k) => state.series.get(k)?.weekly));
       if (series.size) facts.append(el("span", "repeat", " ↻ weekly"));
       if (state.hiddenVenues.has(v.name)) facts.append(el("span", "badge", "hidden"));
-      item.append(main, facts, el("span", "venue-source", [...v.sources].join(", ")));
+      item.append(main, facts, el("span", "venue-source", [...v.sources].join(", ")), actions);
       item.onclick = () => showVenue(v.name);
       list.append(item);
     }

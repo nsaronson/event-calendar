@@ -64,6 +64,26 @@ Edit `config.toml`, then:
 - **Duplicates**: the same show from two sources is shown once, preferring the
   venue's own listing.
 
+## Free and cheap
+Events get a green deal tag ("Free", "Pay what you can", "No cover", "$10")
+only when the listing itself says so: a price from the source (Eventbrite,
+Boch Center, Brattle, the Middle East...) or plain wording in the title or
+description. Cheap means $12 or less (`CHEAP_AT` in `social_calendar/prices.py`).
+Use the Price filter, or the "Free & cheap this week" section in For you.
+
+## Polite collecting
+Every request goes through `social_calendar/http.py`, which names the tool in
+its user agent, obeys each site's robots.txt (including `*` and `$` rules),
+sends one request at a time to each site, at least half a second apart (longer if its robots.txt asks), backs off on errors
+(honoring Retry-After), and reads each page at most once per run. A source
+whose page is disallowed fails with a clear message instead of reading it.
+
+A sync saves each source as soon as it finishes, so new events show up while
+slower sources are still running, and what's already saved stays on the site
+throughout. Sources that read one page per show remember what they learned
+between runs (Goofs re-reads only new shows and the next two days), which keeps
+a full sync to about a minute.
+
 ## Eventbrite venues
 The Jungle, Aeronaut and Lamplighter come from Eventbrite's API using your
 own key in `.secrets/keys.json` (`{"eventbrite": "..."}`; uploaded to AWS by the

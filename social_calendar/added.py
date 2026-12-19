@@ -18,16 +18,15 @@ import secrets
 import socket
 import urllib.error
 import urllib.request
-import urllib.robotparser
-from datetime import datetime, timezone
-from urllib.parse import urljoin, urlparse
 
-from .http import USER_AGENT
+from datetime import datetime, timezone
+from urllib.parse import urljoin, urlparse, urlsplit
+
+from .http import USER_AGENT, parse_robots, path_allowed
 from .sources import WEEKDAYS, Window, clean, parse_jsonld, parse_squarespace
 
 SITE = "_site"  # the shared "user" these are stored under
 KINDS = ("jsonld", "squarespace_events", "weekly")
-ROBOTS_NAME = "social-calendar"
 
 
 class Unsafe(ValueError):
@@ -75,9 +74,8 @@ def robots_allow(url: str) -> bool:
         return error.code >= 500 or error.code in (404, 410)  # none published: allowed
     except (urllib.error.URLError, TimeoutError):
         return True
-    parser = urllib.robotparser.RobotFileParser()
-    parser.parse(text.splitlines())
-    return parser.can_fetch(ROBOTS_NAME, url)
+    parts = urlsplit(url)
+    return path_allowed(parse_robots(text), (parts.path or "/") + (f"?{parts.query}" if parts.query else ""))
 
 
 # ------------------------------------------------------------------- checks

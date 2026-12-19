@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 
-from .http import fetch, fetch_json
+from .http import allowed as http_allowed, fetch, fetch_json
 from .model import TZ, Event
 
 
@@ -51,9 +51,17 @@ def parse_time(value: str) -> datetime | date:
     return parsed.astimezone(TZ) if parsed.tzinfo else parsed.replace(tzinfo=TZ)
 
 
-def fetch_all(urls: list[str]) -> list[str]:
+def fetch_all(urls: list[str], *, tolerant: bool = False) -> list[str]:
+    """Fetch several pages; tolerant=True gives "" for any page that fails."""
+    def one(url):
+        try:
+            return fetch(url)
+        except Exception:
+            if not tolerant:
+                raise
+            return ""
     with ThreadPoolExecutor(max_workers=4) as pool:
-        return list(pool.map(fetch, urls))
+        return list(pool.map(one, urls))
 
 
 # ------------------------------------------------------------------- Sports
@@ -128,13 +136,23 @@ def goofs(name: str, settings: dict, window: Window) -> list[Event]:
         start = datetime.strptime(stamp, "%Y-%m-%d-%H%M").replace(tzinfo=TZ)
         if window.has(start.date()):
             shows[url] = start
-    events = []
-    for (url, start), page in zip(shows.items(), fetch_all(list(shows))):
+    # Titles are remembered between runs (settings["_memory"], saved by the
+    # sync), so only new shows and the next two days' shows are re-read.
+    memory = settings.get("_memory")
+    titles = memory.setdefault("titles", {}) if memory is not None else {}
+    soon = window.first + timedelta(days=2)
+    wanted = [url for url, start in shows.items() if url not in titles or start.date() <= soon]
+    for url, page in zip(wanted, fetch_all(wanted)):
         found = re.search(r"<title>(.*?)</title>", page, re.S)
         if not found:
             raise ValueError(f"no title on {url}")
         # "Name - Dec 18, 2026 | Goofs Comedy Club"
-        title = re.sub(r" - \w{3} \d{1,2}, \d{4} \|.*$", "", clean(found.group(1)))
+        titles[url] = re.sub(r" - \w{3} \d{1,2}, \d{4} \|.*$", "", clean(found.group(1)))
+    for url in [u for u in titles if u not in shows]:
+        del titles[url]  # past or cancelled
+    events = []
+    for url, start in shows.items():
+        title = titles[url]
         events.append(
             Event(
                 source=name,
@@ -199,6 +217,13 @@ def jsonld(name: str, settings: dict, window: Window) -> list[Event]:
     return parse_jsonld(name, settings, fetch(settings["url"]))
 
 
+def tidy_title(title: str, settings: dict) -> str:
+    """Drop a source's boilerplate from titles: settings title_drop = [regex, ...]."""
+    for pattern in settings.get("title_drop", []):
+        title = re.sub(pattern, "", title, flags=re.I).strip(" -–:|")
+    return title
+
+
 def parse_jsonld(name: str, settings: dict, page: str) -> list[Event]:
     events = []
 
@@ -234,13 +259,14 @@ def parse_jsonld(name: str, settings: dict, page: str) -> list[Event]:
             Event(
                 source=name,
                 uid=f"{node.get('@id') or url}|{node['startDate']}",
-                title=clean(node["name"]),
+                title=tidy_title(clean(node["name"]), settings),
                 start=parse_time(node["startDate"]),
                 end=end if isinstance(end, datetime) else None,
                 venue=", ".join(p for p in (settings["venue"], address) if p),
                 url=url,
                 details=f"From ${price}" if price else "",
                 text=clean(node.get("description") or ""),
+                price=money(f"${price}") if price not in (None, "") else None,
             )
         )
 
@@ -363,6 +389,13 @@ def weekly(name: str, settings: dict, window: Window) -> list[Event]:
     Either weekday + time, or days = { monday = "20:00", saturday = "16:00" }.
     """
     days = settings.get("days") or {settings["weekday"]: settings.get("time")}
+    first = date.fromisoformat(settings["from"]) if settings.get("from") else None
+    last = date.fromisoformat(settings["until"]) if settings.get("until") else None
+    skipped = {date.fromisoformat(d) for d in settings.get("skip_dates", [])}
+
+    def on(day):
+        return (not first or day >= first) and (not last or day <= last) and day not in skipped
+
     return [
         Event(
             source=name,
@@ -372,9 +405,11 @@ def weekly(name: str, settings: dict, window: Window) -> list[Event]:
             venue=settings["venue"],
             url=settings["url"],
             details=settings.get("details", ""),
+            price=settings.get("price"),
         )
         for weekday, clock in days.items()
         for day in weekly_dates(weekday, window)
+        if on(day)
     ]
 
 
@@ -680,6 +715,7 @@ def ticketweb_wordpress(name: str, settings: dict, window: Window) -> list[Event
                 venue=rooms.get(room, settings["venue"]),
                 url=url.split("?")[0],
                 details=" · ".join(x for x in [presenter.rstrip(":"), *notes] if x),
+                price=(0.0 if price and "free" in clean(price.group(1)).lower() else money(clean(price.group(1)))) if price else None,
             )
     return list(shows.values())
 
@@ -774,6 +810,16 @@ def parse_huntington(name: str, page: str, window: Window) -> list[Event]:
     return events
 
 
+def eventbrite_price(item: dict) -> float | None:
+    if item.get("is_free"):
+        return 0.0
+    low = ((item.get("ticket_availability") or {}).get("minimum_ticket_price") or {}).get("major_value")
+    try:
+        return float(low) if low is not None else None
+    except ValueError:
+        return None
+
+
 def eventbrite(name: str, settings: dict, window: Window) -> list[Event]:
     """A venue's own events on Eventbrite, through Eventbrite's API with your key.
 
@@ -786,7 +832,7 @@ def eventbrite(name: str, settings: dict, window: Window) -> list[Event]:
     wanted = set(settings.get("venue_names", []))
     events, token = [], ""
     for _ in range(10):  # 50 per page
-        query = {"status": "live", "order_by": "start_asc", "expand": "venue",
+        query = {"status": "live", "order_by": "start_asc", "expand": "venue,ticket_availability",
                  "start_date.range_end": (window.now + timedelta(days=window.days)).strftime("%Y-%m-%dT%H:%M:%SZ")}
         if token:
             query["continuation"] = token
@@ -812,6 +858,7 @@ def eventbrite(name: str, settings: dict, window: Window) -> list[Event]:
                 url=item["url"].split("?")[0],
                 details=clean(item.get("summary") or "")[:300],
                 geo=(float(lat), float(lon)) if lat and lon else None,
+                price=eventbrite_price(item),
             ))
         page = data.get("pagination", {})
         if not page.get("has_more_items"):
@@ -820,7 +867,244 @@ def eventbrite(name: str, settings: dict, window: Window) -> list[Event]:
     return events
 
 
+def money(text: str) -> float | None:
+    """The lowest dollar amount in a bit of text: "$25-$45" -> 25.0."""
+    found = [float(x.replace(",", "")) for x in re.findall(r"\$\s*(\d[\d,]*(?:\.\d\d)?)", text)]
+    return min(found) if found else None
+
+
+def boch_center(name: str, settings: dict, window: Window) -> list[Event]:
+    """Boch Center (Wang, Shubert, Cutler Majestic): the list of shows, then each
+    show's page for its showtimes and starting price."""
+    page = fetch("https://www.bochcenter.org/events/all")
+    shows = parse_boch_list(page)
+    pages = fetch_all([url for url, _, _ in shows], tolerant=True)
+    events = []
+    for (url, title, hall), detail in zip(shows, pages):
+        if not detail:
+            continue
+        events.extend(parse_boch_show(name, url, title, hall, detail, window))
+    return events
+
+
+def parse_boch_list(page: str) -> list[tuple[str, str, str]]:
+    shows = []
+    for block in re.split(r'<div class="eventItem entry', page)[1:]:
+        if "data.full_url" in block[:3000]:  # the search box's template, not a show
+            continue
+        link = re.search(r'<h3 class="title[^"]*">\s*<a href="([^"]+)"[^>]*>(.*?)</a>', block, re.S)
+        hall = re.search(r'class="[^"]*location[^"]*">(.*?)</', block, re.S)
+        if link and "parking" not in block[:200]:
+            shows.append((link.group(1), clean(link.group(2)), clean(hall.group(1)) if hall else ""))
+    return list(dict.fromkeys(shows))
+
+
+def parse_boch_show(name, url, title, hall, page, window) -> list[Event]:
+    hall = hall or (clean(m.group(1)) if (m := re.search(r'<div class="label">Venue</div>\s*<span>(.*?)</span>', page, re.S)) else "")
+    prices = re.search(r'<div class="label">Ticket Prices</div>\s*<span>(.*?)</span>', page, re.S)
+    price = money(clean(prices.group(1))) if prices else None
+    events = []
+    for m in re.finditer(r'<div id="showing_(\d+)"(.*?)<span class="time">\s*(.*?)\s*</span>', page, re.S):
+        parts = {k: clean(v) for k, v in re.findall(r'class="m-date__(month|day|year)">(.*?)</span>', m.group(2))}
+        try:
+            day = datetime.strptime(f"{parts['month']} {parts['day']} {parts['year'].strip(', ')}", "%b %d %Y").date()
+        except (KeyError, ValueError):
+            continue
+        try:
+            clock = datetime.strptime(m.group(3).upper().replace(" ", ""), "%I:%M%p").strftime("%H:%M")
+        except ValueError:
+            continue  # "TBA"
+        start = at(day, clock)
+        if not window.has(day):
+            continue
+        events.append(Event(
+            source=name, uid=m.group(1), title=title, start=start,
+            venue=f"{hall}, Boston, MA" if hall else "Boch Center, 270 Tremont St, Boston, MA",
+            url=url, price=price,
+            details=f"From ${price:g}" if price is not None else "",
+        ))
+    return events
+
+
+def coolidge(name: str, settings: dict, window: Window) -> list[Event]:
+    """Coolidge Corner Theatre. robots.txt rules out the dated showtimes pages
+    (/showtimes?date=...), so: film links from the listing pages, then each
+    film's own page, which lists all its showtimes."""
+    listings = fetch_all(["https://coolidge.org/showtimes", "https://coolidge.org/films-events/now-playing",
+                          "https://coolidge.org/films-events/coming-soon"], tolerant=True)
+    films = list(dict.fromkeys(m for page in listings for m in re.findall(r'class="film-card__link" title="[^"]*" href="(/films/[^"]+)"', page)))
+    if not films:
+        raise ValueError("no films found on the listing pages")
+    events = []
+    for path, page in zip(films, fetch_all([f"https://coolidge.org{p}" for p in films], tolerant=True)):
+        events.extend(parse_coolidge_film(name, path, page, window))
+    return events
+
+
+def parse_coolidge_film(name: str, path: str, page: str, window: Window) -> list[Event]:
+    title = re.search(r'<h1[^>]*>(.*?)</h1>', page, re.S)
+    title = clean(title.group(1)) if title else path.rsplit("/", 1)[-1].replace("-", " ").title()
+    listing = page.split('class="film-showtime-list"', 1)
+    if len(listing) < 2:
+        return []
+    program = [clean(x) for x in re.findall(r'<span class="film-program__title">(.*?)</span>', page.split('class="node__content"')[0], re.S)]
+    events, day = [], None
+    for m in re.finditer(r'<span class="datepicker__date">(\d+)/(\d+)</span>|<span class="showtime-ticket__time">\s*([\d:]+\s*[ap]m)\s*</span>',
+                         listing[1].split("</section>")[0], re.I):
+        if m.group(1):
+            month, dom = int(m.group(1)), int(m.group(2))
+            year = window.first.year + (1 if month < window.first.month - 1 else 0)  # December -> January wraps
+            day = date(year, month, dom)
+            continue
+        if not day or not window.has(day):
+            continue
+        start = at(day, datetime.strptime(m.group(3).replace(" ", "").upper(), "%I:%M%p").strftime("%H:%M"))
+        events.append(Event(
+            source=name, uid=f"{path}|{start.isoformat()}", title=title, start=start,
+            venue="Coolidge Corner Theatre, 290 Harvard St, Brookline, MA",
+            url="https://coolidge.org" + path, details=" · ".join(dict.fromkeys(program)),
+        ))
+    return events
+
+
+def harvard_film_archive(name: str, settings: dict, window: Window) -> list[Event]:
+    events, url = [], "https://harvardfilmarchive.org/calendar"
+    for _ in range(4):
+        page = fetch(url)
+        events.extend(parse_hfa(name, page, window))
+        more = re.search(r'href="(/calendar\?page=\d+)"[^>]*>\s*(?:Next|›|&rsaquo;|»)', page) or \
+            re.search(rf'href="(/calendar\?page={_ + 2})"', page)
+        if not more or not http_allowed("https://harvardfilmarchive.org" + more.group(1)):
+            break
+        url = "https://harvardfilmarchive.org" + more.group(1)
+    return list({e.uid: e for e in events}.values())
+
+
+def parse_hfa(name: str, page: str, window: Window) -> list[Event]:
+    events = []
+    for block in page.split('m-calendar__spot--event event')[1:]:
+        link = re.search(r'href="(/calendar/[^"]+)"', block)
+        when = re.search(r'<time datetime="(\d{4}-\d\d-\d\d \d\d:\d\d):\d\d">', block)
+        title = re.search(r'<h5 class="event__title">(.*?)</h5>', block, re.S)
+        if not (link and when and title):
+            continue
+        start = datetime.strptime(when.group(1), "%Y-%m-%d %H:%M").replace(tzinfo=TZ)
+        if not window.has(start.date()):
+            continue
+        series = re.search(r'<div class="event__series">(.*?)</div>', block, re.S)
+        info = re.search(r'<div class="event__info">(.*?)</div>', block, re.S)
+        labels = [clean(x) for x in re.findall(r'<span class="tooltip">(.*?)</span>', block)]
+        events.append(Event(
+            source=name, uid=link.group(1), title=clean(title.group(1)), start=start,
+            venue="Harvard Film Archive, 24 Quincy St, Cambridge, MA",
+            url="https://harvardfilmarchive.org" + link.group(1),
+            details=" · ".join(x for x in [clean(info.group(1)) if info else "", *labels] if x),
+            text=clean(series.group(1)) if series else "",
+        ))
+    return events
+
+
+ICA_DATE = re.compile(
+    r"\w{3}, (\w{3}) (\d{1,2})(?:, (\d{4}))?"            # Thu, Jan 7, 2027
+    r"(?:, (\d{1,2})(?::(\d\d))?\s*(AM|PM)?(?:\s*[–-]\s*\d{1,2}(?::\d\d)?\s*(AM|PM))?)?"  # , 5–9 PM
+)
+
+
+def ica(name: str, settings: dict, window: Window) -> list[Event]:
+    """ICA Boston's calendar. Event types map to categories in settings.types;
+    types listed in settings.skip (kids, virtual...) are left out."""
+    return parse_ica(name, settings, fetch("https://www.icaboston.org/calendar"), window)
+
+
+def parse_ica(name: str, settings: dict, page: str, window: Window) -> list[Event]:
+    types_to_category = {k.lower(): v for k, v in settings.get("types", {}).items()}
+    skip = {k.lower() for k in settings.get("skip", [])}
+    events = []
+    for block in page.split('node-event view-mode-related')[1:]:
+        link = re.search(r'<h3 class="teaser-title">\s*<a href="([^"]+)">(.*?)</a>', block, re.S)
+        if not link:
+            continue
+        kinds = [clean(k) for k in re.findall(r'event_type\[\]=[^"]*" rel="tag">(.*?)</a>', block)]
+        if skip & {k.lower() for k in kinds}:
+            continue
+        category = next((types_to_category[k.lower()] for k in kinds if k.lower() in types_to_category), "")
+        for shown in re.findall(r'<div class="event-date-display">(.*?)</div>', block, re.S):
+            m = ICA_DATE.search(clean(shown))
+            if not m or not m.group(4):
+                continue  # no time given
+            month, dom, year, hour, minute, half, end_half = m.groups()
+            year = int(year) if year else window.first.year + (1 if datetime.strptime(month, "%b").month < window.first.month - 1 else 0)
+            day = datetime.strptime(f"{month} {dom} {year}", "%b %d %Y").date()
+            half = half or end_half or "PM"
+            clock = datetime.strptime(f"{hour}:{minute or '00'} {half}", "%I:%M %p").strftime("%H:%M")
+            if not window.has(day):
+                continue
+            event = Event(
+                source=name, uid=f"{link.group(1)}|{day.isoformat()}|{clock}", title=clean(link.group(2)),
+                start=at(day, clock), venue="ICA Boston, 25 Harbor Shore Dr, Boston, MA",
+                url=link.group(1), details=" · ".join(kinds), text=" ".join(kinds),
+            )
+            if "free" in {k.lower() for k in kinds}:
+                event.price = 0.0
+            event.category = category  # used by categorise() when set
+            events.append(event)
+    return events
+
+
+def somerville_city(name: str, settings: dict, window: Window) -> list[Event]:
+    """City of Somerville events calendar. Titles matching settings.skip
+    (meetings, senior exercise...) are dropped before their pages are read."""
+    skip = settings.get("skip", [])
+    listed, url = [], "https://www.somervillema.gov/events"
+    for page_no in range(settings.get("pages", 4)):
+        page = fetch(url)
+        listed.extend(parse_somerville_list(page))
+        if f"page={page_no + 1}" not in page:
+            break
+        url = f"https://www.somervillema.gov/calendar?page={page_no + 1}"
+    keep = {}
+    for path, title, start, end, blurb in listed:
+        if any(re.search(rf"(?<!\w){re.escape(w)}(?!\w)", title, re.I) for w in skip):
+            continue
+        if not window.has(start.astimezone(TZ).date()):
+            continue
+        keep.setdefault(path, (title, start, end, blurb))
+    pages = fetch_all([f"https://www.somervillema.gov{p}" for p in keep], tolerant=True)
+    events = []
+    for (path, (title, start, end, blurb)), page in zip(keep.items(), pages):
+        place = re.search(r'<p class="address"[^>]*>(.*?)</p>', page, re.S)
+        parts = [clean(x) for x in re.findall(r'<span class="(?:organization|address-line1|locality)">(.*?)</span>', place.group(1))] if place else []
+        if not parts or any(w in " ".join(parts).lower() for w in ("virtual", "zoom", "online")):
+            continue  # online, or nowhere to go
+        venue = ", ".join(dict.fromkeys(parts + ["MA"]))
+        events.append(Event(
+            source=name, uid=path, title=title, start=start, end=end, venue=venue,
+            url=f"https://www.somervillema.gov{path}", details=blurb[:200], text=blurb,
+        ))
+    return events
+
+
+def parse_somerville_list(page: str) -> list[tuple]:
+    rows = []
+    for row in page.split('<div class="views-row">')[1:]:
+        link = re.search(r'<a href="(/events/[^"]+)"[^>]*>(.*?)</a>', row, re.S)
+        times = re.findall(r'<time\s+datetime="([^"]+)"', row)
+        if not (link and times):
+            continue
+        start = datetime.fromisoformat(times[0].replace("Z", "+00:00"))
+        end = datetime.fromisoformat(times[1].replace("Z", "+00:00")) if len(times) > 1 else None
+        blurb = re.search(r'views-field-body"><div class="field-content">(.*?)</div>', row, re.S)
+        rows.append((link.group(1), clean(link.group(2)), start, end if end and end - start < timedelta(hours=12) else None,
+                     clean(blurb.group(1)) if blurb else ""))
+    return rows
+
+
 SOURCE_TYPES.update(
+    boch_center=boch_center,
+    somerville_city=somerville_city,
+    ica=ica,
+    harvard_film_archive=harvard_film_archive,
+    coolidge=coolidge,
     eventbrite=eventbrite,
     huntington=huntington,
     squarespace_events=squarespace_events,

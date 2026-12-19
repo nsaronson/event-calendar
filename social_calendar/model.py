@@ -24,6 +24,8 @@ class Event:
     geo: tuple[float, float] | None = None  # (lat, lon)
     city: str = ""  # from geo: "Somerville", "Brookline"
     neighborhood: str = ""  # from geo, in Boston/Cambridge/Somerville: "Union Square"
+    price: float | None = None  # lowest known ticket price in dollars; None = not known
+    deal: str = ""  # set by prices.py: "Free", "Pay what you can", "$10", "No cover"...
 
     @property
     def timed(self) -> bool:
@@ -58,6 +60,7 @@ class SourceResult:
     events: list[Event] = field(default_factory=list)
     error: str = ""
     skipped: str = ""
+    seconds: float = 0.0  # how long collecting took
 
     @property
     def ok(self) -> bool:

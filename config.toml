@@ -21,6 +21,9 @@ favorites = ["Aeronaut", "Satellite", "Winter Hill"]
 "Citizens Opera House" = { lat = 42.35381, lon = -71.06233 }
 "Fenway Park" = { lat = 42.34665, lon = -71.09724 }
 "Gillette Stadium" = { lat = 42.09093, lon = -71.26436 }
+"Wang Theatre" = { lat = 42.35047, lon = -71.06489 }
+"Shubert Theatre" = { lat = 42.34987, lon = -71.06491 }
+"Emerson Cutler Majestic Theatre" = { lat = 42.35204, lon = -71.06405 }
 
 # Neighborhood shown for a venue, when the cities' maps give an odd answer.
 # Keys match the start of the venue name. Areas come from each venue's map
@@ -61,10 +64,40 @@ name = "Trivia"
 color = "#2f80ed"
 keywords = ["trivia", "quiz", "pub quiz"]
 
+[categories.film]
+name = "Film"
+color = "#0f766e"
+keywords = ["film", "films", "movie", "movies", "screening", "cinema", "documentary", "35mm", "70mm", "double feature", "movie night", "film series", "outdoor movie"]
+
+[categories.openmic]
+name = "Open Mic & DJ"
+color = "#0891b2"
+keywords = ["open mic", "open-mic", "karaoke", "dj", "djs", "dj set", "dance party", "dance night", "jam session", "open jam", "vinyl night"]
+
+[categories.food]
+name = "Markets & Food"
+color = "#a16207"
+keywords = ["farmers market", "market", "makers market", "flea", "pop-up", "popup", "food truck", "food trucks", "beer release", "can release", "release party", "tasting", "brunch", "supper club", "vendors"]
+
+[categories.talks]
+name = "Talks & Community"
+color = "#4f46e5"
+keywords = ["lecture", "lectures", "author talk", "artist talk", "book talk", "book reading", "poetry reading", "reading series", "book launch", "book club", "panel", "in conversation", "conversation with", "library", "museum", "free night", "storytelling", "podcast", "podcasts", "true crime", "journalist", "community meeting"]
+
+[categories.classes]
+name = "Classes"
+color = "#65a30d"
+keywords = ["classes", "workshop", "workshops", "lesson", "lessons", "pottery", "ceramics", "learn to", "intro to", "dance class", "improv class", "pottery class", "cooking class", "craft night", "paint and sip"]
+
+[categories.festivals]
+name = "Festivals"
+color = "#c026d3"
+keywords = ["festival", "fest", "parade", "street fair", "block party", "holiday market", "winter market", "craft fair", "first night", "lantern parade"]
+
 [categories.other]
 name = "Other"
 color = "#8a8f98"
-keywords = ["podcast", "podcasts", "true crime", "journalist", "lecture", "yoga", "open mic", "karaoke"]
+keywords = ["yoga", "mahjong", "game night", "drag"]
 
 # Force a category when the keywords guess wrong (first match wins).
 [[overrides]]
@@ -108,6 +141,13 @@ url = "https://calendar.laughboston.com/"
 venue = "Laugh Boston"
 category = "comedy"
 
+[sources.comedy-studio]
+type = "jsonld"
+url = "https://www.thecomedystudio.com/"
+venue = "The Comedy Studio, 5 John F. Kennedy St, Cambridge, MA"
+category = "comedy"
+title_drop = ["^TCS presents:\\s*"]
+
 [sources.wilbur]
 type = "wilbur"               # the Wilbur and Chevalier share a website system
 url = "https://thewilbur.com"
@@ -137,6 +177,65 @@ allow_empty = true
 type = "broadway_in_boston"
 theaters = ["Citizens Opera House"]   # add "Emerson Colonial Theatre" etc. for more
 category = "theater"
+
+# ---------------------------------------------------------------------- Film
+[sources.brattle]
+type = "jsonld"
+url = "https://brattlefilm.org/coming-soon/"
+venue = "Brattle Theatre, 40 Brattle St, Cambridge, MA"
+category = "film"
+title_drop = ["\\s+-\\s+\\d{1,2}/\\d{1,2}/\\d{2}\\s*@.*$"]
+
+[sources.coolidge]
+type = "coolidge"
+category = "film"
+exclude = ["private event", "rental"]
+
+[sources.harvard-film-archive]
+type = "harvard_film_archive"
+category = "film"
+allow_empty = true             # between seasons the calendar can be empty
+
+# ------------------------------------------------------ Museums and talks
+[sources.ica]
+type = "ica"
+category = "talks"
+classify = true
+types = { "Film" = "film", "Talks" = "talks", "Tours + Workshops" = "classes", "Art Making" = "classes", "ICA Live" = "theater", "Dance" = "theater", "First Fridays" = "openmic", "Free" = "talks" }
+skip = ["ICA Kids", "ICA Teens", "Virtual events", "At Seaport Studio"]
+
+# ------------------------------------------------- Markets, city events
+[sources.somerville-winter-market]
+type = "weekly"
+title = "Somerville Winter Farmers Market"
+weekday = "saturday"
+time = "09:30"
+from = "2026-11-07"
+until = "2027-04-17"            # season dates from somwintermarket.org; update each fall
+skip_dates = ["2026-11-28", "2026-12-26"]
+venue = "Arts at the Armory, 191 Highland Ave, Somerville, MA"
+url = "https://somwintermarket.org/"
+details = "65+ local food vendors, 9:30 AM–1:30 PM. SNAP match."
+price = 0
+category = "food"
+allow_empty = true
+horizon_days = 28
+
+[sources.somerville-city]
+type = "somerville_city"        # the City of Somerville's events calendar
+category = "festivals"
+classify = true
+skip = ["meeting", "committee", "commission", "council on aging", "subcommittee", "hearing", "office hours",
+        "general exercise", "nutrition", "coffee & conversation", "coffee conversation", "board", "virtual",
+        "zoom", "tax", "trash", "recycling", "budget", "senior", "seniors", "workshop for providers",
+        "clinic", "vaccine", "flag raising", "ceremony", "ceremonies", "state of the city", "swearing"]
+allow_empty = true
+
+[sources.boch-center]
+type = "boch_center"           # Wang, Shubert and Cutler Majestic theatres
+category = "theater"
+classify = true
+exclude = ["parking"]
 
 [sources.huntington]
 type = "huntington"           # productions as date runs; performance times aren't public to tools

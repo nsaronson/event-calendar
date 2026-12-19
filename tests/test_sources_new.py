@@ -1,0 +1,197 @@
+"""Polite fetching, free/cheap detection, and the readers added for film,
+museums, markets and city events."""
+import unittest
+from datetime import date, datetime, timezone
+from unittest.mock import patch
+
+from social_calendar import http, prices, sources
+from social_calendar.model import TZ, Event
+from social_calendar.sources import Window
+
+NOW = datetime(2027, 1, 10, 12, tzinfo=timezone.utc)
+WINDOW = Window(NOW, 100)
+
+
+class RobotsTest(unittest.TestCase):
+    TEXT = """
+User-agent: Googlebot
+Disallow: /
+
+User-agent: *
+Disallow: /showtimes?
+Disallow: /collections/*sort_by*
+Disallow: /private/
+Allow: /private/ok$
+Disallow:
+"""
+
+    def allowed(self, path):
+        return http.path_allowed(http.parse_robots(self.TEXT), path)
+
+    def test_rules(self):
+        self.assertTrue(self.allowed("/showtimes"))
+        self.assertFalse(self.allowed("/showtimes?date=2027-01-01"))
+        self.assertFalse(self.allowed("/collections/events?sort_by=price"))
+        self.assertTrue(self.allowed("/collections/events"))
+        self.assertFalse(self.allowed("/private/x"))
+        self.assertTrue(self.allowed("/private/ok"))  # longer Allow wins
+        self.assertFalse(self.allowed("/private/ok/more"))  # $ anchors the end
+
+    def test_crawl_delay(self):
+        self.assertEqual(http.crawl_delay("User-agent: *\nCrawl-delay: 3\n"), 3)
+        self.assertEqual(http.crawl_delay("User-agent: *\nCrawl-delay: 3\nUser-agent: social-calendar\nCrawl-delay: 1\n"), 1)
+        self.assertEqual(http.crawl_delay("User-agent: *\nCrawl-delay: 600\n"), http.MAX_CRAWL_DELAY)
+        self.assertEqual(http.crawl_delay("User-agent: *\nDisallow: /x\n"), 0)
+
+    def test_named_group_beats_star(self):
+        rules = http.parse_robots("User-agent: *\nDisallow: /\n\nUser-agent: social-calendar\nAllow: /\n")
+        self.assertTrue(http.path_allowed(rules, "/anything"))
+
+    def test_none_published(self):
+        self.assertTrue(http.path_allowed(None, "/x"))
+        self.assertTrue(http.path_allowed(http.parse_robots("# nothing\n"), "/x"))
+
+    def test_fetch_refuses_disallowed(self):
+        http.reset()
+        with patch.object(http, "_get", return_value="User-agent: *\nDisallow: /no\n") as get:
+            self.assertRaises(http.Disallowed, http.fetch, "https://example.com/no/page")
+            self.assertEqual(get.call_count, 1)  # only robots.txt was read
+        http.reset()
+
+    def test_cached_within_a_run(self):
+        http.reset()
+        with patch.object(http, "_get", side_effect=["", "page"]) as get:
+            self.assertEqual(http.fetch("https://example.com/a"), "page")
+            self.assertEqual(http.fetch("https://example.com/a"), "page")
+            self.assertEqual(get.call_count, 2)  # robots.txt + the page once
+        http.reset()
+
+
+class DealTest(unittest.TestCase):
+    def deal(self, title, details="", text="", price=None):
+        return prices.deal(Event("s", "1", title, NOW, "v", "u", details=details, text=text, price=price))
+
+    def test_wording(self):
+        self.assertEqual(self.deal("Open Mic", details="Free admission"), "Free")
+        self.assertEqual(self.deal("Folk Night (FREE)"), "Free")
+        self.assertEqual(self.deal("Jazz", text="Pay what you can at the door"), "Pay what you can")
+        self.assertEqual(self.deal("Sliding scale $5-20 benefit"), "Pay what you can")
+        self.assertEqual(self.deal("DJ Night", details="No cover"), "No cover")
+
+    def test_prices(self):
+        self.assertEqual(self.deal("Show", price=0), "Free")
+        self.assertEqual(self.deal("Show", price=10), "$10")
+        self.assertEqual(self.deal("Show", price=15), "")
+        self.assertEqual(self.deal("Show", details="$8 adv / $10 door"), "")  # text amounts aren't trusted
+        self.assertEqual(self.deal("Trivia", details="Win a $10 gift card. $3 drafts"), "")
+        self.assertEqual(self.deal("Trivia", details="Free @Sporcle trivia every Tuesday"), "Free")
+
+    def test_not_free(self):
+        self.assertEqual(self.deal("Gluten-free baking night", price=40), "")
+        self.assertEqual(self.deal("Concert", text="Free parking behind the venue"), "")
+        self.assertEqual(self.deal("Concert", text="free drink with your ticket", price=30), "")
+
+
+BOCH_LIST = """
+<div class="eventItem entry home upcoming clearfix"><a :href="data.full_url">template</a></div>
+<div class="eventItem entry upcoming clearfix"><div class="date">Feb 9 - 21, 2027</div>
+ <h3 class="title long_title"> <a href="https://www.bochcenter.org/events/detail/beetlejuice" title="More Info">Beetlejuice</a></h3>
+ <div class="h5 location">Wang Theatre</div></div>
+"""
+BOCH_SHOW = """
+<div class="label">Ticket Prices</div> <span>Start at $49.50 at the Box Office</span>
+<div id="showing_1" class="listItem"><span class="m-date__singleDate"><span class="m-date__month">Feb </span><span class="m-date__day">9</span><span class="m-date__year">, 2027</span><span class="m-date__weekday">/ Tuesday</span></span> <span class="time"> 7:30pm </span></div>
+<div id="showing_2" class="listItem"><span class="m-date__month">Feb </span><span class="m-date__day">10</span><span class="m-date__year">, 2027</span> <span class="time"> TBA </span></div>
+"""
+
+
+class BochTest(unittest.TestCase):
+    def test_list_and_showings(self):
+        [(url, title, hall)] = sources.parse_boch_list(BOCH_LIST)
+        self.assertEqual((title, hall), ("Beetlejuice", "Wang Theatre"))
+        [show] = sources.parse_boch_show("boch", url, title, hall, BOCH_SHOW, WINDOW)
+        self.assertEqual(show.start, datetime(2027, 2, 9, 19, 30, tzinfo=TZ))
+        self.assertEqual((show.venue, show.price, show.details), ("Wang Theatre, Boston, MA", 49.5, "From $49.5"))
+
+
+class FilmTest(unittest.TestCase):
+    def test_coolidge_film_page(self):
+        page = """<h1 class="title">Paper Tiger (2026)</h1>
+        <span class="film-program__title">New Release</span>
+        <div class="node__content"><div class="film-showtime-list">
+          <div class="datepicker"><span class="datepicker__date">1/9</span></div>
+          <span class="showtime-ticket__time">7:00pm</span>
+          <div class="datepicker"><span class="datepicker__date">1/12</span></div>
+          <span class="showtime-ticket__time">4:05pm</span><span class="showtime-ticket__time">9:30pm</span>
+        </div></section>"""
+        found = sources.parse_coolidge_film("coolidge", "/films/paper-tiger", page, WINDOW)
+        self.assertEqual([e.start.strftime("%m-%d %H:%M") for e in found], ["01-12 16:05", "01-12 21:30"])
+        self.assertEqual((found[0].title, found[0].details), ("Paper Tiger (2026)", "New Release"))
+
+    def test_harvard_film_archive(self):
+        page = """<div class="grid-3 m-calendar__spot--event event"><a href="/calendar/tale-of-cinema-2027-01" class="event__link"></a>
+          <div class="event__series"> The Seasons of Hong Sangsoo </div>
+          <div class="event__time"><time datetime="2027-01-16 20:45:00"><span>8:45 pm</span></time></div>
+          <h5 class="event__title">Tale of Cinema</h5><div class="event__info"> Directed by Hong Sangsoo, 2005 </div>
+          <span class="tooltip">Screening on Film</span></div>"""
+        [e] = sources.parse_hfa("hfa", page, WINDOW)
+        self.assertEqual((e.title, e.start.hour, e.details), ("Tale of Cinema", 20, "Directed by Hong Sangsoo, 2005 · Screening on Film"))
+
+
+class IcaTest(unittest.TestCase):
+    PAGE = """<div class="ds-1col node node-event view-mode-related clearfix">
+      <a href="/calendar?event_type[]=free" rel="tag">Free</a>
+      <h3 class="teaser-title"> <a href="https://www.icaboston.org/events/ica-free-thursday-night/"> ICA Free Thursday Night </a> </h3>
+      <div class="event-date-display"> Thu, Jan 14, 2027, 5–9 PM </div>
+      <div class="event-date-display"> Thu, Jan 21, 2027 </div></div>
+    <div class="ds-1col node node-event view-mode-related clearfix">
+      <a href="/calendar?event_type[]=ica-kids" rel="tag">ICA Kids</a>
+      <h3 class="teaser-title"> <a href="https://www.icaboston.org/events/play-date/"> Play Date </a> </h3>
+      <div class="event-date-display"> Sun, Jan 17, 2027, 11 AM–3 PM </div></div>"""
+
+    def test_types_skip_and_free(self):
+        settings = {"types": {"Free": "talks"}, "skip": ["ICA Kids"]}
+        [e] = sources.parse_ica("ica", settings, self.PAGE, WINDOW)  # no-time date and kids event dropped
+        self.assertEqual((e.title, e.start.hour, e.category, e.price), ("ICA Free Thursday Night", 17, "talks", 0.0))
+
+
+class GoofsMemoryTest(unittest.TestCase):
+    def test_remembers_titles(self):
+        sitemap = ("<loc>https://goofscomedy.com/p/show/2027-01-11-2000</loc>"
+                   "<loc>https://goofscomedy.com/p/show/2027-02-20-2000</loc>")
+        asked = []
+
+        def fake_fetch(url, **kw):
+            if url.endswith("sitemap.xml"):
+                return sitemap
+            asked.append(url)
+            return f"<title>Show {url[-15:-5]} - Jan 11, 2027 | Goofs Comedy Club</title>"
+
+        settings = {"_memory": {}}
+        with patch.object(sources, "fetch", fake_fetch):
+            first = sources.goofs("goofs", settings, WINDOW)
+            self.assertEqual(len(asked), 2)
+            asked.clear()
+            second = sources.goofs("goofs", settings, WINDOW)
+        self.assertEqual(asked, ["https://goofscomedy.com/p/show/2027-01-11-2000"])  # only the one coming up soon
+        self.assertEqual([e.title for e in first], [e.title for e in second])
+
+
+class SomervilleTest(unittest.TestCase):
+    def test_listing(self):
+        page = """<div class="views-row"><a href="/events/2027/01/16/festivus" hreflang="en">Festivus</a>
+          <time  datetime="2027-01-16T17:00:00Z">Sat</time> <time datetime="2027-01-16T19:00:00Z">Sat</time>
+          <div class="views-field views-field-body"><div class="field-content">Airing of grievances</div></div></div>"""
+        [(path, title, start, end, blurb)] = sources.parse_somerville_list(page)
+        self.assertEqual((title, start.astimezone(TZ).hour, end.astimezone(TZ).hour, blurb), ("Festivus", 12, 14, "Airing of grievances"))
+
+    def test_weekly_season_and_skips(self):
+        settings = {"title": "Market", "weekday": "saturday", "time": "09:30", "venue": "Armory", "url": "u",
+                    "from": "2027-01-16", "until": "2027-02-06", "skip_dates": ["2027-01-23"], "price": 0}
+        found = sources.weekly("m", settings, WINDOW)
+        self.assertEqual([e.day for e in found], [date(2027, 1, 16), date(2027, 1, 30), date(2027, 2, 6)])
+        self.assertEqual(found[0].price, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
