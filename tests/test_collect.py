@@ -206,6 +206,23 @@ class SmallClubTest(unittest.TestCase):
                          ("Dancehall", 22, 2, "https://tunehatch.com/shows/dancehall", (42.36, -71.1), "21+"))
         self.assertIn("private=false", asked[0])
 
+    def test_huntington_productions_as_runs(self):
+        def card(slug, title, dates, where):
+            return (f'<div class="c-event-card c-col"><a class="c-event-card__link" tabindex="0" role="button" '
+                    f'href="https://h.example/whats-on/{slug}/"></a><h3 class="c-col-title">{title}</h3>'
+                    f'<p class="c-event-card__date">{dates}</p><p class="c-event-card__venue">{where}</p></div>')
+        page = (card("a", "Meet the Cartozians", "February 18 - March 21, 2027", "The Calderwood Pavilion, 527 Tremont St.")
+                + card("b", "Hamlet", "March 4 - 7, 2027", "The Huntington Theatre, 264 Huntington Ave.")
+                + card("a", "Meet the Cartozians", "February 18 - March 21, 2027", "The Calderwood Pavilion, 527 Tremont St.")
+                + card("c", "Stream", "Digital Stream", "Online")
+                + card("d", "Over", "November 24 – December 13, 2026", "The Huntington Theatre, 264 Huntington Ave."))
+        found = sources.parse_huntington("h", page, Window(NOW, 400))
+        self.assertEqual(
+            [(e.title, e.start.isoformat(), e.end.isoformat(), e.venue) for e in found],
+            [("Meet the Cartozians", "2027-02-18", "2027-03-21", "The Calderwood Pavilion, 527 Tremont St, Boston, MA"),
+             ("Hamlet", "2027-03-04", "2027-03-07", "The Huntington Theatre, 264 Huntington Ave, Boston, MA")],
+        )  # duplicates, streams and finished runs left out
+
 
 class UnknownTimeTest(unittest.TestCase):
     def test_hidden_until_announced_but_runs_kept(self):

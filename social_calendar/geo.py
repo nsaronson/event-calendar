@@ -5,6 +5,11 @@ Order of preference for a venue:
 2. A fixed entry in config.toml [places], matched on the venue name.
 3. The US Census Bureau's address lookup (free, no key) on the street address.
 Results are cached, so each venue is looked up once.
+
+City and neighborhood come from the map position:
+- Boston, Cambridge, Somerville: the cities' own neighborhood outlines
+  (areas.json, built by scripts/build_areas.py).
+- Anywhere else: the Census Bureau's town for that point, cached.
 """
 from __future__ import annotations
 
@@ -19,6 +24,59 @@ from .http import fetch_json
 
 LOCAL = Path(__file__).resolve().parent.parent / ".data" / "places.json"
 CENSUS = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress"
+CENSUS_AREA = "https://geocoding.geo.census.gov/geocoder/geographies/coordinates"
+AREAS = Path(__file__).resolve().parent / "areas.json"
+_areas = None
+
+
+def _inside(lon: float, lat: float, rings: list) -> bool:
+    """Even-odd ray test over all rings, so holes work."""
+    inside = False
+    for ring in rings:
+        for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]):
+            if (y1 > lat) != (y2 > lat) and lon < x1 + (lat - y1) * (x2 - x1) / (y2 - y1):
+                inside = not inside
+    return inside
+
+
+def neighborhood(point: tuple[float, float]) -> tuple[str, str] | None:
+    """(city, neighborhood) from the city outlines, or None outside them."""
+    global _areas
+    if _areas is None:
+        _areas = []
+        for area in json.loads(AREAS.read_text())["areas"]:
+            xs = [x for poly in area["shapes"] for ring in poly for x, _ in ring]
+            ys = [y for poly in area["shapes"] for ring in poly for _, y in ring]
+            _areas.append((min(xs), max(xs), min(ys), max(ys), area))
+    lat, lon = point
+    for x0, x1, y0, y1, area in _areas:
+        if x0 <= lon <= x1 and y0 <= lat <= y1 and any(_inside(lon, lat, p) for p in area["shapes"]):
+            return area["city"], area["name"]
+    return None
+
+
+def census_town(point: tuple[float, float]) -> str | None:
+    """'Brookline town' -> 'Brookline'."""
+    query = urlencode({"x": point[1], "y": point[0], "benchmark": "Public_AR_Current",
+                       "vintage": "Current_Current", "layers": "County Subdivisions", "format": "json"})
+    found = fetch_json(f"{CENSUS_AREA}?{query}")["result"]["geographies"].get("County Subdivisions") or []
+    if not found:
+        return None
+    return re.sub(r"\s+(town|city|Town|City)$", "", found[0]["NAME"])
+
+
+def area_of(point, known: dict, town=census_town) -> tuple[str, str]:
+    """(city, neighborhood); neighborhood is '' outside Boston/Cambridge/Somerville."""
+    inside = neighborhood(point)
+    if inside:
+        return inside
+    key = f"town:{point[0]:.4f},{point[1]:.4f}"
+    if key not in known:
+        try:
+            known[key] = town(point) or ""
+        except Exception:  # a nice-to-have; try again next run
+            return "", ""
+    return known[key], ""
 
 
 def census_match(address: str) -> dict | None:
@@ -92,9 +150,14 @@ def get_places():
     return SsmPlaces(f"{prefix}/places") if prefix else LocalPlaces()
 
 
-def locate(events, config: dict, cache, lookup=census) -> dict:
-    """Give each event a .geo; returns counts of how venues were found."""
-    fixed = {name.lower(): (p["lat"], p["lon"]) for name, p in config.get("places", {}).items()}
+def locate(events, config: dict, cache, lookup=census, town=census_town) -> dict:
+    """Give each event a .geo, .city and .neighborhood; returns counts.
+
+    config [neighborhoods] overrides the neighborhood by venue name (prefix match).
+    """
+    fixed = {name.lower(): (p["lat"], p["lon"]) for name, p in config.get("places", {}).items()
+             if "lat" in p}
+    renamed = {name.lower(): hood for name, hood in config.get("neighborhoods", {}).items()}
     known = cache.load()
     counts = {"found": 0, "missing": 0}
     changed = False
@@ -117,6 +180,15 @@ def locate(events, config: dict, cache, lookup=census) -> dict:
             changed = True
         if known[address]:
             event.geo = tuple(known[address])
+    before = len(known)
+    for event in events:
+        if event.geo:
+            event.city, event.neighborhood = area_of(event.geo, known, town)
+            venue = event.venue.split(",")[0].strip().lower()
+            for name, hood in renamed.items():
+                if venue.startswith(name):
+                    event.neighborhood = hood
+    changed = changed or len(known) != before
     if changed:
         cache.save(known)
     counts["found"] = sum(1 for e in events if e.geo)

@@ -87,3 +87,13 @@ class ApiTest(unittest.TestCase):
         self.assertEqual((data["home"]["matched"], data["hidden_venues"], data["hidden_series"]),
                          ("1 ELM ST", ["The Wilbur"], ["trivia at x|x"]))
         self.assertEqual(self.call("PUT", "/api/profile", {"hidden_venues": "nope"})[0], 400)
+
+    def test_favorite_venues_and_series(self):
+        self.call("PUT", "/api/profile", {"fav_venues": ["Goofs Comedy Club"]})
+        self.call("PUT", "/api/profile", {"fav_series": ["trivia at the burren|the burren"]})
+        data = self.call("GET", "/api/events")[1]
+        self.assertEqual((data["fav_venues"], data["fav_series"]),
+                         (["Goofs Comedy Club"], ["trivia at the burren|the burren"]))
+        self.call("PUT", "/api/profile", {"fav_venues": []})
+        self.assertEqual(self.call("GET", "/api/events")[1]["fav_venues"], [])
+        self.assertEqual(self.call("PUT", "/api/profile", {"fav_series": "nope"})[0], 400)

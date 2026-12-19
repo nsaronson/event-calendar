@@ -136,6 +136,8 @@ def merge_duplicates(results: list[SourceResult], config: dict) -> int:
             if twin:
                 twin.details = twin.details or event.details
                 twin.geo = twin.geo or event.geo
+                twin.city = twin.city or event.city
+                twin.neighborhood = twin.neighborhood or event.neighborhood
                 merged += 1
             else:
                 slot.append(event)

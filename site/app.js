@@ -7,7 +7,9 @@ const state = {
   firstImport: "", token: null, open: new Set(), events: [], flags: {}, history: [],
   view: "upcoming", search: "", categories: new Set(), showHidden: false,
   home: null, maxMiles: 0,
+  date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260, area: "",
   hiddenVenues: new Set(), hiddenSeries: new Set(), series: new Map(),
+  favVenues: new Set(), favSeries: new Set(),
   categoryInfo: {}, reasons: new Map(), feed: "", emails: true, dev: false,
   nextOnly: localStorage.getItem("nextOnly") === "1",
 };
@@ -68,8 +70,11 @@ function applySettings(data) {
   $("feedGoogle").href = "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent(feedUrl.replace(/^https?:/, "webcal:"));
   state.hiddenVenues = new Set(data.hidden_venues || []);
   state.hiddenSeries = new Set(data.hidden_series || []);
+  state.favVenues = new Set(data.fav_venues || []);
+  state.favSeries = new Set(data.fav_series || []);
   showHome();
   showHiddenList();
+  showFavList();
 }
 
 // Hide or unhide a whole venue or series; saved to your account.
@@ -85,6 +90,45 @@ async function toggleHidden(kind, name) {
     render();
     setStatus(error.message);
   }
+}
+
+// Favorite a whole venue or series; saved to your account.
+async function toggleFavorite(kind, name) {
+  const field = kind === "venue" ? "favVenues" : "favSeries";
+  const before = new Set(state[field]);
+  state[field].has(name) ? state[field].delete(name) : state[field].add(name);
+  render(); showFavList();
+  try {
+    await saveProfile({ [kind === "venue" ? "fav_venues" : "fav_series"]: [...state[field]] });
+  } catch (error) {
+    state[field] = before;
+    render(); showFavList();
+    setStatus(error.message);
+  }
+}
+
+// Favorites: your favorite venues and series, plus venues marked favorite in config.toml.
+function favoriteWhy(e) {
+  if (state.favSeries.has(seriesKey(e))) return "series";
+  if (state.favVenues.has(venueName(e))) return "venue";
+  return e.favorite ? "config" : "";
+}
+const isFavorite = (e) => Boolean(favoriteWhy(e));
+
+function showFavList() {
+  const items = [
+    ...[...state.favVenues].sort().map((name) => ["venue", name, `Everything at ${name}`]),
+    ...[...state.favSeries].sort().map((key) => ["series", key, key.replace("|", " · ")]),
+  ];
+  $("favList").replaceChildren(...items.map(([kind, name, text]) => {
+    const li = el("li", "", "");
+    const undo = el("button", "", "Remove");
+    undo.type = "button";
+    undo.onclick = () => toggleFavorite(kind, name);
+    li.append(el("span", "", `♥ ${text}`), undo);
+    return li;
+  }));
+  $("favNone").hidden = items.length > 0;
 }
 
 function showHiddenList() {
@@ -335,7 +379,7 @@ async function load() {
     // Everything from the very first collection isn't "new"; only later arrivals are.
     state.firstImport = state.events.reduce((m, e) => (e.first_seen && e.first_seen < m ? e.first_seen : m), "9999");
     $("who").textContent = data.user;
-    buildChips();
+    buildChips(); buildAreas();
     render();
   } catch (error) { setStatus(error.message); }
 }
@@ -461,6 +505,91 @@ function findSeries() {
   }
 }
 
+// ------------------------------------------------------ date, time, area
+
+const minutesFormat = new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", minute: "numeric", hourCycle: "h23" });
+function startMinutes(e) {
+  const parts = Object.fromEntries(minutesFormat.formatToParts(new Date(e.start)).map((p) => [p.type, p.value]));
+  return Number(parts.hour) * 60 + Number(parts.minute);
+}
+
+// Days an event is on, within [from, to] (multi-day runs count on each day).
+function daysOn(e, from, to) {
+  const days = [];
+  let d = firstDay(e) > from ? firstDay(e) : from;
+  const end = lastDay(e) < to ? lastDay(e) : to;
+  for (let i = 0; d <= end && i < 400; i++, d = addDays(d, 1)) days.push(d);
+  return days;
+}
+
+function dateMatches(e) {
+  if (!state.date) return true;
+  const t = today();
+  let from = t, to = addDays(t, 400), days = null;
+  switch (state.date) {
+    case "today": to = t; break;
+    case "tomorrow": from = to = addDays(t, 1); break;
+    case "7": to = addDays(t, 6); break;
+    case "30": to = addDays(t, 29); break;
+    case "weeknights": days = [1, 2, 3, 4]; break;
+    case "weekends": days = [5, 6, 0]; break;
+    case "custom":
+      from = state.dateFrom || "0000-00-00"; to = state.dateTo || "9999-12-31";
+      break;
+  }
+  const on = daysOn(e, from, to);
+  return days ? on.some((d) => days.includes(weekday(d))) : on.length > 0;
+}
+
+// Events without a known time (all-day, multi-day runs) don't match a time filter.
+function timeMatches(e) {
+  if (!state.time) return true;
+  if (e.all_day) return false;
+  const [lo, hi] = state.time === "custom" ? [state.timeFrom, state.timeTo] : state.time.split("-").map(Number);
+  const m = startMinutes(e);
+  return state.time === "custom" ? m >= lo && m <= hi : m >= lo && m < hi;
+}
+
+const areaText = (e) => [e.neighborhood, e.city].filter(Boolean).join(", ");
+
+function areaMatches(e) {
+  if (!state.area) return true;
+  const [kind, city, name] = state.area.split("|");
+  return e.city === city && (kind === "city" || e.neighborhood === name);
+}
+
+// Cities with the most events first; neighborhoods listed under their city.
+function buildAreas() {
+  const cities = new Map();
+  for (const e of state.events) {
+    if (!e.city) continue;
+    const c = cities.get(e.city) || { count: 0, hoods: new Map() };
+    c.count++;
+    if (e.neighborhood) c.hoods.set(e.neighborhood, (c.hoods.get(e.neighborhood) || 0) + 1);
+    cities.set(e.city, c);
+  }
+  const option = (value, text) => { const o = document.createElement("option"); o.value = value; o.textContent = text; return o; };
+  const list = [option("", "Any area")];
+  const towns = [];
+  for (const [city, c] of [...cities].sort((a, b) => b[1].count - a[1].count)) {
+    if (!c.hoods.size) { towns.push(option(`city|${city}`, city)); continue; }
+    const group = document.createElement("optgroup");
+    group.label = city;
+    group.append(option(`city|${city}`, `All of ${city}`),
+      ...[...c.hoods.keys()].sort().map((name) => option(`hood|${city}|${name}`, name)));
+    list.push(group);
+  }
+  if (towns.length) {
+    const group = document.createElement("optgroup");
+    group.label = "Other towns";
+    group.append(...towns);
+    list.push(group);
+  }
+  $("areaFilter").replaceChildren(...list);
+  $("areaFilter").value = state.area;
+  if ($("areaFilter").value !== state.area) state.area = "";
+}
+
 function isHidden(e) {
   const flag = state.flags[e.id] || {};
   return Boolean(flag.hide) || state.hiddenVenues.has(venueName(e)) || state.hiddenSeries.has(seriesKey(e));
@@ -474,24 +603,26 @@ function visible() {
   const shown = source.filter((e) => {
     const flag = state.flags[e.id] || {};
     if (state.view !== "history") {
-      if (isHidden(e) && !state.showHidden) return false;
+      if (isHidden(e) && !state.showHidden && state.view !== "venues") return false;
       if (!e.all_day && new Date(e.start).getTime() < now - 30 * 60e3) return false;
     }
     if (state.categories.size && !state.categories.has(e.category)) return false;
     if (state.maxMiles && !(distance(e) <= state.maxMiles)) return false;
+    if (!dateMatches(e) || !timeMatches(e) || !areaMatches(e)) return false;
     if (words.length) {
-      const text = `${e.title} ${e.venue} ${e.category_name} ${e.details || ""}`.toLowerCase();
+      const text = `${e.title} ${e.venue} ${areaText(e)} ${e.category_name} ${e.details || ""}`.toLowerCase();
       if (!words.every((w) => text.includes(w))) return false;
     }
     switch (state.view) {
       case "weekend": return firstDay(e) <= wkEnd && lastDay(e) >= wkStart;
       case "new": return isNew(e);
-      case "starred": return flag.star || flag.going || e.favorite;
+      case "starred": return flag.star || flag.going;
+      case "favorites": return isFavorite(e);
       case "foryou": return state.reasons.has(e.id);
       default: return true;
     }
   });
-  if (!state.nextOnly || state.view === "history") return shown;
+  if (!state.nextOnly || state.view === "history" || state.view === "venues") return shown;
   // Only the next date of each series (dates you starred or are going to still show).
   const seen = new Set();
   return shown.filter((e) => {
@@ -528,6 +659,7 @@ function row(e) {
   title.href = e.url; title.target = "_blank"; title.rel = "noopener";
   const sub = el("div", "sub");
   sub.append(el("span", "tag", e.category_name), el("span", "venue", e.venue.split(",")[0]));
+  if (areaText(e)) sub.append(el("span", "area", areaText(e)));
   const away = distance(e);
   if (away !== null) {
     sub.append(el("span", "away", milesText(away)));
@@ -541,7 +673,8 @@ function row(e) {
     sub.append(badge);
   }
   if (flag.going) sub.append(el("span", "badge going-badge", "✓ going"));
-  if (e.favorite) sub.append(el("span", "badge", "★ favorite"));
+  const fav = favoriteWhy(e);
+  if (fav) sub.append(el("span", "badge fav-badge", fav === "series" ? "♥ favorite series" : "♥ favorite"));
   if (isNew(e)) sub.append(el("span", "badge", "new"));
   if (e.status === "gone") sub.append(el("span", "badge", "no longer listed"));
   what.append(title, sub);
@@ -571,7 +704,7 @@ function row(e) {
   if (state.view !== "history") {
     const going = el("button", flag.going ? "on" : "", flag.going ? "✓ Going" : "Going?");
     going.onclick = () => setFlag(e.id, { going: !flag.going });
-    buttons.append(going, hideMenu(e, flag, series));
+    buttons.append(going, favMenu(e, series), hideMenu(e, flag, series));
   }
   const ics = el("button", "", "Download .ics");
   ics.onclick = () => downloadIcs(e);
@@ -589,6 +722,42 @@ function row(e) {
 
   r.append(what, acts, panel);
   return r;
+}
+
+// "♡ Favorite ▾": the series and/or the venue.
+function favMenu(e, series) {
+  const venue = venueName(e), key = seriesKey(e);
+  const seriesOn = state.favSeries.has(key), venueOn = state.favVenues.has(venue);
+  const { menu, choice } = dropdown(seriesOn || venueOn ? "♥ Favorite ▾" : "♡ Favorite ▾", seriesOn || venueOn);
+  if (series) choice(seriesOn ? "Unfavorite this series" : `Favorite this series (${series.label.toLowerCase()})`,
+    () => toggleFavorite("series", key));
+  else choice(seriesOn ? "Unfavorite this show" : "Favorite this show (and any future dates)", () => toggleFavorite("series", key));
+  choice(venueOn ? `Unfavorite ${venue}` : `Favorite everything at ${venue}`, () => toggleFavorite("venue", venue));
+  return menu;
+}
+
+// A small button-and-list menu (shares the Hide menu's look).
+function dropdown(text, on) {
+  const menu = el("div", "hide-menu" + (on ? " on" : ""));
+  const toggle = el("button", "menu-toggle", text);
+  toggle.type = "button";
+  toggle.setAttribute("aria-haspopup", "menu");
+  toggle.setAttribute("aria-expanded", "false");
+  const list = el("div", "menu-list");
+  list.setAttribute("role", "menu");
+  list.hidden = true;
+  const setOpen = (open) => { list.hidden = !open; toggle.setAttribute("aria-expanded", String(open)); };
+  toggle.onclick = () => setOpen(list.hidden);
+  menu.close = () => setOpen(false);
+  const choice = (label, act) => {
+    const b = el("button", "", label);
+    b.type = "button";
+    b.setAttribute("role", "menuitem");
+    b.onclick = () => { setOpen(false); act(); };
+    list.append(b);
+  };
+  menu.append(toggle, list);
+  return { menu, choice };
 }
 
 // One "Hide ▾" menu for the three ways to hide; each turns into "Unhide …" once used.
@@ -699,14 +868,106 @@ function suggest() {
     score += 2 * (byCategory.get(e.category_name) || 0) / (liked.length || 1);
     const away = distance(e);
     if (away !== null && away <= 1.5) score += 1;
-    if (e.favorite) score += 1;
+    if (isFavorite(e)) score += 1;
     if (score >= 3 && why.length) state.reasons.set(e.id, why.slice(0, 2).join(" · "));
   }
+}
+
+// ------------------------------------------------------------ venues index
+
+// Every venue, by event type, with a coverage grid (type x city) to spot gaps.
+function renderVenues(items) {
+  const order = Object.keys(state.categoryInfo);
+  for (const e of items) if (!order.includes(e.category)) order.push(e.category);
+  const label = (key) => state.categoryInfo[key]?.name || items.find((e) => e.category === key)?.category_name || key;
+  const byCat = new Map(order.map((k) => [k, new Map()]));
+  for (const e of items) {
+    const name = venueName(e);
+    const venues = byCat.get(e.category);
+    const v = venues.get(name) || { name, events: [], sources: new Set(), city: e.city, hood: e.neighborhood };
+    v.events.push(e); v.sources.add(e.source);
+    v.city ||= e.city; v.hood ||= e.neighborhood;
+    venues.set(name, v);
+  }
+  const cityCount = new Map();
+  for (const e of items) if (e.city) cityCount.set(e.city, (cityCount.get(e.city) || 0) + 1);
+  const cities = [...cityCount.keys()].sort((a, b) => cityCount.get(b) - cityCount.get(a)).slice(0, 6);
+  const other = (city) => !cities.includes(city);
+
+  const grid = el("table", "coverage");
+  const head = el("tr", "");
+  head.append(el("th", "", "Venues"), ...cities.map((c) => el("th", "", c)), el("th", "", "Other"), el("th", "", "Total"));
+  grid.append(head);
+  for (const key of order) {
+    const venues = [...byCat.get(key).values()];
+    const tr = el("tr", "");
+    tr.style.setProperty("--cat", colorOf(key));
+    const name = el("th", "cov-cat", label(key));
+    tr.append(name);
+    for (const col of [...cities, null]) {
+      const n = venues.filter((v) => (col ? v.city === col : other(v.city))).length;
+      tr.append(el("td", n ? "" : "gap", n ? String(n) : "–"));
+    }
+    tr.append(el("td", "total", String(venues.length)));
+    grid.append(tr);
+  }
+  const intro = el("section", "venues-intro");
+  intro.append(el("p", "venues-note", "Venues with upcoming events, by type. Empty cells are possible gaps; filters above still apply. Pick a venue to see its events."),
+    grid);
+
+  const sections = order.filter((k) => byCat.get(k).size).map((key) => {
+    const venues = [...byCat.get(key).values()].sort((a, b) => b.events.length - a.events.length || a.name.localeCompare(b.name));
+    const section = el("section", "venue-group");
+    section.style.setProperty("--cat", colorOf(key));
+    const h = el("h2", "venue-head");
+    h.append(el("span", "tag", label(key)), el("span", "venue-count", `${venues.length} venue${venues.length === 1 ? "" : "s"}`));
+    const list = el("div", "venue-list");
+    for (const v of venues) {
+      const next = v.events.map(firstDay).sort()[0];
+      const item = el("div", "venue-item" + (state.hiddenVenues.has(v.name) ? " hidden-event" : ""));
+      item.setAttribute("role", "button"); item.tabIndex = 0;
+      item.onkeydown = (event) => { if (event.key === "Enter") showVenue(v.name); };
+      const main = el("span", "venue-main");
+      const on = state.favVenues.has(v.name);
+      const heart = el("button", "icon fav-toggle" + (on ? " on" : ""), on ? "♥" : "♡");
+      heart.type = "button";
+      heart.title = on ? `Unfavorite ${v.name}` : `Favorite ${v.name}`;
+      heart.setAttribute("aria-label", heart.title);
+      heart.onclick = (event) => { event.stopPropagation(); toggleFavorite("venue", v.name); };
+      main.append(heart, el("span", "venue-name", v.name), el("span", "venue-area", [v.hood, v.city].filter(Boolean).join(", ")));
+      const facts = el("span", "venue-facts",
+        `${v.events.length} event${v.events.length === 1 ? "" : "s"} · next ${shortDay(next)}`);
+      const series = new Set(v.events.map(seriesKey).filter((k) => state.series.get(k)?.weekly));
+      if (series.size) facts.append(el("span", "repeat", " ↻ weekly"));
+      if (state.hiddenVenues.has(v.name)) facts.append(el("span", "badge", "hidden"));
+      item.append(main, facts, el("span", "venue-source", [...v.sources].join(", ")));
+      item.onclick = () => showVenue(v.name);
+      list.append(item);
+    }
+    section.append(h, list);
+    return section;
+  });
+  $("list").replaceChildren(intro, ...sections);
+  setStatus(items.length ? "" : "No venues match these filters.");
+}
+
+function shortDay(day) {
+  return new Date(day + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+
+function showVenue(name) {
+  state.search = name;
+  $("search").value = name;
+  state.view = "upcoming";
+  for (const b of $("views").children) b.classList.toggle("on", b.dataset.view === "upcoming");
+  render();
+  window.scrollTo(0, 0);
 }
 
 function render() {
   if (state.view === "foryou") suggest();
   const items = visible();
+  if (state.view === "venues") { renderVenues(items); return; }
   const groups = new Map();
   const t = today();
   for (const e of items) {
@@ -726,6 +987,7 @@ function render() {
   const empty = {
     new: "Nothing new this week.", starred: "No starred events yet.", history: "Nothing marked as going yet.",
     foryou: "Star a few things (or mark them going) and suggestions will show up here.",
+    favorites: "No favorites yet. Use ⋯ → Favorite on an event, or ♡ next to a venue in the Venues tab.",
   };
   setStatus(items.length ? "" : (empty[state.view] || "No matching events."));
 }
@@ -756,6 +1018,26 @@ $("nextOnly").onchange = (event) => {
   render();
 };
 $("distance").onchange = (event) => { state.maxMiles = Number(event.target.value) || 0; render(); };
+$("dateFilter").onchange = (event) => {
+  state.date = event.target.value;
+  $("dateRange").hidden = state.date !== "custom";
+  if (state.date === "custom" && !$("dateFrom").value) {
+    $("dateFrom").value = state.dateFrom = today();
+    $("dateTo").value = state.dateTo = addDays(today(), 6);
+  }
+  render();
+};
+$("dateFrom").onchange = (event) => { state.dateFrom = event.target.value; render(); };
+$("dateTo").onchange = (event) => { state.dateTo = event.target.value; render(); };
+$("timeFilter").onchange = (event) => {
+  state.time = event.target.value;
+  $("timeRange").hidden = state.time !== "custom";
+  render();
+};
+const clock = (value) => { const [h, m] = value.split(":").map(Number); return h * 60 + m; };
+$("timeFrom").onchange = (event) => { if (event.target.value) { state.timeFrom = clock(event.target.value); render(); } };
+$("timeTo").onchange = (event) => { if (event.target.value) { state.timeTo = clock(event.target.value); render(); } };
+$("areaFilter").onchange = (event) => { state.area = event.target.value; render(); };
 async function savePrefs(change, message) {
   try {
     applySettings(await send("/api/profile", "PUT", change));

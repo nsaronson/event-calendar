@@ -726,7 +726,51 @@ def tunehatch(name: str, settings: dict, window: Window) -> list[Event]:
     return events
 
 
+def huntington(name: str, settings: dict, window: Window) -> list[Event]:
+    """Huntington Theatre productions from the public Plays and Events page.
+
+    One multi-day entry per production. (Performance times come only from the
+    site's calendar data, which is under /admin/ - disallowed by robots.txt.)
+    Digital streams are skipped: not in person.
+    """
+    page = fetch(settings.get("url", "https://www.huntingtontheatre.org/plays-and-events/"))
+    return parse_huntington(name, page, window)
+
+
+def parse_huntington(name: str, page: str, window: Window) -> list[Event]:
+    cards = re.findall(r'<div class="c-event-card c-col">(.*?)(?=<div class="c-event-card c-col">|</section>|$)', page, re.S)
+    if not cards:
+        raise ValueError("no shows found; the site may have changed")
+    events, seen = [], set()
+    for card in cards:
+        link = re.search(r'c-event-card__link"[^>]*href="([^"]+)"', card)
+        title = re.search(r'<h3 class="c-col-title">(.*?)</h3>', card, re.S)
+        dates = re.search(r'c-event-card__date">(.*?)</p>', card, re.S)
+        where = re.search(r'c-event-card__venue">(.*?)</p>', card, re.S)
+        if not (link and title and dates and where) or link.group(1) in seen:
+            continue
+        seen.add(link.group(1))
+        dates, where = clean(dates.group(1)), clean(where.group(1))
+        # "February 18 - March 21, 2027", "March 4 - 7, 2027", "Nov 24 – Dec 13, 2026", "May 17, 2027"
+        found = re.match(r"([A-Za-z]+)\.? (\d+)(?:, (\d{4}))?(?:\s*[-–]\s*(?:([A-Za-z]+)\.? )?(\d+))?, (\d{4})$", dates)
+        if not found or found.group(1)[:3].lower() not in MONTHS:
+            continue  # "Digital Stream" cards and other non-dated items
+        m1, d1, y1, m2, d2, y2 = found.groups()
+        first = date(int(y1 or y2), MONTHS[m1[:3].lower()], int(d1))
+        last = date(int(y2), MONTHS[(m2 or m1)[:3].lower()], int(d2 or d1))
+        if last < window.first:
+            continue
+        events.append(Event(
+            source=name, uid=link.group(1), title=clean(title.group(1)),
+            start=first, end=last if last != first else None,
+            venue=f"{where.rstrip('.')}, Boston, MA", url=link.group(1),
+            details=f"Runs {dates}" if last != first else "",
+        ))
+    return events
+
+
 SOURCE_TYPES.update(
+    huntington=huntington,
     squarespace_events=squarespace_events,
     ticketweb_wordpress=ticketweb_wordpress,
     tunehatch=tunehatch,

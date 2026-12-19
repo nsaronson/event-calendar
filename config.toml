@@ -22,6 +22,12 @@ favorites = ["Aeronaut", "Satellite", "Winter Hill"]
 "Fenway Park" = { lat = 42.34665, lon = -71.09724 }
 "Gillette Stadium" = { lat = 42.09093, lon = -71.26436 }
 
+# Neighborhood shown for a venue, when the cities' maps give an odd answer.
+# Keys match the start of the venue name. Areas come from each venue's map
+# position: Boston/Cambridge/Somerville neighborhood maps, else the town.
+[neighborhoods]
+# "Some Venue" = "Central Square"
+
 # ---------------------------------------------------------------- Categories
 # Each category is a filter on the site, with its own color.
 #   Add:    a new [categories.<key>] block (and point sources at it).
@@ -126,6 +132,10 @@ allow_empty = true
 [sources.broadway-in-boston]
 type = "broadway_in_boston"
 theaters = ["Citizens Opera House"]   # add "Emerson Colonial Theatre" etc. for more
+category = "theater"
+
+[sources.huntington]
+type = "huntington"           # productions as date runs; performance times aren't public to tools
 category = "theater"
 
 [sources.boston-ballet]

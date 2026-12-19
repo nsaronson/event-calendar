@@ -29,6 +29,18 @@ Edit `config.toml`, then:
   JamBase's and ESPN's terms forbid automated access, so they are not used.
 
 ## What the site does for you
+- **Filters**: category chips, date (today, next 7 days, weeknights, Fri–Sun,
+  or chosen dates), start time (daytime, evening, late, or a chosen range),
+  area (city or neighborhood) and distance from home.
+- **Neighborhoods**: every venue is tagged with its city and neighborhood,
+  worked out from its map position (Boston, Cambridge and Somerville
+  neighborhood maps; the Census town elsewhere). Fix an odd one in
+  `config.toml` under `[neighborhoods]`. Rebuild the maps rarely with
+  `scripts/build_areas.py`.
+- **Favorites**: ⋯ → Favorite on any event to favorite its series or its
+  venue, or ♡ a venue in the Venues tab. The ♥ Favorites tab lists them;
+  Settings lists them to remove.
+- **Venues tab**: every venue by event type, with a type × city grid to spot gaps.
 - **Stays signed in** for 30 days after one Google sign-in. Settings → Sign out.
 - **Calendar feed** (Settings): subscribe once in Google Calendar; your starred
   and going events stay in sync, including time changes and cancellations.

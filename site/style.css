@@ -245,3 +245,52 @@ main { max-width: 860px; margin: 0 auto; padding: 0 16px 40px; }
   .sub { flex-wrap: wrap; row-gap: 3px; }
   .sub .venue { max-width: 100%; }
 }
+
+/* Area on each row */
+.area { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.range { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); }
+.range input {
+  border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  border-radius: 8px; padding: 2px 4px; font: inherit; font-size: 13px;
+}
+
+/* Venues index */
+.venues-intro { padding: 12px 0 4px; }
+.venues-note { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+.coverage { border-collapse: collapse; font-size: 13px; width: 100%; max-width: 720px; display: block; overflow-x: auto; }
+.coverage th, .coverage td { padding: 5px 10px; text-align: center; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.coverage tr:first-child th { color: var(--muted); font-weight: 600; font-size: 12px; }
+.coverage .cov-cat { text-align: left; border-left: 4px solid var(--cat, var(--line)); padding-left: 8px; }
+.coverage td.gap { color: var(--muted); background: color-mix(in srgb, #d9465f 10%, transparent); }
+.coverage td.total { font-weight: 700; }
+.venue-group { padding: 14px 0 6px; }
+.venue-head { display: flex; align-items: center; gap: 10px; font-size: 15px; margin: 0 0 6px; }
+.venue-count { color: var(--muted); font-size: 13px; font-weight: 500; }
+.venue-list { display: grid; border-left: 4px solid var(--cat, var(--line)); border-radius: 2px; }
+.venue-item {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; text-align: left;
+  background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--ink);
+  padding: 8px 10px; font: inherit; cursor: pointer;
+}
+.venue-item:hover { background: var(--chip); }
+.venue-main { display: flex; gap: 8px; align-items: baseline; min-width: 0; flex-wrap: wrap; }
+.venue-name { font-weight: 600; }
+.venue-area, .venue-source { color: var(--muted); font-size: 12px; }
+.venue-facts { font-size: 13px; text-align: right; white-space: nowrap; }
+.venue-source { grid-column: 1 / -1; }
+@media (min-width: 640px) {
+  .venue-item { grid-template-columns: minmax(0, 1fr) 220px 160px; align-items: baseline; }
+  .venue-source { grid-column: auto; text-align: right; }
+  .venue-facts { text-align: left; }
+}
+.range[hidden] { display: none; }
+@media (max-width: 639px) {
+  .venue-item { grid-template-columns: minmax(0, 1fr); }
+  .venue-facts { text-align: left; white-space: normal; color: var(--muted); }
+}
+
+/* Favorites */
+.fav-badge { color: #d9465f; }
+.fav-toggle { align-self: center; color: var(--muted); font-size: 16px; padding: 0 2px; }
+.fav-toggle.on { color: #d9465f; }
+.venue-main { align-items: center; }

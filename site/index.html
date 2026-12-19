@@ -16,16 +16,44 @@
   </div>
   <nav class="views" id="views" aria-label="Views">
     <button data-view="upcoming" class="on">All upcoming</button>
+    <button data-view="favorites">♥ Favorites</button>
     <button data-view="weekend">This weekend</button>
     <button data-view="new">New</button>
     <button data-view="foryou">For you</button>
     <button data-view="starred">Starred</button>
     <button data-view="history">Been to</button>
+    <button data-view="venues">Venues</button>
   </nav>
   <div class="filters">
     <input id="search" type="search" placeholder="Search shows, venues…" autocomplete="off">
     <div class="chips" id="chips" aria-label="Categories"></div>
     <div class="options">
+      <select id="dateFilter" aria-label="Date">
+        <option value="">Any date</option>
+        <option value="today">Today</option>
+        <option value="tomorrow">Tomorrow</option>
+        <option value="7">Next 7 days</option>
+        <option value="30">Next 30 days</option>
+        <option value="weeknights">Weeknights (Mon–Thu)</option>
+        <option value="weekends">Fri–Sun</option>
+        <option value="custom">Choose dates…</option>
+      </select>
+      <span class="range" id="dateRange" hidden>
+        <input type="date" id="dateFrom" aria-label="From date"> to
+        <input type="date" id="dateTo" aria-label="To date">
+      </span>
+      <select id="timeFilter" aria-label="Start time">
+        <option value="">Any time</option>
+        <option value="0-1020">Daytime (before 5 PM)</option>
+        <option value="1020-1200">Evening (5–8 PM)</option>
+        <option value="1200-1440">Late (8 PM or later)</option>
+        <option value="custom">Choose times…</option>
+      </select>
+      <span class="range" id="timeRange" hidden>
+        starts <input type="time" id="timeFrom" aria-label="Starts at or after" value="18:00"> to
+        <input type="time" id="timeTo" aria-label="Starts at or before" value="21:00">
+      </span>
+      <select id="areaFilter" aria-label="Area"><option value="">Any area</option></select>
       <label class="hidden-toggle"><input type="checkbox" id="nextOnly"> Next date only for repeats</label>
       <label class="hidden-toggle"><input type="checkbox" id="showHidden"> Show hidden</label>
       <select id="distance" aria-label="Distance from home" hidden>
@@ -59,6 +87,9 @@
       <button type="submit" id="homeSave" class="primary">Save address</button>
       <button type="button" id="homeClear">Remove</button>
     </div>
+    <h2 class="second">Favorite venues and series</h2>
+    <p id="favNone" class="hint">No favorites yet. Use ⋯ on an event, or ♡ in the Venues tab.</p>
+    <ul id="favList" class="hidden-list"></ul>
     <h2 class="second">Hidden venues and series</h2>
     <p id="hiddenNone" class="hint">Nothing hidden. Use ⋯ on an event to hide a venue or every date of a series.</p>
     <ul id="hiddenList" class="hidden-list"></ul>

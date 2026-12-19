@@ -22,6 +22,8 @@ class Event:
     category: str = ""
     favorite: bool = False
     geo: tuple[float, float] | None = None  # (lat, lon)
+    city: str = ""  # from geo: "Somerville", "Brookline"
+    neighborhood: str = ""  # from geo, in Boston/Cambridge/Somerville: "Union Square"
 
     @property
     def timed(self) -> bool:

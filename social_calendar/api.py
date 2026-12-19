@@ -10,6 +10,7 @@ GET  /api/history         events I marked "going", including past ones
 PUT  /api/profile         change my settings; send only what changes:
                           {"address": "..."} home address ("" removes it),
                           {"hidden_venues": [...]}, {"hidden_series": [...]},
+                          {"fav_venues": [...]}, {"fav_series": [...]},
                           {"emails": bool}, {"new_feed_link": true}
 GET  /api/sources         sources and reminders added on the website, and the categories
 POST /api/sources/check   {"url": ...}: can this page be collected? with a preview
@@ -40,6 +41,7 @@ from .geo import census_match
 PUBLIC_FIELDS = (
     "id", "title", "start", "end", "all_day", "venue", "url", "details",
     "category", "category_name", "favorite", "first_seen", "status", "source", "geo",
+    "city", "neighborhood",
 )
 PROFILE = "profile"  # stored alongside flags, under this id instead of an event id
 
@@ -49,6 +51,8 @@ def settings(profile: dict, user: str) -> dict:
         "home": profile.get("home"),
         "hidden_venues": profile.get("hidden_venues", []),
         "hidden_series": profile.get("hidden_series", []),
+        "fav_venues": profile.get("fav_venues", []),
+        "fav_series": profile.get("fav_series", []),
         "emails": profile.get("emails", True),
         "feed": f"/api/feed/{auth.feed_token(user, int(profile.get('feed_version', 0)), auth.secret())}.ics",
     }
@@ -164,7 +168,7 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
                 profile[key] = bool(change[key])
         if change.get("new_feed_link"):
             profile["feed_version"] = int(profile.get("feed_version", 0)) + 1
-        for key in ("hidden_venues", "hidden_series"):
+        for key in ("hidden_venues", "hidden_series", "fav_venues", "fav_series"):
             if key in change:
                 names = change[key]
                 if not isinstance(names, list) or len(names) > 1000:
