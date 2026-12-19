@@ -17,7 +17,8 @@ from .sources import SOURCE_TYPES, Skip, Window
 CONFIG = Path(__file__).resolve().parent.parent / "config.toml"
 
 
-def load_config(path: Path = CONFIG) -> dict:
+def load_config(path: Path = CONFIG, *, strict: bool = True) -> dict:
+    """strict=False leaves out sources and overrides with problems, instead of raising."""
     config = tomllib.loads(path.read_text())
     categories = config["categories"]
     problems = []
@@ -29,6 +30,11 @@ def load_config(path: Path = CONFIG) -> dict:
     for rule in config.get("overrides", []):
         if rule["category"] not in categories:
             problems.append(f"override '{rule['match']}' uses unknown category '{rule['category']}'")
+    if problems and not strict:
+        config["sources"] = {k: s for k, s in config["sources"].items()
+                             if s.get("type") in SOURCE_TYPES and s.get("category") in categories}
+        config["overrides"] = [r for r in config.get("overrides", []) if r["category"] in categories]
+        return config
     if problems:
         raise ValueError("config.toml: " + "; ".join(problems))
     return config

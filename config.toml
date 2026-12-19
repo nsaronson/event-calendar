@@ -52,7 +52,7 @@ keywords = ["basketball", "hockey", "baseball", "soccer", "wrestling", "boxing"]
 [categories.music]
 name = "Live Music"
 color = "#8b5cf6"
-keywords = ["music", "concert", "band", "album", "albums", "singer", "songwriter", "guitarist", "acoustic", "orchestra", "symphony", "grammy", "tribute", "vocalist", "songs", "reggae", "jazz", "rock", "billboard"]
+keywords = ["music", "concert", "band", "album", "albums", "singer", "songwriter", "guitarist", "acoustic", "orchestra", "symphony", "grammy", "tribute", "vocalist", "songs", "reggae", "jazz", "rock", "billboard", "open mic", "open-mic", "karaoke", "dj", "djs", "dj set", "dance party", "dance night", "jam session", "open jam", "vinyl night"]
 
 [categories.theater]
 name = "Theater"
@@ -69,30 +69,11 @@ name = "Film"
 color = "#0f766e"
 keywords = ["film", "films", "movie", "movies", "screening", "cinema", "documentary", "35mm", "70mm", "double feature", "movie night", "film series", "outdoor movie"]
 
-[categories.openmic]
-name = "Open Mic & DJ"
-color = "#0891b2"
-keywords = ["open mic", "open-mic", "karaoke", "dj", "djs", "dj set", "dance party", "dance night", "jam session", "open jam", "vinyl night"]
-
-[categories.food]
-name = "Markets & Food"
-color = "#a16207"
-keywords = ["farmers market", "market", "makers market", "flea", "pop-up", "popup", "food truck", "food trucks", "beer release", "can release", "release party", "tasting", "brunch", "supper club", "vendors"]
-
-[categories.talks]
-name = "Talks & Community"
+# Talks, readings, markets, food events, festivals, classes and city events.
+[categories.community]
+name = "Community"
 color = "#4f46e5"
-keywords = ["lecture", "lectures", "author talk", "artist talk", "book talk", "book reading", "poetry reading", "reading series", "book launch", "book club", "panel", "in conversation", "conversation with", "library", "museum", "free night", "storytelling", "podcast", "podcasts", "true crime", "journalist", "community meeting"]
-
-[categories.classes]
-name = "Classes"
-color = "#65a30d"
-keywords = ["classes", "workshop", "workshops", "lesson", "lessons", "pottery", "ceramics", "learn to", "intro to", "dance class", "improv class", "pottery class", "cooking class", "craft night", "paint and sip"]
-
-[categories.festivals]
-name = "Festivals"
-color = "#c026d3"
-keywords = ["festival", "fest", "parade", "street fair", "block party", "holiday market", "winter market", "craft fair", "first night", "lantern parade"]
+keywords = ["lecture", "lectures", "author talk", "artist talk", "book talk", "book reading", "poetry reading", "poetry jam", "reading series", "book launch", "book club", "panel", "in conversation", "conversation with", "library", "museum", "free night", "storytelling", "podcast", "podcasts", "true crime", "journalist", "community meeting", "farmers market", "market", "makers market", "flea", "pop-up", "popup", "food truck", "food trucks", "beer release", "can release", "release party", "tasting", "brunch", "supper club", "vendors", "festival", "fest", "parade", "street fair", "block party", "holiday market", "winter market", "craft fair", "first night", "lantern parade", "classes", "workshop", "workshops", "lesson", "lessons", "pottery", "ceramics", "learn to", "intro to", "dance class", "improv class", "pottery class", "cooking class", "craft night", "paint and sip"]
 
 [categories.other]
 name = "Other"
@@ -178,6 +159,47 @@ type = "broadway_in_boston"
 theaters = ["Citizens Opera House"]   # add "Emerson Colonial Theatre" etc. for more
 category = "theater"
 
+# ------------------------------------------- Clubs and theaters, own websites
+[sources.sinclair]
+type = "sinclair"
+category = "music"
+classify = true
+
+[sources.passim]
+type = "passim"
+category = "music"
+
+[sources.lizard-lounge]
+type = "tribe"                # WordPress sites using The Events Calendar
+site = "https://lizardloungeclub.com"
+venue = "Lizard Lounge, 1667 Massachusetts Ave, Cambridge, MA"
+category = "music"
+classify = true
+per_page = 20                 # the site times out on bigger requests
+skip = ["^no event tonight", "^closed\\b", "private event"]
+
+[sources.rockwell]
+type = "tribe"
+site = "https://therockwell.org"
+venue = "The Rockwell, 255 Elm St, Somerville, MA"
+category = "theater"
+classify = true
+types = { "Classes" = "community", "Acting Class" = "community", "Clown Class" = "community", "Film" = "film", "Standup Comedy" = "comedy", "Sketch Comedy" = "comedy", "Comedy" = "comedy", "Music" = "music", "Indie Rock" = "music", "Community" = "community" }
+
+[sources.improv-asylum]
+type = "jsonld"
+url = "https://calendar.improvasylum.com/"
+venue = "Improv Asylum"
+category = "comedy"
+
+[sources.american-rep]
+type = "american_rep"
+category = "theater"
+
+[sources.lyric-stage]
+type = "lyric_stage"
+category = "theater"
+
 # ---------------------------------------------------------------------- Film
 [sources.brattle]
 type = "jsonld"
@@ -199,9 +221,9 @@ allow_empty = true             # between seasons the calendar can be empty
 # ------------------------------------------------------ Museums and talks
 [sources.ica]
 type = "ica"
-category = "talks"
+category = "community"
 classify = true
-types = { "Film" = "film", "Talks" = "talks", "Tours + Workshops" = "classes", "Art Making" = "classes", "ICA Live" = "theater", "Dance" = "theater", "First Fridays" = "openmic", "Free" = "talks" }
+types = { "Film" = "film", "Talks" = "community", "Tours + Workshops" = "community", "Art Making" = "community", "ICA Live" = "theater", "Dance" = "theater", "First Fridays" = "music", "Free" = "community" }
 skip = ["ICA Kids", "ICA Teens", "Virtual events", "At Seaport Studio"]
 
 # ------------------------------------------------- Markets, city events
@@ -217,13 +239,13 @@ venue = "Arts at the Armory, 191 Highland Ave, Somerville, MA"
 url = "https://somwintermarket.org/"
 details = "65+ local food vendors, 9:30 AM–1:30 PM. SNAP match."
 price = 0
-category = "food"
+category = "community"
 allow_empty = true
 horizon_days = 28
 
 [sources.somerville-city]
 type = "somerville_city"        # the City of Somerville's events calendar
-category = "festivals"
+category = "community"
 classify = true
 skip = ["meeting", "committee", "commission", "council on aging", "subcommittee", "hearing", "office hours",
         "general exercise", "nutrition", "coffee & conversation", "coffee conversation", "board", "virtual",

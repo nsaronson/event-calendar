@@ -28,12 +28,58 @@
     <button data-view="mine">Mine</button>
     <button data-view="venues">Venues</button>
   </nav>
-  <div class="searchrow">
-    <input id="search" type="search" placeholder="Search shows, venues, neighborhoods…" autocomplete="off">
-    <button type="button" id="filtersButton" class="filters-button">Filters<span id="filterCount" class="count" hidden></span></button>
+  <input id="search" type="search" placeholder="Search shows, venues, neighborhoods…" autocomplete="off">
+  <div class="filterbar" id="filterbar" role="group" aria-label="Filters">
+    <button type="button" class="filter" data-pop="popCategory" aria-expanded="false"><small>Category</small><b id="valCategory">All</b></button>
+    <button type="button" class="filter" data-pop="popWhen" aria-expanded="false"><small>When</small><b id="valWhen">Any time</b></button>
+    <button type="button" class="filter" data-pop="popWhere" aria-expanded="false"><small>Where</small><b id="valWhere">Anywhere</b></button>
+    <button type="button" class="filter" data-pop="popMore" aria-expanded="false"><small>More</small><b id="valMore">Any price</b></button>
+
+    <div class="pop" id="popCategory" role="dialog" aria-label="Category" hidden>
+      <div id="categoryList" class="cat-list" role="group" aria-label="Categories (pick any)"></div>
+    </div>
+    <div class="pop" id="popWhen" role="dialog" aria-label="When" hidden>
+    <h3>Date</h3>
+      <div class="seg" id="dateSeg">
+        <button data-v="">Any</button><button data-v="today">Today</button><button data-v="tomorrow">Tomorrow</button>
+        <button data-v="weekend">This weekend</button><button data-v="7">Next 7 days</button><button data-v="30">Next 30 days</button>
+        <button data-v="weeknights">Weeknights</button><button data-v="weekends">Fri–Sun</button><button data-v="custom">Choose…</button>
+      </div>
+      <div class="range" id="dateRange" hidden>
+        <input type="date" id="dateFrom" aria-label="From date"> to <input type="date" id="dateTo" aria-label="To date">
+      </div>
+      <h3>Starts</h3>
+      <div class="seg" id="timeSeg">
+        <button data-v="">Any time</button><button data-v="0-1020">Before 5 PM</button>
+        <button data-v="1020-1200">5–8 PM</button><button data-v="1200-1440">8 PM or later</button><button data-v="custom">Choose…</button>
+      </div>
+      <div class="range" id="timeRange" hidden>
+        <input type="time" id="timeFrom" aria-label="Starts at or after" value="18:00"> to
+        <input type="time" id="timeTo" aria-label="Starts at or before" value="21:00">
+      </div>
+    </div>
+    <div class="pop" id="popWhere" role="dialog" aria-label="Where" hidden>
+    <h3>Areas</h3>
+      <div id="areaFilter" class="areas" role="group" aria-label="Areas (pick any)"></div>
+      <div class="two-selects">
+        <select id="distance" aria-label="Distance from home">
+          <option value="">Any distance</option>
+          <option value="1">Within 1 mi</option><option value="2">Within 2 mi</option><option value="3">Within 3 mi</option>
+          <option value="5">Within 5 mi</option><option value="10">Within 10 mi</option>
+        </select>
+      </div>
+      <p class="hint" id="distanceHint" hidden>Set a home address in Settings to filter by distance.</p>
+    </div>
+    <div class="pop" id="popMore" role="dialog" aria-label="More filters" hidden>
+    <h3>Price</h3>
+      <div class="seg" id="priceSeg">
+        <button data-v="">Any price</button><button data-v="free">Free</button><button data-v="cheap">Free or cheap</button>
+      </div>
+      <p class="hint">Cheap: $12 or less, pay-what-you-can, or no cover. Only where the listing says so.</p>
+    <h3>Show</h3>
+      <label class="check"><input type="checkbox" id="showHidden"> Things I've hidden</label>
+    </div>
   </div>
-  <div class="chips" id="chips" aria-label="Categories"></div>
-  <div class="pills" id="pills" hidden></div>
   <div class="week" id="week" aria-label="Jump to a day"></div>
 </header>
 
@@ -42,58 +88,19 @@
     <p>Sign in to see your events.</p>
     <div id="gbutton"></div>
   </section>
+  <div class="resultbar">
+  <p id="count" class="result-count" role="status"></p>
+  <button type="button" id="clearFilters" class="clear-link" hidden>Clear filters</button>
   <div id="repeats" class="repeats" role="group" aria-label="Repeating events" hidden>
     <span>Repeating events</span>
     <div class="mini-seg"><button type="button" data-v="next">Next date</button><button type="button" data-v="all">Every date</button></div>
+  </div>
   </div>
   <p id="status" class="status" hidden></p>
   <div id="list">
     <div class="skeleton" aria-label="Loading"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   </div>
 </main>
-
-<dialog id="filterSheet" class="sheet filter-sheet">
-  <div class="sheet-head"><h2 tabindex="-1">Filters</h2><button type="button" class="close" data-close aria-label="Close">✕</button></div>
-  <h3>Date</h3>
-  <div class="seg" id="dateSeg">
-    <button data-v="">Any</button><button data-v="today">Today</button><button data-v="tomorrow">Tomorrow</button>
-    <button data-v="weekend">This weekend</button><button data-v="7">Next 7 days</button><button data-v="30">Next 30 days</button>
-    <button data-v="weeknights">Weeknights</button><button data-v="weekends">Fri–Sun</button><button data-v="custom">Choose…</button>
-  </div>
-  <div class="range" id="dateRange" hidden>
-    <input type="date" id="dateFrom" aria-label="From date"> to <input type="date" id="dateTo" aria-label="To date">
-  </div>
-  <h3>Starts</h3>
-  <div class="seg" id="timeSeg">
-    <button data-v="">Any time</button><button data-v="0-1020">Before 5 PM</button>
-    <button data-v="1020-1200">5–8 PM</button><button data-v="1200-1440">8 PM or later</button><button data-v="custom">Choose…</button>
-  </div>
-  <div class="range" id="timeRange" hidden>
-    <input type="time" id="timeFrom" aria-label="Starts at or after" value="18:00"> to
-    <input type="time" id="timeTo" aria-label="Starts at or before" value="21:00">
-  </div>
-  <h3>Price</h3>
-  <div class="seg" id="priceSeg">
-    <button data-v="">Any price</button><button data-v="free">Free</button><button data-v="cheap">Free or cheap</button>
-  </div>
-  <p class="hint">Cheap: $12 or less, pay-what-you-can, or no cover. Only where the listing says so.</p>
-  <h3>Where</h3>
-  <div id="areaFilter" class="areas" role="group" aria-label="Areas (pick any)"></div>
-  <div class="two-selects">
-    <select id="distance" aria-label="Distance from home">
-      <option value="">Any distance</option>
-      <option value="1">Within 1 mi</option><option value="2">Within 2 mi</option><option value="3">Within 3 mi</option>
-      <option value="5">Within 5 mi</option><option value="10">Within 10 mi</option>
-    </select>
-  </div>
-  <p class="hint" id="distanceHint" hidden>Set a home address in Settings to filter by distance.</p>
-  <h3>Show</h3>
-  <label class="check"><input type="checkbox" id="showHidden"> Things I've hidden</label>
-  <div class="sheet-foot">
-    <button type="button" id="clearFilters">Clear all</button>
-    <button type="button" id="filtersDone" class="primary" data-close>Show events</button>
-  </div>
-</dialog>
 
 <dialog id="detail" class="sheet detail-sheet" aria-label="Event details">
   <div id="detailBody"></div>

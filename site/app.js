@@ -8,7 +8,7 @@ const isNew = (e) => Boolean(e.first_seen) && e.first_seen >= addDays(today(), -
 const state = {
   sourceStarted: {}, token: null, open: new Set(), events: [], flags: {}, history: [],
   tab: "all", search: "", categories: new Set(), showHidden: false,
-  expanded: new Set(), detail: null, historyLoaded: false, mineShowsPast: false,
+  openHidden: new Set(), expanded: new Set(), detail: null, historyLoaded: false, mineShowsPast: false,
   home: null, maxMiles: 0,
   date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260,
   price: "", // "", "free" or "cheap"
@@ -377,7 +377,7 @@ async function load() {
     state.sourceStarted = data.source_started || {};
     $("who").textContent = data.user;
     $("accountButton").textContent = (data.user || "?").slice(0, 1).toUpperCase();
-    buildChips(); buildAreas();
+    buildAreas();
     render();
   } catch (error) { setStatus(error.message); }
 }
@@ -599,74 +599,41 @@ function el(tag, className, text) {
 
 const colorOf = (key) => state.categoryInfo[key]?.color || "#8a8f98";
 
-// Chips in config order, colored like the rows, so they double as the key.
-// One line of categories: as many as fit, the rest under "More". Picked ones
-// always get a place in the line, so you can see what's on.
-function buildChips(keepOpen = false) {
-  const bar = $("chips");
-  const scrolled = bar.querySelector(".menu-list")?.scrollTop || 0;
-  const present = new Set(state.events.map((e) => e.category));
-  const order = Object.keys(state.categoryInfo).filter((k) => present.has(k));
+const categoryName = (key) => state.categoryInfo[key]?.name || state.events.find((e) => e.category === key)?.category_name || key;
+
+// The Category menu: every category, with how many events the other filters leave it.
+function buildCategories() {
+  const order = Object.keys(state.categoryInfo);
   for (const e of state.events) if (!order.includes(e.category)) order.push(e.category);
-  const label = (key) => state.categoryInfo[key]?.name || state.events.find((e) => e.category === key).category_name;
-  const button = (key, inMenu) => {
-    const b = el("button", inMenu ? "" : "cat-chip");
-    const on = state.categories.has(key);
-    b.type = "button";
-    b.style.setProperty("--cat", colorOf(key));
-    b.append(el("span", "dot"), label(key));
-    b.classList.toggle("on", on);
-    if (inMenu) { b.setAttribute("role", "menuitemcheckbox"); b.setAttribute("aria-checked", String(on)); }
-    else b.setAttribute("aria-pressed", String(on));
-    b.onclick = (event) => {
-      event.stopPropagation(); // the menu stays open, to pick several
-      if (!inMenu) closeMenus();
-      on ? state.categories.delete(key) : state.categories.add(key);
-      buildChips(inMenu);
-      render();
-    };
-    return b;
-  };
-
-  const chips = new Map(order.map((key) => [key, button(key, false)]));
-  const { menu } = dropdown("More", false, "cat-chip more-cats");
-  bar.replaceChildren(...chips.values(), menu);
-  const gap = 4, width = (node) => node.getBoundingClientRect().width + gap;
-  const widths = new Map(order.map((key) => [key, width(chips.get(key))]));
-  const total = [...widths.values()].reduce((a, b) => a + b, 0) - gap;
-  if (total <= bar.clientWidth) { menu.remove(); return; }
-
-  let room = bar.clientWidth - width(menu) + gap;
-  const shown = new Set();
-  for (const key of [...order].sort((a, b) => state.categories.has(b) - state.categories.has(a))) {
-    if (widths.get(key) > room) break;
-    room -= widths.get(key);
-    shown.add(key);
+  const counts = new Map();
+  for (const e of state.events) {
+    if (passesFilters(e, { anyCategory: true })) counts.set(e.category, (counts.get(e.category) || 0) + 1);
   }
-  for (const key of order) if (!shown.has(key)) chips.get(key).remove();
-  // The menu lists every category, so nothing moves while you pick several.
-  const list = menu.querySelector(".menu-list");
-  list.classList.add("right");
-  list.append(...order.map((key) => button(key, true)));
-  if (keepOpen) { menu.querySelector(".menu-toggle").click(); list.scrollTop = scrolled; }
+  const focused = document.activeElement?.dataset?.cat;
+  $("categoryList").replaceChildren(...order.map((key) => {
+    const on = state.categories.has(key);
+    const b = el("button", "cat-option" + (on ? " on" : ""));
+    b.type = "button";
+    b.dataset.cat = key;
+    b.style.setProperty("--cat", colorOf(key));
+    b.setAttribute("aria-pressed", String(on));
+    b.append(el("span", "dot"), el("span", "cat-name", categoryName(key)), el("span", "cat-count", String(counts.get(key) || 0)));
+    return b;
+  }));
+  if (focused) $("categoryList").querySelector(`[data-cat="${CSS.escape(focused)}"]`)?.focus();
 }
-let chipsWidth = 0;
-new ResizeObserver(() => {
-  const now = $("chips").clientWidth;
-  if (now !== chipsWidth && state.events.length) { chipsWidth = now; buildChips(); }
-}).observe($("chips"));
 
 // ------------------------------------------------------------- filtering
 
 // Everything except which tab you're on.
-function passesFilters(e, { history = false, keepHidden = false } = {}) {
+function passesFilters(e, { history = false, keepHidden = false, anyCategory = false } = {}) {
   const now = Date.now();
   if (!history) {
     if (isHidden(e) && !state.showHidden && !keepHidden) return false;
     if (!e.all_day && new Date(e.start).getTime() < now - 30 * 60e3) return false;
     if (!dateMatches(e) || !timeMatches(e)) return false;
   }
-  if (state.categories.size && !state.categories.has(e.category)) return false;
+  if (!anyCategory && state.categories.size && !state.categories.has(e.category)) return false;
   if (state.price === "free" && e.deal !== "Free") return false;
   if (state.price === "cheap" && !e.deal) return false;
   if (state.maxMiles && !(distance(e) <= state.maxMiles)) return false;
@@ -697,54 +664,50 @@ function collapse(items) {
   return { items: kept, more };
 }
 
-function activeFilters() {
-  const list = [];
+// What each filter button says: its current value, or null when it's off.
+function filterValues() {
+  const few = (names) => (names.length ? names[0] + (names.length > 1 ? ` +${names.length - 1}` : "") : null);
   const dateNames = { today: "Today", tomorrow: "Tomorrow", weekend: "This weekend", 7: "Next 7 days", 30: "Next 30 days",
     weeknights: "Weeknights", weekends: "Fri–Sun" };
-  if (state.date) {
-    const text = state.date === "custom"
-      ? `${state.dateFrom ? shortDay(state.dateFrom) : "…"} – ${state.dateTo ? shortDay(state.dateTo) : "…"}` : dateNames[state.date];
-    list.push([text, () => { state.date = ""; }]);
-  }
-  if (state.price) list.push([state.price === "free" ? "Free" : "Free or cheap", () => { state.price = ""; }]);
-  if (state.time) {
-    const names = { "0-1020": "Before 5 PM", "1020-1200": "5–8 PM", "1200-1440": "8 PM or later" };
-    const hm = (m) => new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-    list.push([state.time === "custom" ? `Starts ${hm(state.timeFrom)}–${hm(state.timeTo)}` : names[state.time], () => { state.time = ""; }]);
-  }
-  for (const key of state.areas) list.push([areaName(key), () => { state.areas.delete(key); }]);
-  if (state.maxMiles) list.push([`Within ${state.maxMiles} mi`, () => { state.maxMiles = 0; }]);
-  if (state.showHidden) list.push(["Showing hidden", () => { state.showHidden = false; }]);
-  return list;
+  const timeNames = { "0-1020": "Before 5 PM", "1020-1200": "5–8 PM", "1200-1440": "After 8 PM" };
+  const hm = (m) => new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const when = [];
+  if (state.date === "custom") when.push(`${state.dateFrom ? shortDate(state.dateFrom) : "…"} – ${state.dateTo ? shortDate(state.dateTo) : "…"}`);
+  else if (state.date) when.push(dateNames[state.date]);
+  if (state.time) when.push(state.time === "custom" ? `${hm(state.timeFrom)}–${hm(state.timeTo)}` : timeNames[state.time]);
+  const where = [...state.areas].map(areaName);
+  if (state.maxMiles) where.push(`${state.maxMiles} mi`);
+  const more = [];
+  if (state.price) more.push(state.price === "free" ? "Free" : "Free or cheap");
+  if (state.showHidden) more.push("Hidden shown");
+  return { Category: few([...state.categories].map(categoryName)), When: when.join(", ") || null, Where: few(where), More: few(more) };
 }
 
-function showPills() {
-  const list = activeFilters();
-  $("pills").hidden = list.length === 0;
-  $("filterCount").hidden = list.length === 0;
-  $("filterCount").textContent = String(list.length);
-  $("filtersButton").classList.toggle("on", list.length > 0);
-  const pills = list.map(([text, clear]) => {
-    const pill = el("button", "pill", text);
-    pill.type = "button";
-    pill.append(el("span", "x", "✕"));
-    pill.setAttribute("aria-label", `Remove filter: ${text}`);
-    pill.onclick = () => { clear(); syncFilterSheet(); render(); };
-    return pill;
-  });
-  if (list.length > 1) {
-    const all = el("button", "pill clear", "Clear all");
-    all.type = "button";
-    all.onclick = clearFilters;
-    pills.push(all);
+function showFilterBar() {
+  const off = { Category: "All", When: "Any time", Where: "Anywhere", More: "Any price" };
+  const values = filterValues();
+  for (const [name, value] of Object.entries(values)) {
+    $(`val${name}`).textContent = value || off[name];
+    $(`val${name}`).parentElement.classList.toggle("on", Boolean(value));
   }
-  $("pills").replaceChildren(...pills);
+  $("clearFilters").hidden = !(state.search || Object.values(values).some(Boolean));
+  if (!$("popCategory").hidden) buildCategories();
+}
+
+const noFilters = () => ({ search: "", categories: new Set(), date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260,
+  price: "", areas: new Set(), maxMiles: 0, showHidden: false });
+
+// Each tab keeps its own search and filters.
+const tabFilters = {};
+function swapFilters(from, to) {
+  tabFilters[from] = Object.fromEntries(Object.keys(noFilters()).map((k) => [k, state[k]]));
+  Object.assign(state, tabFilters[to] || noFilters());
+  syncFilters();
 }
 
 function clearFilters() {
-  Object.assign(state, { date: "", time: "", price: "", maxMiles: 0, showHidden: false });
-  state.areas.clear();
-  syncFilterSheet();
+  Object.assign(state, noFilters());
+  syncFilters();
   render();
 }
 
@@ -1104,15 +1067,20 @@ function shortDay(day) {
   return new Date(day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 }
 
+// From the Venues tab: All, showing just that venue. The Venues tab's own filters stay put.
 function showVenue(name) {
-  state.search = name;
-  $("search").value = name;
+  if (state.tab !== "all") swapFilters(state.tab, "all");
+  state.tab = "all";
+  Object.assign(state, noFilters(), { search: name, showHidden: state.hiddenVenues.has(name) });
+  syncFilters();
   setTab("all");
   window.scrollTo(0, 0);
 }
 
+const countText = (n, what) => `${n.toLocaleString("en-US")} ${what}${n === 1 ? "" : "s"}`;
+
 function render() {
-  showPills();
+  showFilterBar();
   $("repeats").hidden = state.tab !== "all";
   for (const b of $("repeats").querySelectorAll("button")) {
     const on = (b.dataset.v === "next") === state.nextOnly;
@@ -1121,11 +1089,13 @@ function render() {
   }
   const list = $("list");
   if (state.tab === "venues") {
+    $("count").textContent = "";
     renderVenues(state.events.filter((e) => passesFilters(e, { keepHidden: true })));
     buildWeek();
     return;
   }
   const shown = state.events.filter((e) => passesFilters(e));
+  $("count").textContent = state.tab === "all" && state.events.length ? countText(shown.length, "event") : "";
   let content = [];
   if (state.tab === "all") {
     const { items, more } = collapse(shown);
@@ -1171,6 +1141,8 @@ function trackHeader() {
 // ------------------------------------------------------------ controls
 
 async function setTab(tab) {
+  closePops();
+  if (tab !== state.tab) swapFilters(state.tab, tab);
   state.tab = tab;
   for (const b of $("views").children) b.classList.toggle("on", b.dataset.view === tab);
   if (tab === "mine" && !state.historyLoaded) {
@@ -1184,8 +1156,41 @@ $("views").onclick = (event) => {
   if (button) { setTab(button.dataset.view); window.scrollTo(0, 0); }
 };
 
-// Filter sheet
-function syncFilterSheet() {
+// Filter menus: one open at a time, under its button (full width on phones).
+function closePops() {
+  for (const b of $("filterbar").querySelectorAll(".filter")) {
+    b.setAttribute("aria-expanded", "false");
+    $(b.dataset.pop).hidden = true;
+  }
+}
+for (const b of $("filterbar").querySelectorAll(".filter")) {
+  b.onclick = () => {
+    const pop = $(b.dataset.pop), opening = pop.hidden;
+    closePops(); closeMenus();
+    if (!opening) return;
+    syncFilters();
+    if (pop.id === "popCategory") buildCategories();
+    pop.hidden = false;
+    b.setAttribute("aria-expanded", "true");
+    pop.style.left = `${Math.max(0, Math.min(b.offsetLeft, $("filterbar").clientWidth - pop.offsetWidth))}px`;
+  };
+}
+// The menus redraw as you pick, so use the path from when the tap happened.
+document.addEventListener("click", (event) => { if (!event.composedPath().includes($("filterbar"))) closePops(); });
+document.addEventListener("keydown", (event) => {
+  const open = event.key === "Escape" && $("filterbar").querySelector('.filter[aria-expanded="true"]');
+  if (open) { closePops(); open.focus(); }
+});
+$("categoryList").onclick = (event) => {
+  const b = event.target.closest("button"); if (!b) return;
+  const key = b.dataset.cat;
+  state.categories.has(key) ? state.categories.delete(key) : state.categories.add(key);
+  filtersChanged();
+};
+
+function syncFilters() {
+  $("search").value = state.search;
+  $("dateFrom").value = state.dateFrom; $("dateTo").value = state.dateTo;
   for (const b of $("dateSeg").children) b.classList.toggle("on", b.dataset.v === state.date);
   for (const b of $("timeSeg").children) b.classList.toggle("on", b.dataset.v === state.time);
   for (const b of $("priceSeg").children) b.classList.toggle("on", b.dataset.v === state.price);
@@ -1201,16 +1206,7 @@ function syncFilterSheet() {
   $("distanceHint").hidden = Boolean(state.home);
   $("showHidden").checked = state.showHidden;
 }
-function countLabel() {
-  const n = state.events.filter((e) => passesFilters(e)).length;
-  $("filtersDone").textContent = `Show ${n} event${n === 1 ? "" : "s"}`;
-}
-const filtersChanged = () => { syncFilterSheet(); render(); countLabel(); };
-$("filtersButton").onclick = () => {
-  syncFilterSheet(); countLabel();
-  $("filterSheet").showModal();
-  $("filterSheet").querySelector("h2").focus();
-};
+const filtersChanged = () => { syncFilters(); render(); };
 $("dateSeg").onclick = (event) => {
   const b = event.target.closest("button"); if (!b) return;
   state.date = b.dataset.v;
@@ -1249,10 +1245,10 @@ $("repeats").onclick = (event) => {
   render();
 };
 $("showHidden").onchange = (event) => { state.showHidden = event.target.checked; filtersChanged(); };
-$("clearFilters").onclick = () => { clearFilters(); countLabel(); };
+$("clearFilters").onclick = clearFilters;
 
 // Sheets close with ✕, Done, Escape, or a tap outside.
-for (const sheet of [$("filterSheet"), $("detail")]) {
+for (const sheet of [$("detail")]) {
   sheet.addEventListener("click", (event) => {
     if (event.target === sheet || event.target.closest("[data-close]")) sheet.close();
   });
@@ -1378,6 +1374,7 @@ function renderVenues(items) {
     v.city ||= e.city; v.hood ||= e.neighborhood;
     venues.set(name, v);
   }
+  const visible = (key) => [...byCat.get(key).values()].filter((v) => !state.hiddenVenues.has(v.name));
   const cityCount = new Map();
   for (const e of items) if (e.city) cityCount.set(e.city, (cityCount.get(e.city) || 0) + 1);
   const cities = [...cityCount.keys()].sort((a, b) => cityCount.get(b) - cityCount.get(a)).slice(0, 6);
@@ -1388,7 +1385,7 @@ function renderVenues(items) {
   head.append(el("th", "", "Venues"), ...cities.map((c) => el("th", "", c)), el("th", "", "Other"), el("th", "", "Total"));
   grid.append(head);
   for (const key of order) {
-    const venues = [...byCat.get(key).values()];
+    const venues = visible(key);
     const tr = el("tr", "");
     tr.style.setProperty("--cat", colorOf(key));
     const name = el("th", "cov-cat", label(key));
@@ -1401,7 +1398,7 @@ function renderVenues(items) {
     grid.append(tr);
   }
   const intro = el("section", "venues-intro");
-  intro.append(el("p", "venues-note", "Venues with upcoming events, by type. Empty cells are possible gaps; filters still apply. Pick a venue to see its events."),
+  intro.append(el("p", "venues-note", "Venues with upcoming events, by type. Empty cells are possible gaps. Hidden venues aren't counted. Pick a venue to see its events."),
     grid);
 
   const sections = order.filter((k) => byCat.get(k).size).map((key) => {
@@ -1409,8 +1406,9 @@ function renderVenues(items) {
     const section = el("section", "venue-group");
     section.style.setProperty("--cat", colorOf(key));
     const h = el("h2", "venue-head");
-    h.append(el("span", "tag", label(key)), el("span", "venue-count", `${venues.length} venue${venues.length === 1 ? "" : "s"}`));
+    h.append(el("span", "tag", label(key)), el("span", "venue-count", countText(visible(key).length, "venue")));
     const list = el("div", "venue-list");
+    const tucked = el("div", "venue-list"); // hidden venues, folded away at the end
     for (const v of venues) {
       const next = v.events.map(firstDay).sort()[0];
       const item = el("div", "venue-item" + (state.hiddenVenues.has(v.name) ? " hidden-event" : ""));
@@ -1441,9 +1439,16 @@ function renderVenues(items) {
       if (state.hiddenVenues.has(v.name)) facts.append(el("span", "badge", "hidden"));
       item.append(main, facts, el("span", "venue-source", [...v.sources].join(", ")), actions);
       item.onclick = () => showVenue(v.name);
-      list.append(item);
+      (hidden ? tucked : list).append(item);
     }
     section.append(h, list);
+    if (tucked.children.length) {
+      const fold = el("details", "venue-hidden");
+      fold.open = state.openHidden.has(key);
+      fold.ontoggle = () => { fold.open ? state.openHidden.add(key) : state.openHidden.delete(key); };
+      fold.append(el("summary", "", `${tucked.children.length} hidden`), tucked);
+      section.append(fold);
+    }
     return section;
   });
   $("list").replaceChildren(intro, ...sections);

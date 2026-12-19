@@ -22,6 +22,7 @@ DELETE /api/sources/<id>  remove a source (its events go) or a reminder
 from __future__ import annotations
 
 import base64
+import copy
 import json
 import os
 import re
@@ -30,7 +31,7 @@ from datetime import datetime, timedelta, timezone
 from . import auth, health, ics
 from .auth import AuthError
 from . import added
-from .collect import load_config, run_source
+from .collect import load_config as read_config, run_source
 from .events import get_store, is_upcoming, save
 from .geo import get_places, locate
 from .model import SourceResult
@@ -43,6 +44,22 @@ PUBLIC_FIELDS = (
     "category", "category_name", "favorite", "first_seen", "status", "source", "geo",
     "city", "neighborhood", "price", "deal",
 )
+_last_good: dict = {}
+
+
+def load_config() -> dict:
+    """config.toml for showing pages. A setting this server can't use (a source
+    type newer than its code, or a half-saved file) must never blank the site."""
+    try:
+        config = read_config(strict=False)
+        _last_good["config"] = copy.deepcopy(config)
+        return config
+    except (ValueError, KeyError):
+        if "config" in _last_good:
+            return copy.deepcopy(_last_good["config"])
+        raise
+
+
 PROFILE = "profile"  # stored alongside flags, under this id instead of an event id
 
 
@@ -143,6 +160,9 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
         listed.sort(key=lambda e: e["start"])
         categories = {k: {"name": c["name"], "color": c.get("color", "#8a8f98")}
                       for k, c in load_config()["categories"].items()}
+        for e in listed:  # saved under a category since removed from config.toml
+            if e["category"] not in categories and "other" in categories:
+                e["category"], e["category_name"] = "other", categories["other"]["name"]
         return reply(200, {"user": user, "events": listed, "flags": mine, **settings(profile, user),
                            "categories": categories, "source_started": started})
 

@@ -1099,7 +1099,212 @@ def parse_somerville_list(page: str) -> list[tuple]:
     return rows
 
 
+def tribe(name: str, settings: dict, window: Window) -> list[Event]:
+    """WordPress sites using The Events Calendar, through its public JSON feed
+    (Lizard Lounge, the Rockwell). settings: site, venue, skip, types."""
+    events, page = [], 1
+    while page <= 40:
+        query = urlencode({"per_page": settings.get("per_page", 50), "page": page, "start_date": f"{window.first} 00:00:00",
+                           "end_date": f"{window.last} 23:59:59"})
+        data = fetch_json(f"{settings['site'].rstrip('/')}/wp-json/tribe/events/v1/events?{query}")
+        for item in data["events"]:
+            title = tidy_title(clean(item["title"]), settings)
+            if any(re.search(p, title, re.I) for p in settings.get("skip", [])):
+                continue
+            start = datetime.fromisoformat(item["start_date"]).replace(tzinfo=TZ)
+            end = datetime.fromisoformat(item["end_date"]).replace(tzinfo=TZ)
+            cost = clean(item.get("cost") or "")
+            kinds = [clean(c["name"]) for c in item.get("categories") or []]
+            category = next((ours for theirs, ours in settings.get("types", {}).items() if theirs in kinds), "")
+            event = Event(
+                source=name, uid=str(item["id"]), title=title,
+                start=start.date() if item.get("all_day") else start,
+                end=end if not item.get("all_day") and timedelta(0) < end - start < timedelta(hours=12) else None,
+                venue=settings["venue"], url=item["url"], details=cost,
+                text=" ".join([*kinds, clean(item.get("description") or "")]),
+                price=0.0 if cost.lower() == "free" else money(cost),
+            )
+            if category:
+                event.category = category
+            events.append(event)
+        if page >= int(data.get("total_pages") or 1):
+            return events
+        page += 1
+    return events
+
+
+# Shows Passim presents elsewhere say so in the title: "Darlingside at Arrow Street Arts".
+PASSIM_AWAY = {"Arrow Street Arts": "Arrow Street Arts, 2 Arrow St, Cambridge, MA"}
+
+
+def passim(name: str, settings: dict, window: Window) -> list[Event]:
+    """Club Passim: the live-music page carries its whole calendar as a script."""
+    return parse_passim(name, fetch("https://www.passim.org/live-music/"), window)
+
+
+def parse_passim(name: str, page: str, window: Window) -> list[Event]:
+    text = r'"((?:[^"\\]|\\.)*)"'
+    events = {}
+    for block in re.split(r"\{(?=title:\s*\")", page)[1:]:
+        found = {k: m.group(1) for k in ("title", "detail", "date", "link", "showtime", "categories")
+                 if (m := re.search(rf"\b{k}:\s*{text}", block))}
+        if not {"title", "date", "link", "showtime"} <= found.keys():
+            continue
+        clock = re.match(r"(\d{1,2})(?::(\d\d))?\s*([AP]M)", found["showtime"], re.I)
+        day = date.fromisoformat(found["date"])
+        if not clock or not window.has(day):
+            continue
+        hour, minute, half = clock.groups()
+        start = at(day, datetime.strptime(f"{hour}:{minute or '00'} {half.upper()}", "%I:%M %p").strftime("%H:%M"))
+        unescape = lambda t: clean(re.sub(r"\\(.)", r"\1", t))
+        title = unescape(found["title"])
+        away = next((full for place, full in PASSIM_AWAY.items() if title.lower().endswith(f"at {place}".lower())), "")
+        events[found["link"], start] = Event(
+            source=name, uid=f"{found['link']}|{start.isoformat()}", title=title, start=start,
+            venue=away or "Club Passim, 47 Palmer St, Cambridge, MA", url=found["link"],
+            details=" · ".join(unescape(found[k]).replace(",", ", ") for k in ("detail", "categories") if found.get(k)),
+        )
+    if not events:
+        raise ValueError("Passim's calendar wasn't found in the page; the site may have changed")
+    return list(events.values())
+
+
+def sinclair(name: str, settings: dict, window: Window) -> list[Event]:
+    """The Sinclair: the list has door times; each show's page has the start time.
+    Start times are remembered, so only new shows, changed ones and the next
+    two days are re-read."""
+    shows = parse_sinclair_list(fetch("https://www.sinclaircambridge.com/events/all"), window)
+    memory = settings.get("_memory")
+    known = memory.setdefault("starts", {}) if memory is not None else {}
+    soon = window.first + timedelta(days=2)
+    key = lambda show: f"{show['day']} {show['doors']}"
+    wanted = [url for url, show in shows.items()
+              if known.get(url, {}).get("listed") != key(show) or show["day"] <= soon]
+    for url, page in zip(wanted, fetch_all(wanted, tolerant=True)):
+        found = re.search(r'class="event_time">Time</label>\s*<span>\s*(\d{1,2}:\d\d [AP]M)', page)
+        if found:
+            known[url] = {"listed": key(shows[url]), "time": found.group(1)}
+    for url in [u for u in known if u not in shows]:
+        del known[url]
+    events = []
+    for url, show in shows.items():
+        # A page that couldn't be read falls back to the door time.
+        clock = known.get(url, {}).get("time") or show["doors"]
+        if not clock:
+            continue
+        start = at(show["day"], datetime.strptime(clock, "%I:%M %p").strftime("%H:%M"))
+        events.append(Event(
+            source=name, uid=url.rsplit("/", 1)[1], title=show["title"], start=start,
+            venue="The Sinclair, 52 Church St, Cambridge, MA", url=url,
+            details=" · ".join(x for x in (show["support"], f"Doors {show['doors']}" if show["doors"] else "", show["age"]) if x),
+        ))
+    return events
+
+
+def parse_sinclair_list(page: str, window: Window) -> dict[str, dict]:
+    blocks = re.split(r'<div class="entry\b', page)[1:]
+    if not blocks:
+        raise ValueError("no shows found on the Sinclair's list; the site may have changed")
+    shows = {}
+    for block in blocks:
+        link = re.search(r'<h3[^>]*>\s*<a href="([^"]+/events/detail/\d+)"[^>]*>(.*?)</a>', block, re.S)
+        day = re.search(r"(\w{3} \d{1,2}, \d{4})\s*</span>", block)
+        if not (link and day) or re.search(r">\s*(Cancelled|Canceled|Postponed)\s*<", block, re.I):
+            continue
+        when = datetime.strptime(day.group(1), "%b %d, %Y").date()
+        if not window.has(when):
+            continue
+        part = lambda pattern: clean(m.group(1)) if (m := re.search(pattern, block, re.S)) else ""
+        shows[link.group(1)] = {
+            "title": clean(link.group(2)), "day": when,
+            "doors": part(r"Doors\s+(\d{1,2}:\d\d [AP]M)"),
+            "support": part(r'<h4 class="supporting[^"]*">(.*?)</h4>'),
+            "age": part(r'<span class="age">(.*?)</span>'),
+        }
+    return shows
+
+
+ART_HALLS = {
+    "Goel Center": "Goel Center for Creativity & Performance, 175 N Harvard St, Boston, MA",
+    "Loeb": "Loeb Drama Center, 64 Brattle St, Cambridge, MA",
+}
+
+
+def american_rep(name: str, settings: dict, window: Window) -> list[Event]:
+    """American Repertory Theater: one calendar page with every performance, and
+    each production's page for which of its two theaters it's in."""
+    shows = parse_art(fetch("https://americanrepertorytheater.org/calendar"), window)
+    pages = {slug: f"https://americanrepertorytheater.org/shows-events/{slug}/" for slug in dict.fromkeys(s[0] for s in shows)}
+    halls = {slug: art_hall(page) for slug, page in zip(pages, fetch_all(list(pages.values())))}
+    return [Event(source=name, uid=uid, title=title, start=start, venue=halls[slug], url=pages[slug])
+            for slug, title, uid, start in shows]
+
+
+def parse_art(page: str, window: Window) -> list[tuple]:
+    found = page.find('"calendarInstances":')
+    if found < 0:
+        raise ValueError("A.R.T.'s calendar wasn't found in the page; the site may have changed")
+    items, _ = json.JSONDecoder().raw_decode(page[found + len('"calendarInstances":'):].lstrip())
+    shows = []
+    for item in items:
+        show = item.get("parent") or {}
+        # Drafts and placeholders ("Special Events 2040") aren't shows.
+        if show.get("post_status") != "publish" or show.get("post_name", "").startswith("special-events"):
+            continue
+        start = datetime.fromisoformat(item["post_date"]).replace(tzinfo=TZ)
+        if window.has(start.date()):
+            shows.append((show["post_name"], clean(show["post_title"]), str(item["ID"]), start))
+    return shows
+
+
+def art_hall(page: str) -> str:
+    # The production's own hall comes right after "see showtimes"; the footer
+    # mentions the Loeb on every page.
+    text = clean(re.sub(r"(?s)<(script|style).*?</\1>", " ", page))
+    after = text.lower().find("see showtimes")
+    near = text[after:after + 200] if after >= 0 else ""
+    return next((address for hall, address in ART_HALLS.items() if hall in near), ART_HALLS["Loeb"])
+
+
+def lyric_stage(name: str, settings: dict, window: Window) -> list[Event]:
+    """Lyric Stage: the home page links each production's ticket page, which
+    lists every performance."""
+    home = fetch("https://www.lyricstage.com/")
+    ids = list(dict.fromkeys(re.findall(r"/buy-tickets/?\?id=(\d+)", home)))
+    if not ids:
+        raise ValueError("no ticket pages linked from Lyric Stage's home page; the site may have changed")
+    urls = [f"https://www.lyricstage.com/buy-tickets?id={i}" for i in ids]
+    return [e for i, url, page in zip(ids, urls, fetch_all(urls)) for e in parse_lyric(name, i, url, page, window)]
+
+
+def parse_lyric(name: str, show_id: str, url: str, page: str, window: Window) -> list[Event]:
+    title = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)
+    if not title:
+        return []
+    events = []
+    for block in re.split(r"<h3", page)[1:]:
+        head, _, rest = block.partition("</h3>")
+        day = re.search(r"\w+day, (\w+ \d{1,2}, \d{4})", clean("<h3" + head))
+        if not day:
+            continue
+        when = datetime.strptime(day.group(1), "%B %d, %Y").date()
+        if not window.has(when):
+            continue
+        for clock in re.findall(r"<p[^>]*>\s*(\d{1,2}:\d\d\s*[ap]m)\s*</p>", rest, re.I):
+            start = at(when, datetime.strptime(clock.upper().replace(" ", ""), "%I:%M%p").strftime("%H:%M"))
+            events.append(Event(
+                source=name, uid=f"{show_id}|{start.isoformat()}", title=clean(title.group(1)), start=start,
+                venue="Lyric Stage, 140 Clarendon St, Boston, MA", url=url,
+            ))
+    return events
+
+
 SOURCE_TYPES.update(
+    tribe=tribe,
+    passim=passim,
+    sinclair=sinclair,
+    american_rep=american_rep,
+    lyric_stage=lyric_stage,
     boch_center=boch_center,
     somerville_city=somerville_city,
     ica=ica,

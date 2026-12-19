@@ -150,9 +150,9 @@ class IcaTest(unittest.TestCase):
       <div class="event-date-display"> Sun, Jan 17, 2027, 11 AM–3 PM </div></div>"""
 
     def test_types_skip_and_free(self):
-        settings = {"types": {"Free": "talks"}, "skip": ["ICA Kids"]}
+        settings = {"types": {"Free": "community"}, "skip": ["ICA Kids"]}
         [e] = sources.parse_ica("ica", settings, self.PAGE, WINDOW)  # no-time date and kids event dropped
-        self.assertEqual((e.title, e.start.hour, e.category, e.price), ("ICA Free Thursday Night", 17, "talks", 0.0))
+        self.assertEqual((e.title, e.start.hour, e.category, e.price), ("ICA Free Thursday Night", 17, "community", 0.0))
 
 
 class GoofsMemoryTest(unittest.TestCase):
@@ -191,6 +191,81 @@ class SomervilleTest(unittest.TestCase):
         found = sources.weekly("m", settings, WINDOW)
         self.assertEqual([e.day for e in found], [date(2027, 1, 16), date(2027, 1, 30), date(2027, 2, 6)])
         self.assertEqual(found[0].price, 0)
+
+
+class VenueSitesTest(unittest.TestCase):
+    """Readers for the clubs' and theaters' own websites."""
+
+    def test_tribe_pages_skips_and_prices(self):
+        def event(i, title, cost="", kinds=()):
+            return {"id": i, "title": title, "start_date": "2027-01-15 20:00:00", "end_date": "2027-01-15 22:30:00",
+                    "all_day": False, "url": f"https://x.test/{i}", "cost": cost, "description": "<p>Hi</p>",
+                    "categories": [{"name": k} for k in kinds]}
+        pages = [{"total_pages": 2, "events": [event(1, "Rock &#038; Roll", "$12 &#8211; $20", ["Standup Comedy"])]},
+                 {"total_pages": 2, "events": [event(2, "No Event Tonight-Check Our Calendar"), event(3, "Free one", "Free")]}]
+        settings = {"site": "https://x.test", "venue": "X, 1 Main St", "skip": ["^no event tonight"],
+                    "types": {"Standup Comedy": "comedy"}}
+        with patch.object(sources, "fetch_json", side_effect=pages):
+            first, second = sources.tribe("x", settings, WINDOW)
+        self.assertEqual((first.title, first.price, first.category, first.start.hour), ("Rock & Roll", 12.0, "comedy", 20))
+        self.assertEqual((second.title, second.price), ("Free one", 0.0))
+
+    def test_passim(self):
+        page = """{title: "Ain\\'t \\"It\\" Fun",postID: "1",start: "2027-01-20T19:30:00+0000",date: "2027-01-20",
+          link: "https://p.test/a/",showtime: "7:30PM",categories: "Folk,Holiday"},
+          {title: "Duo at Arrow Street Arts",date: "2027-01-21",link: "https://p.test/b/",showtime: "7PM",categories: ""}"""
+        first, away = sources.parse_passim("passim", page, WINDOW)
+        self.assertEqual((first.title, first.start.hour, first.start.minute, first.details), ("Ain't \"It\" Fun", 19, 30, "Folk, Holiday"))
+        self.assertTrue(away.venue.startswith("Arrow Street Arts"))
+        with self.assertRaises(ValueError):
+            sources.parse_passim("passim", "<html>redesigned</html>", WINDOW)
+
+    def test_sinclair_uses_show_time_and_remembers_it(self):
+        listing = """<div class="entry clearfix"><h3 class="t"><a href="https://s.test/events/detail/9">Band &amp; Co</a></h3>
+          <span class="date"> Wed, Jan 20, 2027 </span><span class="time">Doors 7:00 PM</span><span class="age">18 & Over</span></div>"""
+        detail = '<label class="event_time">Time</label> <span>8:00 PM</span>'
+        memory = {}
+        with patch.object(sources, "fetch", side_effect=[listing, detail]):
+            (event,) = sources.sinclair("sinclair", {"_memory": memory}, WINDOW)
+        self.assertEqual((event.title, event.start.hour), ("Band & Co", 20))
+        with patch.object(sources, "fetch", side_effect=[listing]) as again:  # the show's page isn't read twice
+            (event,) = sources.sinclair("sinclair", {"_memory": memory}, WINDOW)
+        self.assertEqual((event.start.hour, again.call_count), (20, 1))
+
+    def test_art_drops_placeholders_and_finds_the_hall(self):
+        def item(i, name, status="publish"):
+            return {"ID": i, "post_date": "2027-01-20 19:30:00",
+                    "parent": {"post_name": name, "post_status": status, "post_title": f"<p>{name.title()}</p>"}}
+        import json
+        page = 'var attendable = {"calendarInstances":' + json.dumps(
+            [item(1, "mexodus"), item(2, "fy20-concessions", "draft"), item(3, "special-events-2040")]) + "};"
+        self.assertEqual([s[1] for s in sources.parse_art(page, WINDOW)], ["Mexodus"])
+        self.assertIn("Goel", sources.art_hall("<p>see showtimes</p><p>Goel Center for Creativity</p><footer>Loeb Drama Center</footer>"))
+        self.assertIn("Loeb", sources.art_hall("<p>see showtimes</p><p>Book Now</p>"))
+
+    def test_lyric(self):
+        page = "<h1>Peter Pan</h1><h3 class='x'>Wednesday, January 20, 2027</h3><p>2:00pm</p><p>7:30pm</p><h3>Other</h3>"
+        self.assertEqual([e.start.hour for e in sources.parse_lyric("lyric", "1", "u", page, WINDOW)], [14, 19])
+
+
+class SiteConfigTest(unittest.TestCase):
+    """Changing config.toml must never blank a running site."""
+
+    def test_unknown_types_and_half_saved_files(self):
+        import tempfile
+        from pathlib import Path
+        from social_calendar import api, collect
+        good = '[categories.music]\nname = "Music"\n[sources.a]\ntype = "jsonld"\ncategory = "music"\n'
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "config.toml"
+            read = lambda strict: collect.load_config(path, strict=strict)
+            with patch.object(api, "read_config", side_effect=read), patch.dict(api._last_good, clear=True):
+                path.write_text(good + '[sources.b]\ntype = "brand_new"\ncategory = "music"\n')
+                self.assertEqual(list(api.load_config()["sources"]), ["a"])
+                with self.assertRaises(ValueError):
+                    collect.load_config(path)  # the sync still refuses
+                path.write_text(good + "[sources.b")
+                self.assertEqual(list(api.load_config()["sources"]), ["a"])
 
 
 if __name__ == "__main__":

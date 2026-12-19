@@ -140,6 +140,11 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-19 | Eventbrite area search not used | The public search API was removed in 2020; the site's internal search endpoint isn't for outside use |
 | 2026-12-19 | Free/cheap tags only from what listings say; dollar amounts only from a source's price field (descriptions mention prizes and drink specials) | Keeps the tags trustworthy |
 | 2026-12-19 | Sync saves source by source; Goofs remembers show titles between runs | The polite pace made a full sync take 12 minutes; now about 1, and the site fills in as sources finish |
+| 2026-12-19 | One filter bar (Category, When, Where, More) replaces the category line, Filters button and pills; each tab keeps its own filters | Asked for: Filters more prominent, not shared between tabs |
+| 2026-12-19 | Open Mic & DJ goes into Live Music; Markets & Food, Talks, Classes and Festivals into Community | Asked for: those categories weren't useful |
+| 2026-12-19 | Hidden venues fold into one line per category in Venues | Asked for |
+| 2026-12-19 | Added Sinclair, Passim, Lizard Lounge, Rockwell, Improv Asylum, A.R.T., Lyric Stage from their own websites | Asked for. Not possible: City Winery (robots.txt), Emerson Colonial and Crystal Ballroom (block tools), Symphony Hall and Royale (private data services), Scullers (no start times), Paradise and Brighton (Ticketmaster), Charles Playhouse (no site) |
+| 2026-12-19 | The site ignores config entries it can't use; the local server restarts when code changes | A config change blanked the running site twice |
 | 2026-12-19 | Removed "Free & cheap this week" from For you (tags and Price filter stay); categories in one line with a More menu | Asked for |
 | 2026-12-19 | SeatGeek not added to the sync | Its API terms bar systematically downloading or storing its content, and require its logo wherever its data shows |
 | 2026-12-19 | Venues tab: Favorite and Hide buttons on every venue | Asked for |

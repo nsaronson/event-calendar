@@ -9,6 +9,8 @@ Then open http://localhost:8000 (Google sign-in needs "localhost", not 127.0.0.1
 """
 import os
 import sys
+import threading
+import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -65,7 +67,31 @@ class Handler(SimpleHTTPRequestHandler):
 
 if not (ROOT / ".data" / "events.json").exists():
     sys.exit("No events yet. Run ./run.sh sync first.")
+
+
+def restart_on_change():
+    """Start afresh when the Python code changes, so it never runs out of step
+    with config.toml. Waits while any file is half-written or has a mistake."""
+    files = lambda: [*(ROOT / "social_calendar").glob("*.py"), Path(__file__).resolve()]
+    stamp = lambda: {f: f.stat().st_mtime_ns for f in files()}
+    seen = stamp()
+    while True:
+        time.sleep(1)
+        try:
+            now = stamp()
+            if now == seen:
+                continue
+            seen = now
+            for f in now:
+                compile(f.read_text(), str(f), "exec")
+        except (OSError, SyntaxError):
+            continue
+        print("Code changed; restarting.", flush=True)
+        os.execv(sys.executable, [sys.executable, *sys.argv])
+
+
 PORT = int(os.environ.get("PORT", "8000"))
 mode = "real Google sign-in" if REAL_SIGN_IN else "test mode: no sign-in"
 print(f"Open http://localhost:{PORT}  ({mode})", flush=True)
+threading.Thread(target=restart_on_change, daemon=True).start()
 ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
