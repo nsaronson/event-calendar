@@ -140,6 +140,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-19 | Eventbrite area search not used | The public search API was removed in 2020; the site's internal search endpoint isn't for outside use |
 | 2026-12-19 | Free/cheap tags only from what listings say; dollar amounts only from a source's price field (descriptions mention prizes and drink specials) | Keeps the tags trustworthy |
 | 2026-12-19 | Sync saves source by source; Goofs remembers show titles between runs | The polite pace made a full sync take 12 minutes; now about 1, and the site fills in as sources finish |
+| 2026-12-19 | Favorites and hides: one change per save, locked or conditional writes, daily local backups (14 kept), names matched ignoring capitals, accents, punctuation and spacing | The sync and the site shared one file and could damage it; an old tab could undo newer changes |
 | 2026-12-19 | One filter bar (Category, When, Where, More) replaces the category line, Filters button and pills; each tab keeps its own filters | Asked for: Filters more prominent, not shared between tabs |
 | 2026-12-19 | Open Mic & DJ goes into Live Music; Markets & Food, Talks, Classes and Festivals into Community | Asked for: those categories weren't useful |
 | 2026-12-19 | Hidden venues fold into one line per category in Venues | Asked for |

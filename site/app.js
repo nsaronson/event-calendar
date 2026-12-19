@@ -5,6 +5,25 @@ const TZ = "America/New_York";
 // New: found in the past week, but not in the batch that came when its source was added.
 const isNew = (e) => Boolean(e.first_seen) && e.first_seen >= addDays(today(), -7)
   && e.first_seen > (state.sourceStarted[e.source] || "");
+// Names that differ only in capitals, accents, punctuation or spacing are the
+// same venue or show ("Trivia Night!" = "trivia night"). Same rule as name_key
+// in social_calendar/flags.py.
+const nameKeys = new Map(); // worked out once per name
+function nameKey(name) {
+  let key = nameKeys.get(name);
+  if (key === undefined) {
+    key = name.normalize("NFKD").toLowerCase().replace(/&/g, "and").replace(/[^\p{L}\p{N}|]/gu, "") || name.trim().toLowerCase();
+    nameKeys.set(name, key);
+  }
+  return key;
+}
+class NameSet {
+  constructor(names = []) { this.names = new Map(); for (const n of names) this.add(n); }
+  has(name) { return this.names.has(nameKey(name)); }
+  add(name) { if (!this.has(name)) this.names.set(nameKey(name), name); }
+  delete(name) { this.names.delete(nameKey(name)); }
+  [Symbol.iterator]() { return this.names.values(); }
+}
 const state = {
   sourceStarted: {}, token: null, open: new Set(), events: [], flags: {}, history: [],
   tab: "all", search: "", categories: new Set(), showHidden: false,
@@ -13,8 +32,8 @@ const state = {
   date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260,
   price: "", // "", "free" or "cheap"
   areas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
-  hiddenVenues: new Set(), hiddenSeries: new Set(), series: new Map(),
-  favVenues: new Set(), favSeries: new Set(),
+  hiddenVenues: new NameSet(), hiddenSeries: new NameSet(), series: new Map(),
+  favVenues: new NameSet(), favSeries: new NameSet(),
   categoryInfo: {}, reasons: new Map(), feed: "", emails: true, dev: false,
   nextOnly: localStorage.getItem("nextOnly") !== "0", // on unless you turned it off
 };
@@ -52,17 +71,6 @@ function showHome() {
   if (!state.home) state.maxMiles = 0;
 }
 
-async function saveProfile(change) {
-  const response = await fetch("/api/profile", {
-    method: "PUT", body: JSON.stringify(change),
-    headers: { "Content-Type": "application/json", ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}) },
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "That didn't work.");
-  applySettings(data);
-  render();
-}
-
 function applySettings(data) {
   state.home = data.home || null;
   if (data.feed) state.feed = data.feed;
@@ -70,43 +78,49 @@ function applySettings(data) {
   $("prefEmails").checked = state.emails;
   const feedUrl = location.origin + state.feed;
   $("feedGoogle").href = "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent(feedUrl.replace(/^https?:/, "webcal:"));
-  state.hiddenVenues = new Set(data.hidden_venues || []);
-  state.hiddenSeries = new Set(data.hidden_series || []);
-  state.favVenues = new Set(data.fav_venues || []);
-  state.favSeries = new Set(data.fav_series || []);
+  state.hiddenVenues = new NameSet(data.hidden_venues);
+  state.hiddenSeries = new NameSet(data.hidden_series);
+  state.favVenues = new NameSet(data.fav_venues);
+  state.favSeries = new NameSet(data.fav_series);
   showHome();
   showHiddenList();
   showFavList();
 }
 
-// Hide or unhide a whole venue or series; saved to your account.
-async function toggleHidden(kind, name) {
-  const set = kind === "venue" ? state.hiddenVenues : state.hiddenSeries;
-  const before = new Set(set);
-  set.has(name) ? set.delete(name) : set.add(name);
-  render();
-  try {
-    await saveProfile({ [kind === "venue" ? "hidden_venues" : "hidden_series"]: [...set] });
-  } catch (error) {
-    kind === "venue" ? (state.hiddenVenues = before) : (state.hiddenSeries = before);
-    render();
-    setStatus(error.message);
-  }
+// Favorite or hide a whole venue or series. Only the one change is sent, so
+// another open tab can't undo it. Saves go one after another; the server's
+// answer is shown once the last one is in.
+let saving = Promise.resolve(), savesLeft = 0;
+function toggleName(field, listName, name) {
+  const removing = state[field].has(name);
+  removing ? state[field].delete(name) : state[field].add(name);
+  render(); showFavList(); showHiddenList();
+  savesLeft++;
+  saving = saving.then(async () => {
+    let problem = "", settings = null;
+    try {
+      settings = await send("/api/profile", "PUT", { [removing ? "remove" : "add"]: { [listName]: name } });
+    } catch (error) {
+      problem = error.message;
+      removing ? state[field].add(name) : state[field].delete(name);
+    }
+    savesLeft--;
+    if (settings && !savesLeft) applySettings(settings);
+    render(); showFavList(); showHiddenList();
+    if (problem) setStatus(`Not saved: ${problem}`);
+  });
+  return saving;
 }
+const toggleHidden = (kind, name) =>
+  (kind === "venue" ? toggleName("hiddenVenues", "hidden_venues", name) : toggleName("hiddenSeries", "hidden_series", name));
+const toggleFavorite = (kind, name) =>
+  (kind === "venue" ? toggleName("favVenues", "fav_venues", name) : toggleName("favSeries", "fav_series", name));
 
-// Favorite a whole venue or series; saved to your account.
-async function toggleFavorite(kind, name) {
-  const field = kind === "venue" ? "favVenues" : "favSeries";
-  const before = new Set(state[field]);
-  state[field].has(name) ? state[field].delete(name) : state[field].add(name);
-  render(); showFavList();
-  try {
-    await saveProfile({ [kind === "venue" ? "fav_venues" : "fav_series"]: [...state[field]] });
-  } catch (error) {
-    state[field] = before;
-    render(); showFavList();
-    setStatus(error.message);
-  }
+// In Settings: point out names no upcoming event has, in case the venue was renamed.
+function unmatchedNote(kind, name) {
+  if (!state.events.length) return null;
+  const key = nameKey(name), of = kind === "venue" ? venueName : seriesKey;
+  return state.events.some((e) => nameKey(of(e)) === key) ? null : el("span", "muted unmatched", "No upcoming events under this name");
 }
 
 // Favorites: your favorite venues and series, plus venues marked favorite in config.toml.
@@ -127,7 +141,9 @@ function showFavList() {
     const undo = el("button", "", "Remove");
     undo.type = "button";
     undo.onclick = () => toggleFavorite(kind, name);
-    li.append(el("span", "", `♥ ${text}`), undo);
+    const label = el("span", "", `♥ ${text}`), note = unmatchedNote(kind, name);
+    if (note) label.append(note);
+    li.append(label, undo);
     return li;
   }));
   $("favNone").hidden = items.length > 0;
@@ -144,7 +160,9 @@ function showHiddenList() {
     const undo = el("button", "", "Unhide");
     undo.type = "button";
     undo.onclick = () => toggleHidden(kind, name);
-    li.append(el("span", "", text), undo);
+    const label = el("span", "", text), note = unmatchedNote(kind, name);
+    if (note) label.append(note);
+    li.append(label, undo);
     return li;
   }));
   $("hiddenNone").hidden = items.length > 0;
@@ -1289,9 +1307,10 @@ function suggest() {
   }
   const likedIds = new Set(liked.map((e) => e.id));
   // Favorite series count like a star on one of their dates.
+  const inSeries = (key) => (x) => nameKey(seriesKey(x)) === nameKey(key);
   for (const key of state.favSeries) {
-    const e = state.events.find((x) => seriesKey(x) === key);
-    if (e && !liked.some((x) => seriesKey(x) === key)) liked.push(e);
+    const e = state.events.find(inSeries(key));
+    if (e && !liked.some(inSeries(key))) liked.push(e);
   }
   const bySeries = new Map(liked.map((e) => [seriesKey(e), e]));
   const byVenue = new Map();
@@ -1315,7 +1334,7 @@ function suggest() {
     if (e) hiddenOnes.push(e);
   }
   for (const key of state.hiddenSeries) {
-    const e = state.events.find((x) => seriesKey(x) === key);
+    const e = state.events.find(inSeries(key));
     if (e) hiddenOnes.push(e);
   }
   // Performers at favorite venues: a name that also turns up somewhere else.

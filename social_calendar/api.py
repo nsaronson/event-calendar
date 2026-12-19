@@ -9,8 +9,8 @@ PUT  /api/flags/<id>      change my flags on one event: {"star": true} etc.
 GET  /api/history         events I marked "going", including past ones
 PUT  /api/profile         change my settings; send only what changes:
                           {"address": "..."} home address ("" removes it),
-                          {"hidden_venues": [...]}, {"hidden_series": [...]},
-                          {"fav_venues": [...]}, {"fav_series": [...]},
+                          {"add": {"fav_venues": "The Club"}}, or "remove"; also
+                          fav_series, hidden_venues, hidden_series,
                           {"emails": bool}, {"new_feed_link": true}
 GET  /api/sources         sources and reminders added on the website, and the categories
 POST /api/sources/check   {"url": ...}: can this page be collected? with a preview
@@ -36,7 +36,7 @@ from .events import get_store, is_upcoming, save
 from .geo import get_places, locate
 from .model import SourceResult
 from .sources import Window
-from .flags import get_flags, updated
+from .flags import get_flags, name_key, updated
 from .geo import census_match
 
 PUBLIC_FIELDS = (
@@ -60,6 +60,7 @@ def load_config() -> dict:
         raise
 
 
+NAME_LISTS = ("fav_venues", "fav_series", "hidden_venues", "hidden_series")
 PROFILE = "profile"  # stored alongside flags, under this id instead of an event id
 
 
@@ -132,7 +133,7 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
             return reply(401, {"error": str(error) or "not signed in"})
         profile, _ = split_profile(flags.for_user(who["email"]))
         if profile.get("name") != who["name"]:
-            flags.put(who["email"], PROFILE, {**profile, "name": who["name"]})
+            flags.change(who["email"], PROFILE, lambda now: {**(now or {}), "name": who["name"]})
         session, expires = auth.make_session(who["email"], who["name"], auth.secret())
         return reply(200, {"session": session, "expires": expires, "user": who["email"], "name": who["name"]})
 
@@ -180,8 +181,7 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
             assert isinstance(change, dict)
         except (ValueError, AssertionError):
             return reply(400, {"error": "expected a JSON object"})
-        flag = updated(flags.for_user(user).get(event_id), change, event)
-        flags.put(user, event_id, flag)
+        flag = flags.change(user, event_id, lambda now: updated(now, change, event))
         return reply(200, {"id": event_id, "flag": flag or {}})
 
     if method == "PUT" and path == "/api/profile":
@@ -190,34 +190,45 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
             assert isinstance(change, dict)
         except (ValueError, AssertionError):
             return reply(400, {"error": "expected a JSON object"})
-        profile, _ = split_profile(flags.for_user(user))
-        for key in ("emails",):
-            if key in change:
-                profile[key] = bool(change[key])
-        if change.get("new_feed_link"):
-            profile["feed_version"] = int(profile.get("feed_version", 0)) + 1
-        for key in ("hidden_venues", "hidden_series", "fav_venues", "fav_series"):
-            if key in change:
-                names = change[key]
-                if not isinstance(names, list) or len(names) > 1000:
-                    return reply(400, {"error": f"{key} must be a list"})
-                profile[key] = sorted({str(n)[:200] for n in names if str(n).strip()})
-        if "address" in change:
-            address = str(change["address"] or "").strip()[:200]
-            if not address:
-                profile.pop("home", None)
-            else:
-                try:
-                    found = census_match(address)
-                except Exception:
-                    return reply(502, {"error": "the address lookup service didn't respond; try again"})
-                if not found:
-                    return reply(400, {"error": "couldn't find that address; include the street number and town"})
-                profile["home"] = {"address": address, "matched": found["matched"],
-                                   "geo": f"{found['lat']},{found['lon']}"}
-        profile = {k: v for k, v in profile.items() if v or v is False}
-        flags.put(user, PROFILE, profile or None)
-        return reply(200, settings(profile, user))
+        if any(name in change for name in NAME_LISTS):
+            # An old copy of the page sends whole lists, which could undo newer changes.
+            return reply(400, {"error": "this page is out of date; reload it and try again"})
+        for action in ("add", "remove"):
+            names = change.get(action, {})
+            if not isinstance(names, dict) or not all(
+                    k in NAME_LISTS and isinstance(n, str) and n.strip() for k, n in names.items()):
+                return reply(400, {"error": f"{action} needs a list name and a venue or show"})
+        home = None
+        address = str(change.get("address") or "").strip()[:200]
+        if address:
+            try:
+                found = census_match(address)
+            except Exception:
+                return reply(502, {"error": "the address lookup service didn't respond; try again"})
+            if not found:
+                return reply(400, {"error": "couldn't find that address; include the street number and town"})
+            home = {"address": address, "matched": found["matched"], "geo": f"{found['lat']},{found['lon']}"}
+
+        def edit(now: dict | None) -> dict | None:
+            profile = dict(now or {})
+            if "emails" in change:
+                profile["emails"] = bool(change["emails"])
+            if change.get("new_feed_link"):
+                profile["feed_version"] = int(profile.get("feed_version", 0)) + 1
+            for action in ("remove", "add"):
+                for key, name in change.get(action, {}).items():
+                    name = name.strip()[:400]
+                    kept = profile.get(key, [])
+                    if action == "remove":
+                        kept = [n for n in kept if name_key(n) != name_key(name)]
+                    elif name_key(name) not in {name_key(n) for n in kept}:
+                        kept = sorted([*kept, name])
+                    profile[key] = kept
+            if "address" in change:
+                profile["home"] = home
+            return {k: v for k, v in profile.items() if v or v is False} or None
+
+        return reply(200, settings(flags.change(user, PROFILE, edit) or {}, user))
 
     if path == "/api/sources" or path.startswith(("/api/sources/", "/api/reminders")):
         return sources_route(method, path, body, user, events, flags)

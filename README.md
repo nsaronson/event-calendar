@@ -65,6 +65,14 @@ Edit `config.toml`, then:
 - **Duplicates**: the same show from two sources is shown once, preferring the
   venue's own listing.
 
+## Favorites, hides and stars
+Saved to your account, not the browser. On this computer they're in
+`.data/flags.json`, with a copy from each of the last 14 days it changed in
+`.data/backups/` (used automatically if the file is ever damaged). On AWS they're
+in the Flags table, with DynamoDB's point-in-time recovery. Names match even if a
+venue changes capitals, accents, punctuation or spacing; Settings points out any
+favorite or hidden name that no upcoming event has.
+
 ## Free and cheap
 Events get a green deal tag ("Free", "Pay what you can", "No cover", "$10")
 only when the listing itself says so: a price from the source (Eventbrite,

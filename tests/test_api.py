@@ -80,13 +80,14 @@ class ApiTest(unittest.TestCase):
         found = {"lat": 42.38, "lon": -71.1, "matched": "1 ELM ST"}
         with patch.object(api, "census_match", lambda address: found):
             self.call("PUT", "/api/profile", {"address": "1 Elm St"})
-        status, data = self.call("PUT", "/api/profile", {"hidden_venues": ["The Wilbur", "The Wilbur"]})
+        status, data = self.call("PUT", "/api/profile", {"add": {"hidden_venues": "The Wilbur"}})
         self.assertEqual((status, data["hidden_venues"]), (200, ["The Wilbur"]))
-        self.call("PUT", "/api/profile", {"hidden_series": ["trivia at x|x"]})
+        self.call("PUT", "/api/profile", {"add": {"hidden_series": "trivia at x|x"}})
         data = self.call("GET", "/api/events")[1]
         self.assertEqual((data["home"]["matched"], data["hidden_venues"], data["hidden_series"]),
                          ("1 ELM ST", ["The Wilbur"], ["trivia at x|x"]))
-        self.assertEqual(self.call("PUT", "/api/profile", {"hidden_venues": "nope"})[0], 400)
+        for bad in ({"add": {"hidden_venues": ["a list"]}}, {"add": {"nope": "x"}}, {"add": "x"}, {"remove": {"fav_venues": " "}}):
+            self.assertEqual(self.call("PUT", "/api/profile", bad)[0], 400)
 
     def test_source_start_days_include_past_events(self):
         items = self.events.load()
@@ -98,11 +99,16 @@ class ApiTest(unittest.TestCase):
         self.assertEqual([e["title"] for e in data["events"]], ["Show"])  # the past one isn't listed
 
     def test_favorite_venues_and_series(self):
-        self.call("PUT", "/api/profile", {"fav_venues": ["Goofs Comedy Club"]})
-        self.call("PUT", "/api/profile", {"fav_series": ["trivia at the burren|the burren"]})
+        self.call("PUT", "/api/profile", {"add": {"fav_venues": "Goofs Comedy Club"}})
+        self.call("PUT", "/api/profile", {"add": {"fav_series": "trivia at the burren|the burren"}})
         data = self.call("GET", "/api/events")[1]
         self.assertEqual((data["fav_venues"], data["fav_series"]),
                          (["Goofs Comedy Club"], ["trivia at the burren|the burren"]))
-        self.call("PUT", "/api/profile", {"fav_venues": []})
+        # Same name, written differently: not added twice, and it can be removed.
+        data = self.call("PUT", "/api/profile", {"add": {"fav_venues": "GOOFS  Comedy Club!"}})[1]
+        self.assertEqual(data["fav_venues"], ["Goofs Comedy Club"])
+        self.call("PUT", "/api/profile", {"remove": {"fav_venues": "goofs comedy-club"}})
         self.assertEqual(self.call("GET", "/api/events")[1]["fav_venues"], [])
-        self.assertEqual(self.call("PUT", "/api/profile", {"fav_series": "nope"})[0], 400)
+        # A page from before this change sends whole lists; they're refused, and nothing is lost.
+        self.assertEqual(self.call("PUT", "/api/profile", {"fav_series": []})[0], 400)
+        self.assertEqual(len(self.call("GET", "/api/events")[1]["fav_series"]), 1)
