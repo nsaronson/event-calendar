@@ -29,17 +29,22 @@ Edit `config.toml`, then:
   JamBase's and ESPN's terms forbid automated access, so they are not used.
 
 ## What the site does for you
-- **Filters**: category chips, date (today, next 7 days, weeknights, Fri–Sun,
-  or chosen dates), start time (daytime, evening, late, or a chosen range),
-  area (city or neighborhood) and distance from home.
+- **Tabs**: All (every upcoming event, with a 2-week strip to jump to a day),
+  For you (new this week, then suggestions), Mine (going, starred,
+  favorites, been to) and Venues.
+- **Filters** button: date (today, this weekend, next 7 days, weeknights,
+  Fri–Sun, or chosen dates), start time, area, distance from home, and
+  whether repeating events show only their next date. Active filters show as
+  removable pills. Category chips stay on screen.
+- **Event details**: tap an event for Going, Star, Add to calendar, Directions,
+  Favorite and Hide. The same show twice in a night is one row with both times.
 - **Neighborhoods**: every venue is tagged with its city and neighborhood,
   worked out from its map position (Boston, Cambridge and Somerville
   neighborhood maps; the Census town elsewhere). Fix an odd one in
   `config.toml` under `[neighborhoods]`. Rebuild the maps rarely with
   `scripts/build_areas.py`.
-- **Favorites**: ⋯ → Favorite on any event to favorite its series or its
-  venue, or ♡ a venue in the Venues tab. The ♥ Favorites tab lists them;
-  Settings lists them to remove.
+- **Favorites**: open an event → Favorite for its show or venue, or ♡ a venue
+  in the Venues tab. They're listed under Mine, and in Settings to remove.
 - **Venues tab**: every venue by event type, with a type × city grid to spot gaps.
 - **Stays signed in** for 30 days after one Google sign-in. Settings → Sign out.
 - **Calendar feed** (Settings): subscribe once in Google Calendar; your starred

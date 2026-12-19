@@ -7,13 +7,14 @@ const isNew = (e) => Boolean(e.first_seen) && e.first_seen >= addDays(today(), -
   && e.first_seen > (state.sourceStarted[e.source] || "");
 const state = {
   sourceStarted: {}, token: null, open: new Set(), events: [], flags: {}, history: [],
-  view: "upcoming", search: "", categories: new Set(), showHidden: false,
+  tab: "all", search: "", categories: new Set(), showHidden: false,
+  expanded: new Set(), detail: null, historyLoaded: false, mineShowsPast: false,
   home: null, maxMiles: 0,
   date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260, area: "",
   hiddenVenues: new Set(), hiddenSeries: new Set(), series: new Map(),
   favVenues: new Set(), favSeries: new Set(),
   categoryInfo: {}, reasons: new Map(), feed: "", emails: true, dev: false,
-  nextOnly: localStorage.getItem("nextOnly") === "1",
+  nextOnly: localStorage.getItem("nextOnly") !== "0", // on unless you turned it off
 };
 const $ = (id) => document.getElementById(id);
 
@@ -45,11 +46,8 @@ function directionsLink(e) {
 }
 
 function showHome() {
-  $("homeButton").hidden = false;
-  $("homeButton").textContent = "Settings";
-  $("homeButton").title = state.home ? state.home.matched : "Set your home address to see distances";
-  $("distance").hidden = !state.home;
-  if (!state.home) { state.maxMiles = 0; $("distance").value = ""; }
+  $("accountMenu").hidden = false;
+  if (!state.home) state.maxMiles = 0;
 }
 
 async function saveProfile(change) {
@@ -312,11 +310,6 @@ function weekendRange() {
 const timeText = (e) => e.all_day
   ? (e.end ? `Runs to ${new Date(e.end + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}` : "All day")
   : new Date(e.start).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: TZ });
-const dayHeading = (day) => {
-  if (day === today()) return "Today";
-  if (day === addDays(today(), 1)) return "Tomorrow";
-  return new Date(day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
-};
 
 // ------------------------------------------------------- calendar export
 
@@ -381,6 +374,7 @@ async function load() {
     // Everything from the very first collection isn't "new"; only later arrivals are.
     state.sourceStarted = data.source_started || {};
     $("who").textContent = data.user;
+    $("accountButton").textContent = (data.user || "?").slice(0, 1).toUpperCase();
     buildChips(); buildAreas();
     render();
   } catch (error) { setStatus(error.message); }
@@ -393,6 +387,7 @@ async function setFlag(id, change) {
   try {
     const data = await api(`/api/flags/${id}`, { method: "PUT", body: JSON.stringify(change) });
     state.flags[id] = data.flag;
+    if ("going" in change) state.historyLoaded = false;
   } catch (error) {
     state.flags[id] = before;
     render();
@@ -430,6 +425,7 @@ function signOut() {
   saveToken(null);
   $("signin").hidden = false;
   $("list").replaceChildren();
+  $("accountMenu").hidden = true;
   setStatus("");
   if (window.google?.accounts?.id) google.accounts.id.prompt();
 }
@@ -450,32 +446,6 @@ function loadGoogle(clientId) {
     if (!state.token) { $("signin").hidden = false; setStatus(""); google.accounts.id.prompt(); }
   };
   document.head.append(script);
-}
-
-// ------------------------------------------------------------- display
-
-function setStatus(text) { $("status").textContent = text; $("status").hidden = !text; }
-
-const colorOf = (key) => state.categoryInfo[key]?.color || "#8a8f98";
-
-// Chips in config order, colored like the rows, so they double as the key.
-function buildChips() {
-  const present = new Set(state.events.map((e) => e.category));
-  const order = Object.keys(state.categoryInfo).filter((k) => present.has(k));
-  for (const e of state.events) if (!order.includes(e.category)) order.push(e.category);
-  const label = (key) => state.categoryInfo[key]?.name || state.events.find((e) => e.category === key).category_name;
-  $("chips").replaceChildren(...order.map((key) => {
-    const chip = document.createElement("button");
-    chip.style.setProperty("--cat", colorOf(key));
-    chip.append(el("span", "dot"), label(key));
-    chip.classList.toggle("on", state.categories.has(key));
-    chip.onclick = () => {
-      state.categories.has(key) ? state.categories.delete(key) : state.categories.add(key);
-      chip.classList.toggle("on");
-      render();
-    };
-    return chip;
-  }));
 }
 
 // ------------------------------------------------------- repeating events
@@ -535,6 +505,7 @@ function dateMatches(e) {
     case "30": to = addDays(t, 29); break;
     case "weeknights": days = [1, 2, 3, 4]; break;
     case "weekends": days = [5, 6, 0]; break;
+    case "weekend": [from, to] = weekendRange(); break;
     case "custom":
       from = state.dateFrom || "0000-00-00"; to = state.dateTo || "9999-12-31";
       break;
@@ -597,45 +568,9 @@ function isHidden(e) {
   return Boolean(flag.hide) || state.hiddenVenues.has(venueName(e)) || state.hiddenSeries.has(seriesKey(e));
 }
 
-function visible() {
-  const t = today(), now = Date.now();
-  const words = state.search.toLowerCase().split(/\s+/).filter(Boolean);
-  const [wkStart, wkEnd] = weekendRange();
-  const source = state.view === "history" ? state.history : state.events;
-  const shown = source.filter((e) => {
-    const flag = state.flags[e.id] || {};
-    if (state.view !== "history") {
-      if (isHidden(e) && !state.showHidden && state.view !== "venues") return false;
-      if (!e.all_day && new Date(e.start).getTime() < now - 30 * 60e3) return false;
-    }
-    if (state.categories.size && !state.categories.has(e.category)) return false;
-    if (state.maxMiles && !(distance(e) <= state.maxMiles)) return false;
-    if (!dateMatches(e) || !timeMatches(e) || !areaMatches(e)) return false;
-    if (words.length) {
-      const text = `${e.title} ${e.venue} ${areaText(e)} ${e.category_name} ${e.details || ""}`.toLowerCase();
-      if (!words.every((w) => text.includes(w))) return false;
-    }
-    switch (state.view) {
-      case "weekend": return firstDay(e) <= wkEnd && lastDay(e) >= wkStart;
-      case "new": return isNew(e);
-      case "starred": return flag.star || flag.going;
-      case "favorites": return isFavorite(e);
-      case "foryou": return state.reasons.has(e.id);
-      default: return true;
-    }
-  });
-  if (!state.nextOnly || state.view === "history" || state.view === "venues") return shown;
-  // Only the next date of each series (dates you starred or are going to still show).
-  const seen = new Set();
-  return shown.filter((e) => {
-    const flag = state.flags[e.id] || {};
-    const key = seriesKey(e);
-    if (flag.star || flag.going || !state.series.has(key)) return true;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
+// ------------------------------------------------------------- display
+
+function setStatus(text) { $("status").textContent = text; $("status").hidden = !text; }
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -644,104 +579,382 @@ function el(tag, className, text) {
   return node;
 }
 
-function row(e) {
-  const flag = state.flags[e.id] || {};
-  const hidden = state.view !== "history" && isHidden(e);
-  const r = el("div", "row" + (hidden ? " hidden-event" : "") + (flag.going ? " is-going" : ""));
-  r.style.setProperty("--cat", colorOf(e.category));
+const colorOf = (key) => state.categoryInfo[key]?.color || "#8a8f98";
 
-  const when = el("div", "time", timeText(e));
-  const far = distance(e);
-  if (far !== null) when.append(el("span", "time-away", milesText(far)));
-  r.append(when, el("div", "cat-col", "")); // the category column on wider screens
-  r.lastChild.append(el("span", "tag", e.category_name));
+// Chips in config order, colored like the rows, so they double as the key.
+function buildChips() {
+  const present = new Set(state.events.map((e) => e.category));
+  const order = Object.keys(state.categoryInfo).filter((k) => present.has(k));
+  for (const e of state.events) if (!order.includes(e.category)) order.push(e.category);
+  const label = (key) => state.categoryInfo[key]?.name || state.events.find((e) => e.category === key).category_name;
+  $("chips").replaceChildren(...order.map((key) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.style.setProperty("--cat", colorOf(key));
+    chip.append(el("span", "dot"), label(key));
+    chip.classList.toggle("on", state.categories.has(key));
+    chip.setAttribute("aria-pressed", String(state.categories.has(key)));
+    chip.onclick = () => {
+      state.categories.has(key) ? state.categories.delete(key) : state.categories.add(key);
+      buildChips();
+      render();
+    };
+    return chip;
+  }));
+}
+
+// ------------------------------------------------------------- filtering
+
+// Everything except which tab you're on.
+function passesFilters(e, { history = false, keepHidden = false } = {}) {
+  const now = Date.now();
+  if (!history) {
+    if (isHidden(e) && !state.showHidden && !keepHidden) return false;
+    if (!e.all_day && new Date(e.start).getTime() < now - 30 * 60e3) return false;
+    if (!dateMatches(e) || !timeMatches(e)) return false;
+  }
+  if (state.categories.size && !state.categories.has(e.category)) return false;
+  if (state.maxMiles && !(distance(e) <= state.maxMiles)) return false;
+  if (!areaMatches(e)) return false;
+  const words = state.search.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length) {
+    const text = `${e.title} ${e.venue} ${areaText(e)} ${e.category_name} ${e.details || ""}`.toLowerCase();
+    if (!words.every((w) => text.includes(w))) return false;
+  }
+  return true;
+}
+
+// Repeating events: only their first day, unless expanded (or you starred/are going to a date).
+// Returns the kept events and, per series, how many later dates were folded away.
+function collapse(items) {
+  const more = new Map();
+  if (!state.nextOnly) return { items, more };
+  const firstOf = new Map();
+  const kept = [];
+  for (const e of items) {
+    const key = seriesKey(e);
+    const flag = state.flags[e.id] || {};
+    if (!state.series.has(key) || state.expanded.has(key) || flag.star || flag.going) { kept.push(e); continue; }
+    if (!firstOf.has(key)) firstOf.set(key, firstDay(e));
+    if (firstDay(e) === firstOf.get(key)) kept.push(e);
+    else more.set(key, (more.get(key) || 0) + 1);
+  }
+  return { items: kept, more };
+}
+
+function activeFilters() {
+  const list = [];
+  const dateNames = { today: "Today", tomorrow: "Tomorrow", weekend: "This weekend", 7: "Next 7 days", 30: "Next 30 days",
+    weeknights: "Weeknights", weekends: "Fri–Sun" };
+  if (state.date) {
+    const text = state.date === "custom"
+      ? `${state.dateFrom ? shortDay(state.dateFrom) : "…"} – ${state.dateTo ? shortDay(state.dateTo) : "…"}` : dateNames[state.date];
+    list.push([text, () => { state.date = ""; }]);
+  }
+  if (state.time) {
+    const names = { "0-1020": "Before 5 PM", "1020-1200": "5–8 PM", "1200-1440": "8 PM or later" };
+    const hm = (m) => new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    list.push([state.time === "custom" ? `Starts ${hm(state.timeFrom)}–${hm(state.timeTo)}` : names[state.time], () => { state.time = ""; }]);
+  }
+  if (state.area) list.push([state.area.split("|").slice(-1)[0], () => { state.area = ""; }]);
+  if (state.maxMiles) list.push([`Within ${state.maxMiles} mi`, () => { state.maxMiles = 0; }]);
+  if (state.showHidden) list.push(["Showing hidden", () => { state.showHidden = false; }]);
+  if (!state.nextOnly) list.push(["Every date of repeats", () => { state.nextOnly = true; localStorage.setItem("nextOnly", "1"); }]);
+  return list;
+}
+
+function showPills() {
+  const list = activeFilters();
+  $("pills").hidden = list.length === 0;
+  $("filterCount").hidden = list.length === 0;
+  $("filterCount").textContent = String(list.length);
+  $("filtersButton").classList.toggle("on", list.length > 0);
+  const pills = list.map(([text, clear]) => {
+    const pill = el("button", "pill", text);
+    pill.type = "button";
+    pill.append(el("span", "x", "✕"));
+    pill.setAttribute("aria-label", `Remove filter: ${text}`);
+    pill.onclick = () => { clear(); syncFilterSheet(); render(); };
+    return pill;
+  });
+  if (list.length > 1) {
+    const all = el("button", "pill clear", "Clear all");
+    all.type = "button";
+    all.onclick = clearFilters;
+    pills.push(all);
+  }
+  $("pills").replaceChildren(...pills);
+}
+
+function clearFilters() {
+  Object.assign(state, { date: "", time: "", area: "", maxMiles: 0, showHidden: false, nextOnly: true });
+  localStorage.setItem("nextOnly", "1");
+  syncFilterSheet();
+  render();
+}
+
+// --------------------------------------------------------------- rows
+
+const shortDate = (day) => new Date(day + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+// The time column: a clock time, or for multi-day runs "Runs / to Mar 21".
+function whenCell(group) {
+  const cell = el("div", "time");
+  const e = group[0];
+  if (e.all_day) {
+    const started = firstDay(e) <= today();
+    if (e.end && e.end.slice(0, 10) !== firstDay(e)) {
+      cell.append(el("span", "", started ? "Running" : "Opens"), el("span", "small", `to ${shortDate(e.end.slice(0, 10))}`));
+    } else cell.append(el("span", "", "All day"));
+    return cell;
+  }
+  for (const x of group) cell.append(el("span", "", timeText(x)));
+  return cell;
+}
+
+function row(group, more) {
+  const e = group[0];
+  const flags = group.map((x) => state.flags[x.id] || {});
+  const going = flags.some((f) => f.going), starred = flags.some((f) => f.star);
+  const hidden = state.tab !== "mine" && group.every(isHidden);
+  const r = el("div", "row" + (hidden ? " hidden-event" : "") + (going ? " is-going" : ""));
+  r.style.setProperty("--cat", colorOf(e.category));
+  r.tabIndex = 0;
+  r.setAttribute("role", "button");
+  r.setAttribute("aria-label", `${e.title}, ${venueName(e)}, ${group.map(timeText).join(" and ")}`);
+  r.onclick = () => openDetail(group.map((x) => x.id), 0);
+  r.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); r.onclick(); } };
+
+  const cat = el("div", "cat-col");
+  cat.append(el("span", "tag", e.category_name));
 
   const what = el("div", "what");
-  const title = el("a", "title", e.title);
-  title.href = e.url; title.target = "_blank"; title.rel = "noopener";
+  what.append(el("div", "title", e.title));
   const sub = el("div", "sub");
-  sub.append(el("span", "tag", e.category_name), el("span", "venue", e.venue.split(",")[0]));
-  if (areaText(e)) sub.append(el("span", "area", areaText(e)));
+  // "The Lilypad · Inman Square · 0.8 mi" as one line that shortens with "…".
   const away = distance(e);
-  if (away !== null) {
-    sub.append(el("span", "away", milesText(away)));
-    if (walkText(away)) sub.append(el("span", "away walk", walkText(away)));
+  const place = el("span", "venue", venueName(e));
+  const where = [e.neighborhood || e.city, away !== null ? milesText(away) : ""].filter(Boolean);
+  if (where.length) place.append(el("span", "place-extra", ` · ${where.join(" · ")}`));
+  sub.append(el("span", "cat-word", e.category_name), place);
+  const key = seriesKey(e);
+  const series = !state.mineShowsPast ? state.series.get(key) : null;
+  // No "2 dates" when both are the times already in this row.
+  if (series && series.count > group.length) sub.append(el("span", "repeat", `↻ ${series.label}`));
+  const folded = more?.get(key);
+  if (folded || state.expanded.has(key)) {
+    sub.classList.add("has-more");
+    const open = state.expanded.has(key);
+    const toggle = el("button", "more-dates", open ? "↻ fewer" : `↻ +${folded}`);
+    if (!open) toggle.append(el("span", "more-word", " more"));
+    toggle.setAttribute("aria-label", open ? "Show only the next date" : `Show ${folded} more date${folded === 1 ? "" : "s"}`);
+    toggle.type = "button";
+    toggle.onclick = (event) => {
+      event.stopPropagation();
+      state.expanded.has(key) ? state.expanded.delete(key) : state.expanded.add(key);
+      render();
+    };
+    sub.append(toggle);
   }
-  const series = state.view !== "history" && state.series.get(seriesKey(e));
-  if (series) {
-    const badge = el("span", "repeat", "↻");
-    badge.title = series.label;
-    badge.append(el("span", "repeat-text", ` ${series.label}`));
-    sub.append(badge);
-  }
-  if (flag.going) sub.append(el("span", "badge going-badge", "✓ going"));
-  const fav = favoriteWhy(e);
-  if (fav) sub.append(el("span", "badge fav-badge", fav === "series" ? "♥ favorite series" : "♥ favorite"));
-  if (isNew(e)) sub.append(el("span", "badge", "new"));
+  if (going) sub.append(el("span", "badge going-badge", "✓ Going"));
+  if (isFavorite(e)) sub.append(el("span", "badge fav-badge", "♥"));
+  if (isNew(e) && state.tab !== "foryou") sub.append(el("span", "badge new-badge", "New"));
   if (e.status === "gone") sub.append(el("span", "badge", "no longer listed"));
-  what.append(title, sub);
-  if (state.view === "foryou" && state.reasons.get(e.id)) what.append(el("div", "reason", state.reasons.get(e.id)));
+  what.append(sub);
+  const reason = state.tab === "foryou" && group.map((x) => state.reasons.get(x.id)).find(Boolean);
+  if (reason) what.append(el("div", "reason", reason));
 
-  const acts = el("div", "acts");
-  if (state.view !== "history") {
-    const star = el("button", "icon" + (flag.star ? " on" : ""), flag.star ? "★" : "☆");
-    star.title = flag.star ? "Unstar" : "Star";
-    star.setAttribute("aria-label", star.title);
-    star.onclick = () => setFlag(e.id, { star: !flag.star });
-    acts.append(star);
-  }
-  const gcal = el("a", "icon", "+");
-  gcal.href = googleLink(e); gcal.target = "_blank"; gcal.rel = "noopener";
-  gcal.title = "Add to Google Calendar"; gcal.setAttribute("aria-label", gcal.title);
-  const more = el("button", "icon", "⋯");
-  more.title = "More"; more.setAttribute("aria-label", "More options");
-  acts.append(gcal, more);
-
-  const panel = el("div", "panel");
-  panel.hidden = !state.open.has(e.id);
-  panel.append(el("div", "full-venue", e.venue));
-  if (away !== null && walkText(away)) panel.append(el("div", "", `${milesText(away)} from home, ${walkText(away)}`));
-  if (e.details) panel.append(el("div", "details", e.details));
-  const buttons = el("div", "buttons");
-  if (state.view !== "history") {
-    const going = el("button", flag.going ? "on" : "", flag.going ? "✓ Going" : "Going?");
-    going.onclick = () => setFlag(e.id, { going: !flag.going });
-    buttons.append(going, favMenu(e, series), hideMenu(e, flag, series));
-  }
-  const ics = el("button", "", "Download .ics");
-  ics.onclick = () => downloadIcs(e);
-  const link = el("a", "", "Event page ↗");
-  link.href = e.url; link.target = "_blank"; link.rel = "noopener";
-  const route = el("a", "", "Directions ↗");
-  route.href = directionsLink(e); route.target = "_blank"; route.rel = "noopener";
-  route.title = state.home ? "Transit directions from home" : "Directions (set a home address to start from home)";
-  buttons.append(route, ics, link);
-  panel.append(buttons);
-  more.onclick = () => {
-    panel.hidden = !panel.hidden;
-    panel.hidden ? state.open.delete(e.id) : state.open.add(e.id);
+  const star = el("button", "icon star" + (starred ? " on" : ""), starred ? "★" : "☆");
+  star.type = "button";
+  star.title = starred ? "Unstar" : "Star";
+  star.setAttribute("aria-label", `${star.title} ${e.title}`);
+  star.onclick = (event) => {
+    event.stopPropagation();
+    if (starred) group.forEach((x, i) => flags[i].star && setFlag(x.id, { star: false }));
+    else setFlag(e.id, { star: true });
   };
 
-  r.append(what, acts, panel);
+  const areaCol = el("div", "area-col");
+  areaCol.append(el("span", "", e.neighborhood || e.city || ""));
+  if (e.neighborhood && e.city) areaCol.append(el("span", "small", e.city));
+  if (away !== null) areaCol.append(el("span", "small", `${milesText(away)}${walkText(away) ? " · " + walkText(away) : ""}`));
+
+  r.append(whenCell(group), cat, what, areaCol, star);
   return r;
 }
 
-// "♡ Favorite ▾": the series and/or the venue.
+// One section per day; the same show twice in a night is one row with both times.
+function dayHeading(day) {
+  const long = new Date(day + "T12:00:00Z").toLocaleDateString("en-US", {
+    weekday: "long", month: "short", day: "numeric", timeZone: "UTC",
+    ...(day.slice(0, 4) !== today().slice(0, 4) ? { year: "numeric" } : {}),
+  });
+  if (day === today()) return ["Today", long];
+  if (day === addDays(today(), 1)) return ["Tomorrow", long];
+  return ["", long];
+}
+
+function days(items, { more, reverse = false, anchor = false } = {}) {
+  const t = today();
+  const byDay = new Map();
+  for (const e of items) {
+    const day = state.tab === "mine" && state.mineShowsPast ? firstDay(e) : (firstDay(e) < t ? t : firstDay(e));
+    if (!byDay.has(day)) byDay.set(day, new Map());
+    const groups = byDay.get(day);
+    const key = e.all_day ? e.id : seriesKey(e);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(e);
+  }
+  const order = [...byDay.keys()].sort();
+  if (reverse) order.reverse();
+  return order.map((day) => {
+    const section = el("section", "day");
+    if (anchor) section.dataset.day = day;
+    const head = el("h3", "day-head" + (day === t ? " is-today" : ""));
+    const [name, long] = dayHeading(day);
+    if (name) head.append(el("span", "day-name", name));
+    head.append(el("span", "day-long", long));
+    section.append(head, ...[...byDay.get(day).values()].map((group) => row(group, more)));
+    return section;
+  });
+}
+
+function block(title, note, items, options = {}) {
+  const wrap = el("section", "block");
+  const head = el("h2", "block-head", title);
+  if (items.length) head.append(el("span", "block-count", String(items.length)));
+  wrap.append(head);
+  if (!items.length) { wrap.append(el("p", "block-empty", note)); return wrap; }
+  const { items: kept, more } = options.collapse ? collapse(items) : { items, more: new Map() };
+  wrap.append(...days(kept, { more, reverse: options.reverse }));
+  return wrap;
+}
+
+// ------------------------------------------------------------- details
+
+function eventById(id) {
+  return state.events.find((x) => x.id === id) || state.history.find((x) => x.id === id);
+}
+
+function openDetail(ids, index) {
+  state.detail = { ids, index };
+  renderDetail();
+  if (!$("detail").open) $("detail").showModal();
+  $("detailBody").querySelector(".detail-title")?.focus();
+}
+
+function renderDetail() {
+  if (!state.detail) return;
+  const { ids, index } = state.detail;
+  const e = eventById(ids[index]);
+  if (!e) { $("detail").close(); return; }
+  const flag = state.flags[e.id] || {};
+  const past = !e.all_day && new Date(e.start).getTime() < Date.now() - 30 * 60e3;
+  const body = $("detailBody");
+  body.style.setProperty("--cat", colorOf(e.category));
+
+  const top = el("div", "sheet-head");
+  const tag = el("span", "tag", e.category_name);
+  const close = el("button", "close", "✕");
+  close.type = "button"; close.setAttribute("aria-label", "Close");
+  close.onclick = () => $("detail").close();
+  top.append(tag, close);
+
+  const title = el("h2", "detail-title", e.title);
+  title.tabIndex = -1; // focused on open, instead of the ✕ button
+  const when = el("p", "detail-when");
+  const [name, long] = dayHeading(firstDay(e));
+  if (e.all_day) {
+    when.textContent = e.end && e.end.slice(0, 10) !== firstDay(e)
+      ? `${shortDate(firstDay(e))} – ${shortDate(e.end.slice(0, 10))} · times on the event page`
+      : `${name || long} · all day`;
+  } else when.textContent = `${name ? name + ", " : ""}${long} · ${timeText(e)}`;
+
+  const parts = [top, title, when];
+  if (ids.length > 1) {
+    const times = el("div", "time-choices");
+    ids.forEach((id, i) => {
+      const x = eventById(id);
+      const b = el("button", i === index ? "on" : "", timeText(x));
+      b.type = "button";
+      b.onclick = () => { state.detail.index = i; renderDetail(); };
+      times.append(b);
+    });
+    parts.push(times);
+  }
+
+  const where = el("div", "detail-where");
+  where.append(el("strong", "", venueName(e)));
+  const address = e.venue.split(",").slice(1).join(",").trim();
+  if (address) where.append(el("span", "", address));
+  const facts = [areaText(e)];
+  const away = distance(e);
+  if (away !== null) facts.push(`${milesText(away)} from home${walkText(away) ? ", " + walkText(away) : ""}`);
+  where.append(el("span", "muted", facts.filter(Boolean).join(" · ")));
+  parts.push(where);
+
+  const series = state.series.get(seriesKey(e));
+  const notes = [];
+  if (series) notes.push(`↻ ${series.label}`);
+  if (isFavorite(e)) notes.push(favoriteWhy(e) === "series" ? "♥ Favorite series" : "♥ Favorite venue");
+  if (state.reasons.get(e.id)) notes.push(state.reasons.get(e.id));
+  if (isNew(e)) notes.push("New this week");
+  if (e.status === "gone") notes.push("No longer listed by the venue");
+  if (notes.length) parts.push(el("p", "detail-notes", notes.join(" · ")));
+  if (e.details) parts.push(el("p", "detail-text", e.details));
+
+  const main = el("div", "detail-actions");
+  if (!past) {
+    const going = el("button", "action" + (flag.going ? " on" : ""), flag.going ? "✓ Going" : "Going");
+    going.type = "button";
+    going.onclick = () => setFlag(e.id, { going: !flag.going });
+    const star = el("button", "action" + (flag.star ? " on" : ""), flag.star ? "★ Starred" : "☆ Star");
+    star.type = "button";
+    star.onclick = () => setFlag(e.id, { star: !flag.star });
+    main.append(going, star);
+  }
+  const cal = dropdown("Add to calendar", false, "action");
+  cal.choice("Google Calendar", () => window.open(googleLink(e), "_blank", "noopener"));
+  cal.choice("Apple / Outlook (.ics file)", () => downloadIcs(e));
+  const route = el("a", "action", "Directions");
+  route.href = directionsLink(e); route.target = "_blank"; route.rel = "noopener";
+  main.append(cal.menu, route);
+  parts.push(main);
+
+  const more = el("div", "detail-more");
+  more.append(favMenu(e, series), hideMenu(e, flag, series));
+  const link = el("a", "link", "Event page ↗");
+  link.href = e.url; link.target = "_blank"; link.rel = "noopener";
+  more.append(link);
+  parts.push(more);
+  body.replaceChildren(...parts);
+}
+
+// "♡ Favorite": the series and/or the venue.
 function favMenu(e, series) {
   const venue = venueName(e), key = seriesKey(e);
   const seriesOn = state.favSeries.has(key), venueOn = state.favVenues.has(venue);
-  const { menu, choice } = dropdown(seriesOn || venueOn ? "♥ Favorite ▾" : "♡ Favorite ▾", seriesOn || venueOn);
-  if (series) choice(seriesOn ? "Unfavorite this series" : `Favorite this series (${series.label.toLowerCase()})`,
+  const { menu, choice } = dropdown(seriesOn || venueOn ? "♥ Favorite" : "♡ Favorite", seriesOn || venueOn);
+  choice(seriesOn ? "Unfavorite this show" : series ? `Favorite this show (${series.label.toLowerCase()})` : "Favorite this show (and future dates)",
     () => toggleFavorite("series", key));
-  else choice(seriesOn ? "Unfavorite this show" : "Favorite this show (and any future dates)", () => toggleFavorite("series", key));
   choice(venueOn ? `Unfavorite ${venue}` : `Favorite everything at ${venue}`, () => toggleFavorite("venue", venue));
   return menu;
 }
 
-// A small button-and-list menu (shares the Hide menu's look).
-function dropdown(text, on) {
+function hideMenu(e, flag, series) {
+  const venue = venueName(e), key = seriesKey(e);
+  const seriesOff = state.hiddenSeries.has(key), venueOff = state.hiddenVenues.has(venue);
+  const { menu, choice } = dropdown(flag.hide || seriesOff || venueOff ? "Hidden" : "Hide", flag.hide || seriesOff || venueOff);
+  choice(flag.hide ? "Unhide this event" : "Hide this event", () => setFlag(e.id, { hide: !flag.hide }));
+  if (series) choice(seriesOff ? "Unhide this series" : `Hide this series (${series.label.toLowerCase()})`, () => toggleHidden("series", key));
+  choice(venueOff ? `Unhide all from ${venue}` : `Hide all from ${venue}`, () => toggleHidden("venue", venue));
+  return menu;
+}
+
+// A small button-and-list menu.
+function dropdown(text, on, buttonClass = "small-button") {
   const menu = el("div", "hide-menu" + (on ? " on" : ""));
-  const toggle = el("button", "menu-toggle", text);
+  const toggle = el("button", `menu-toggle ${buttonClass}`, text + " ▾");
   toggle.type = "button";
   toggle.setAttribute("aria-haspopup", "menu");
   toggle.setAttribute("aria-expanded", "false");
@@ -749,7 +962,7 @@ function dropdown(text, on) {
   list.setAttribute("role", "menu");
   list.hidden = true;
   const setOpen = (open) => { list.hidden = !open; toggle.setAttribute("aria-expanded", String(open)); };
-  toggle.onclick = () => setOpen(list.hidden);
+  toggle.onclick = (event) => { event.stopPropagation(); closeMenus(menu); setOpen(list.hidden); };
   menu.close = () => setOpen(false);
   const choice = (label, act) => {
     const b = el("button", "", label);
@@ -762,55 +975,220 @@ function dropdown(text, on) {
   return { menu, choice };
 }
 
-// One "Hide ▾" menu for the three ways to hide; each turns into "Unhide …" once used.
-function hideMenu(e, flag, series) {
-  const venue = venueName(e), key = seriesKey(e);
-  const seriesOff = state.hiddenSeries.has(key), venueOff = state.hiddenVenues.has(venue);
-  const anyOff = flag.hide || seriesOff || venueOff;
-  const menu = el("div", "hide-menu" + (anyOff ? " on" : ""));
-  const toggle = el("button", "menu-toggle", anyOff ? "Hidden ▾" : "Hide ▾");
-  toggle.type = "button";
-  toggle.setAttribute("aria-haspopup", "menu");
-  toggle.setAttribute("aria-expanded", "false");
-  const list = el("div", "menu-list");
-  list.setAttribute("role", "menu");
-  list.hidden = true;
-  const setOpen = (open) => { list.hidden = !open; toggle.setAttribute("aria-expanded", String(open)); };
-  toggle.onclick = () => setOpen(list.hidden);
-  menu.close = () => setOpen(false);
-  const choice = (text, act) => {
-    const b = el("button", "", text);
-    b.type = "button";
-    b.setAttribute("role", "menuitem");
-    b.onclick = () => { setOpen(false); act(); };
-    list.append(b);
-  };
-  choice(flag.hide ? "Unhide this event" : "Hide this event", () => setFlag(e.id, { hide: !flag.hide }));
-  if (series) choice(seriesOff ? "Unhide this series" : `Hide this series (${series.label.toLowerCase()})`,
-    () => toggleHidden("series", key));
-  choice(venueOff ? `Unhide all from ${venue}` : `Hide all from ${venue}`, () => toggleHidden("venue", venue));
-  menu.append(toggle, list);
-  return menu;
+function closeMenus(except) {
+  for (const m of document.querySelectorAll(".hide-menu")) if (m !== except && m.close) m.close();
 }
-
-// Close an open Hide menu when tapping elsewhere.
 document.addEventListener("click", (event) => {
-  for (const m of document.querySelectorAll(".hide-menu")) if (!m.contains(event.target)) m.close();
+  for (const m of document.querySelectorAll(".hide-menu")) if (!m.contains(event.target) && m.close) m.close();
 });
 
-function dayLabel(day) {
-  const label = el("div", "day-label");
-  const date = new Date(day + "T12:00:00Z");
-  const long = date.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
-  const short = date.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
-  const name = day === today() ? "Today" : day === addDays(today(), 1) ? "Tomorrow" : null;
-  const nameEl = el("span", "day-name");
-  nameEl.append(el("span", "long", name || long), el("span", "short", name === "Tomorrow" ? "Tmrw" : name || short));
-  label.append(nameEl,
-    el("span", "day-date", date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })));
-  if (day === today()) label.classList.add("is-today");
-  return label;
+// ------------------------------------------------------------- week strip
+
+function buildWeek() {
+  const show = state.tab === "all";
+  $("week").hidden = !show;
+  if (!show) return;
+  const present = new Set([...document.querySelectorAll("#list .day[data-day]")].map((s) => s.dataset.day));
+  const t = today();
+  const buttons = [];
+  for (let i = 0; i < 14; i++) {
+    const day = addDays(t, i);
+    const d = new Date(day + "T12:00:00Z");
+    const b = el("button", "wk" + (present.has(day) ? "" : " empty"));
+    b.type = "button";
+    b.dataset.day = day;
+    b.append(el("span", "wk-name", i === 0 ? "Today" : d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })),
+      el("span", "wk-num", String(d.getUTCDate())));
+    b.setAttribute("aria-label", d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" }));
+    b.onclick = () => jumpTo(day);
+    buttons.push(b);
+  }
+  $("week").replaceChildren(...buttons);
+  markWeek();
 }
+
+function jumpTo(day) {
+  const sections = [...document.querySelectorAll("#list .day[data-day]")];
+  const target = sections.find((s) => s.dataset.day >= day);
+  if (!target) return;
+  window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - $("top").offsetHeight + 1, behavior: "smooth" });
+}
+
+// Highlight the day at the top of the list as you scroll.
+function markWeek() {
+  if (state.tab !== "all") return;
+  const line = $("top").getBoundingClientRect().bottom + 4;
+  let current = today();
+  for (const s of document.querySelectorAll("#list .day[data-day]")) {
+    if (s.getBoundingClientRect().top <= line) current = s.dataset.day; else break;
+  }
+  for (const b of $("week").children) b.classList.toggle("on", b.dataset.day === current);
+  const on = $("week").querySelector(".on");
+  if (on) {
+    const strip = $("week");
+    const left = on.offsetLeft - strip.offsetLeft;
+    if (left < strip.scrollLeft || left + on.offsetWidth > strip.scrollLeft + strip.clientWidth) {
+      strip.scrollTo({ left: left - 8, behavior: "smooth" });
+    }
+  }
+}
+let scrollQueued = false;
+window.addEventListener("scroll", () => {
+  if (scrollQueued) return;
+  scrollQueued = true;
+  requestAnimationFrame(() => { scrollQueued = false; markWeek(); });
+}, { passive: true });
+
+// --------------------------------------------------------------- render
+
+function shortDay(day) {
+  return new Date(day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+function showVenue(name) {
+  state.search = name;
+  $("search").value = name;
+  setTab("all");
+  window.scrollTo(0, 0);
+}
+
+function render() {
+  showPills();
+  const list = $("list");
+  if (state.tab === "venues") {
+    renderVenues(state.events.filter((e) => passesFilters(e, { keepHidden: true })));
+    buildWeek();
+    return;
+  }
+  const shown = state.events.filter((e) => passesFilters(e));
+  let content = [];
+  if (state.tab === "all") {
+    const { items, more } = collapse(shown);
+    content = days(items, { more, anchor: true });
+    setStatus(items.length ? "" : (state.events.length ? "No events match. Try removing a filter." : ""));
+  } else if (state.tab === "foryou") {
+    suggest();
+    const fresh = shown.filter(isNew);
+    const picks = shown.filter((e) => state.reasons.has(e.id) && !isNew(e));
+    content = [
+      block("New this week", "Nothing new in the past week.", fresh, { collapse: true }),
+      block("Suggested for you", "Star or favorite a few things, or mark them Going, and suggestions show up here.", picks),
+    ];
+    setStatus("");
+  } else if (state.tab === "mine") {
+    const flagOf = (e) => state.flags[e.id] || {};
+    const going = shown.filter((e) => flagOf(e).going);
+    const starred = shown.filter((e) => flagOf(e).star && !flagOf(e).going);
+    const favs = shown.filter((e) => isFavorite(e) && !flagOf(e).star && !flagOf(e).going);
+    const past = state.history.filter((e) => passesFilters(e, { history: true }));
+    content = [
+      block("Going", "Open an event and tap Going.", going),
+      block("Starred", "Tap ☆ on an event to keep it here.", starred),
+      block("Favorites", "Open an event and use Favorite for a show or venue, or ♡ a venue in the Venues tab.", favs, { collapse: true }),
+    ];
+    state.mineShowsPast = true;
+    content.push(block("Been to", "Events you marked Going show up here afterwards.", past, { reverse: true }));
+    state.mineShowsPast = false;
+    setStatus("");
+  }
+  list.replaceChildren(...content);
+  buildWeek();
+  if ($("detail").open) renderDetail();
+}
+
+// Keep the pinned day headings just under the header, whatever its height.
+function trackHeader() {
+  const set = () => document.documentElement.style.setProperty("--head", $("top").offsetHeight + "px");
+  new ResizeObserver(set).observe($("top"));
+  set();
+}
+
+// ------------------------------------------------------------ controls
+
+async function setTab(tab) {
+  state.tab = tab;
+  for (const b of $("views").children) b.classList.toggle("on", b.dataset.view === tab);
+  if (tab === "mine" && !state.historyLoaded) {
+    try { state.history = (await api("/api/history")).events; state.historyLoaded = true; }
+    catch (error) { setStatus(error.message); }
+  }
+  render();
+}
+$("views").onclick = (event) => {
+  const button = event.target.closest("button");
+  if (button) { setTab(button.dataset.view); window.scrollTo(0, 0); }
+};
+
+// Filter sheet
+function syncFilterSheet() {
+  for (const b of $("dateSeg").children) b.classList.toggle("on", b.dataset.v === state.date);
+  for (const b of $("timeSeg").children) b.classList.toggle("on", b.dataset.v === state.time);
+  $("dateRange").hidden = state.date !== "custom";
+  $("timeRange").hidden = state.time !== "custom";
+  $("areaFilter").value = state.area;
+  $("distance").value = state.maxMiles ? String(state.maxMiles) : "";
+  $("distance").disabled = !state.home;
+  $("distanceHint").hidden = Boolean(state.home);
+  $("nextOnly").checked = state.nextOnly;
+  $("showHidden").checked = state.showHidden;
+}
+function countLabel() {
+  const n = state.events.filter((e) => passesFilters(e)).length;
+  $("filtersDone").textContent = `Show ${n} event${n === 1 ? "" : "s"}`;
+}
+const filtersChanged = () => { syncFilterSheet(); render(); countLabel(); };
+$("filtersButton").onclick = () => {
+  syncFilterSheet(); countLabel();
+  $("filterSheet").showModal();
+  $("filterSheet").querySelector("h2").focus();
+};
+$("dateSeg").onclick = (event) => {
+  const b = event.target.closest("button"); if (!b) return;
+  state.date = b.dataset.v;
+  if (state.date === "custom" && !state.dateFrom) {
+    $("dateFrom").value = state.dateFrom = today();
+    $("dateTo").value = state.dateTo = addDays(today(), 6);
+  }
+  filtersChanged();
+};
+$("timeSeg").onclick = (event) => {
+  const b = event.target.closest("button"); if (!b) return;
+  state.time = b.dataset.v;
+  filtersChanged();
+};
+$("dateFrom").onchange = (event) => { state.dateFrom = event.target.value; filtersChanged(); };
+$("dateTo").onchange = (event) => { state.dateTo = event.target.value; filtersChanged(); };
+const clock = (value) => { const [h, m] = value.split(":").map(Number); return h * 60 + m; };
+$("timeFrom").onchange = (event) => { if (event.target.value) { state.timeFrom = clock(event.target.value); filtersChanged(); } };
+$("timeTo").onchange = (event) => { if (event.target.value) { state.timeTo = clock(event.target.value); filtersChanged(); } };
+$("areaFilter").onchange = (event) => { state.area = event.target.value; filtersChanged(); };
+$("distance").onchange = (event) => { state.maxMiles = Number(event.target.value) || 0; filtersChanged(); };
+$("nextOnly").onchange = (event) => {
+  state.nextOnly = event.target.checked;
+  localStorage.setItem("nextOnly", state.nextOnly ? "1" : "0");
+  filtersChanged();
+};
+$("showHidden").onchange = (event) => { state.showHidden = event.target.checked; filtersChanged(); };
+$("clearFilters").onclick = () => { clearFilters(); countLabel(); };
+
+// Sheets close with ✕, Done, Escape, or a tap outside.
+for (const sheet of [$("filterSheet"), $("detail")]) {
+  sheet.addEventListener("click", (event) => {
+    if (event.target === sheet || event.target.closest("[data-close]")) sheet.close();
+  });
+}
+$("detail").addEventListener("close", () => { state.detail = null; });
+
+// Account menu
+(function accountMenu() {
+  const menu = $("accountMenu"), toggle = $("accountButton"), list = menu.querySelector(".menu-list");
+  const setOpen = (open) => { list.hidden = !open; toggle.setAttribute("aria-expanded", String(open)); };
+  toggle.onclick = (event) => { event.stopPropagation(); closeMenus(menu); setOpen(list.hidden); };
+  menu.close = () => setOpen(false);
+  for (const b of list.querySelectorAll("button")) b.addEventListener("click", () => setOpen(false));
+})();
+
+$("search").oninput = (event) => { state.search = event.target.value; render(); };
 
 // ---------------------------------------------------------- suggestions
 
@@ -943,7 +1321,7 @@ function renderVenues(items) {
     grid.append(tr);
   }
   const intro = el("section", "venues-intro");
-  intro.append(el("p", "venues-note", "Venues with upcoming events, by type. Empty cells are possible gaps; filters above still apply. Pick a venue to see its events."),
+  intro.append(el("p", "venues-note", "Venues with upcoming events, by type. Empty cells are possible gaps; filters still apply. Pick a venue to see its events."),
     grid);
 
   const sections = order.filter((k) => byCat.get(k).size).map((key) => {
@@ -982,93 +1360,7 @@ function renderVenues(items) {
   setStatus(items.length ? "" : "No venues match these filters.");
 }
 
-function shortDay(day) {
-  return new Date(day + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-}
 
-function showVenue(name) {
-  state.search = name;
-  $("search").value = name;
-  state.view = "upcoming";
-  for (const b of $("views").children) b.classList.toggle("on", b.dataset.view === "upcoming");
-  render();
-  window.scrollTo(0, 0);
-}
-
-function render() {
-  if (state.view === "foryou") suggest();
-  const items = visible();
-  if (state.view === "venues") { renderVenues(items); return; }
-  const groups = new Map();
-  const t = today();
-  for (const e of items) {
-    const day = state.view === "history" ? firstDay(e) : (firstDay(e) < t ? t : firstDay(e));
-    if (!groups.has(day)) groups.set(day, []);
-    groups.get(day).push(e);
-  }
-  const days = [...groups.keys()].sort();
-  if (state.view === "history") days.reverse();
-  $("list").replaceChildren(...days.map((day) => {
-    const section = el("section", "day");
-    const rows = el("div", "rows");
-    rows.append(...groups.get(day).map(row));
-    section.append(dayLabel(day), rows);
-    return section;
-  }));
-  const empty = {
-    new: "Nothing new this week.", starred: "No starred events yet.", history: "Nothing marked as going yet.",
-    foryou: "Star or favorite a few things (or mark them going) and suggestions will show up here.",
-    favorites: "No favorites yet. Use ⋯ → Favorite on an event, or ♡ next to a venue in the Venues tab.",
-  };
-  setStatus(items.length ? "" : (empty[state.view] || "No matching events."));
-}
-
-// Keep the pinned day labels just under the header, whatever its height.
-function trackHeader() {
-  const set = () => document.documentElement.style.setProperty("--head", $("top").offsetHeight + "px");
-  new ResizeObserver(set).observe($("top"));
-  set();
-}
-
-// ------------------------------------------------------------ controls
-
-$("views").onclick = async (event) => {
-  const button = event.target.closest("button");
-  if (!button) return;
-  state.view = button.dataset.view;
-  for (const b of $("views").children) b.classList.toggle("on", b === button);
-  if (state.view === "history") {
-    try { state.history = (await api("/api/history")).events; } catch (error) { setStatus(error.message); return; }
-  }
-  render();
-};
-$("nextOnly").checked = state.nextOnly;
-$("nextOnly").onchange = (event) => {
-  state.nextOnly = event.target.checked;
-  localStorage.setItem("nextOnly", state.nextOnly ? "1" : "0");
-  render();
-};
-$("distance").onchange = (event) => { state.maxMiles = Number(event.target.value) || 0; render(); };
-$("dateFilter").onchange = (event) => {
-  state.date = event.target.value;
-  $("dateRange").hidden = state.date !== "custom";
-  if (state.date === "custom" && !$("dateFrom").value) {
-    $("dateFrom").value = state.dateFrom = today();
-    $("dateTo").value = state.dateTo = addDays(today(), 6);
-  }
-  render();
-};
-$("dateFrom").onchange = (event) => { state.dateFrom = event.target.value; render(); };
-$("dateTo").onchange = (event) => { state.dateTo = event.target.value; render(); };
-$("timeFilter").onchange = (event) => {
-  state.time = event.target.value;
-  $("timeRange").hidden = state.time !== "custom";
-  render();
-};
-const clock = (value) => { const [h, m] = value.split(":").map(Number); return h * 60 + m; };
-$("timeFrom").onchange = (event) => { if (event.target.value) { state.timeFrom = clock(event.target.value); render(); } };
-$("timeTo").onchange = (event) => { if (event.target.value) { state.timeTo = clock(event.target.value); render(); } };
-$("areaFilter").onchange = (event) => { state.area = event.target.value; render(); };
 async function savePrefs(change, message) {
   try {
     applySettings(await send("/api/profile", "PUT", change));
@@ -1114,16 +1406,19 @@ $("homeButton").onclick = () => {
   $("homeClear").hidden = !state.home;
   $("homeDialog").showModal();
 };
-$("homeForm").onsubmit = (event) => { event.preventDefault(); const a = $("homeInput").value.trim(); if (a) saveHome(a); };
-$("homeClear").onclick = () => saveHome("");
-$("homeCancel").onclick = () => $("homeDialog").close();
-$("openSources").onclick = async () => {
-  $("homeDialog").close();
+const openSources = async () => {
+  if ($("homeDialog").open) $("homeDialog").close();
   say("");
   $("sourcesDialog").showModal();
   try { await loadSources(); } catch (error) { say(error.message); }
 };
+$("openSources").onclick = openSources;
+$("openSourcesMenu").onclick = openSources;
+$("signOutMenu").onclick = () => $("signOut").click();
+$("homeCancel").onclick = () => $("homeDialog").close();
 $("sourcesDone").onclick = () => $("sourcesDialog").close();
+$("homeForm").onsubmit = (event) => { event.preventDefault(); const a = $("homeInput").value.trim(); if (a) saveHome(a); };
+$("homeClear").onclick = () => saveHome("");
 $("checkForm").onsubmit = checkPage;
 $("addSource").onclick = addChecked;
 $("saveReminder").onclick = async () => {
@@ -1138,8 +1433,6 @@ $("reminderForm").onsubmit = async (event) => {
   const text = $("reminderText").value.trim();
   if (text && await saveReminder({ note: text })) $("reminderText").value = "";
 };
-$("search").oninput = (event) => { state.search = event.target.value; render(); };
-$("showHidden").onchange = (event) => { state.showHidden = event.target.checked; render(); };
 
 trackHeader();
 (async function start() {
@@ -1147,7 +1440,9 @@ trackHeader();
   const config = await (await fetch("/api/config")).json();
   state.dev = config.dev;
   $("signOut").hidden = config.dev;
-  if (config.dev) { $("who").textContent = "local test mode"; return load(); }
+  $("signOutMenu").hidden = config.dev;
+  if (config.dev) return load();
   loadGoogle(config.client_id);
   if (state.token) load();
+  else $("list").replaceChildren();
 })();

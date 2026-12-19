@@ -8,64 +8,33 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top" id="top">
-  <div class="bar">
-    <h1>Going Out</h1>
-    <button id="homeButton" class="home-button" type="button" hidden>Settings</button>
-    <span id="who" class="who"></span>
-  </div>
-  <nav class="views" id="views" aria-label="Views">
-    <button data-view="upcoming" class="on">All upcoming</button>
-    <button data-view="favorites">♥ Favorites</button>
-    <button data-view="weekend">This weekend</button>
-    <button data-view="new">New</button>
-    <button data-view="foryou">For you</button>
-    <button data-view="starred">Starred</button>
-    <button data-view="history">Been to</button>
-    <button data-view="venues">Venues</button>
-  </nav>
-  <div class="filters">
-    <input id="search" type="search" placeholder="Search shows, venues…" autocomplete="off">
-    <div class="chips" id="chips" aria-label="Categories"></div>
-    <div class="options">
-      <select id="dateFilter" aria-label="Date">
-        <option value="">Any date</option>
-        <option value="today">Today</option>
-        <option value="tomorrow">Tomorrow</option>
-        <option value="7">Next 7 days</option>
-        <option value="30">Next 30 days</option>
-        <option value="weeknights">Weeknights (Mon–Thu)</option>
-        <option value="weekends">Fri–Sun</option>
-        <option value="custom">Choose dates…</option>
-      </select>
-      <span class="range" id="dateRange" hidden>
-        <input type="date" id="dateFrom" aria-label="From date"> to
-        <input type="date" id="dateTo" aria-label="To date">
-      </span>
-      <select id="timeFilter" aria-label="Start time">
-        <option value="">Any time</option>
-        <option value="0-1020">Daytime (before 5 PM)</option>
-        <option value="1020-1200">Evening (5–8 PM)</option>
-        <option value="1200-1440">Late (8 PM or later)</option>
-        <option value="custom">Choose times…</option>
-      </select>
-      <span class="range" id="timeRange" hidden>
-        starts <input type="time" id="timeFrom" aria-label="Starts at or after" value="18:00"> to
-        <input type="time" id="timeTo" aria-label="Starts at or before" value="21:00">
-      </span>
-      <select id="areaFilter" aria-label="Area"><option value="">Any area</option></select>
-      <label class="hidden-toggle"><input type="checkbox" id="nextOnly"> Next date only for repeats</label>
-      <label class="hidden-toggle"><input type="checkbox" id="showHidden"> Show hidden</label>
-      <select id="distance" aria-label="Distance from home" hidden>
-        <option value="">Any distance</option>
-        <option value="1">Within 1 mi</option>
-        <option value="2">Within 2 mi</option>
-        <option value="3">Within 3 mi</option>
-        <option value="5">Within 5 mi</option>
-        <option value="10">Within 10 mi</option>
-      </select>
+<div class="masthead">
+  <h1>Going Out</h1>
+  <div class="hide-menu account" id="accountMenu" hidden>
+    <button type="button" class="avatar menu-toggle" id="accountButton" aria-haspopup="menu" aria-expanded="false" aria-label="Account and settings"></button>
+    <div class="menu-list right" role="menu" hidden>
+      <div class="menu-who" id="who"></div>
+      <button type="button" role="menuitem" id="homeButton">Settings</button>
+      <button type="button" role="menuitem" id="openSourcesMenu">Add a source…</button>
+      <button type="button" role="menuitem" id="signOutMenu">Sign out</button>
     </div>
   </div>
+</div>
+
+<header class="top" id="top">
+  <nav class="tabs" id="views" aria-label="Views">
+    <button data-view="all" class="on">All</button>
+    <button data-view="foryou">For you</button>
+    <button data-view="mine">Mine</button>
+    <button data-view="venues">Venues</button>
+  </nav>
+  <div class="searchrow">
+    <input id="search" type="search" placeholder="Search shows, venues, neighborhoods…" autocomplete="off">
+    <button type="button" id="filtersButton" class="filters-button">Filters<span id="filterCount" class="count" hidden></span></button>
+  </div>
+  <div class="chips" id="chips" aria-label="Categories"></div>
+  <div class="pills" id="pills" hidden></div>
+  <div class="week" id="week" aria-label="Jump to a day"></div>
 </header>
 
 <main id="main">
@@ -73,9 +42,54 @@
     <p>Sign in to see your events.</p>
     <div id="gbutton"></div>
   </section>
-  <p id="status" class="status">Loading…</p>
-  <div id="list"></div>
+  <p id="status" class="status" hidden></p>
+  <div id="list">
+    <div class="skeleton" aria-label="Loading"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
 </main>
+
+<dialog id="filterSheet" class="sheet filter-sheet">
+  <div class="sheet-head"><h2 tabindex="-1">Filters</h2><button type="button" class="close" data-close aria-label="Close">✕</button></div>
+  <h3>Date</h3>
+  <div class="seg" id="dateSeg">
+    <button data-v="">Any</button><button data-v="today">Today</button><button data-v="tomorrow">Tomorrow</button>
+    <button data-v="weekend">This weekend</button><button data-v="7">Next 7 days</button><button data-v="30">Next 30 days</button>
+    <button data-v="weeknights">Weeknights</button><button data-v="weekends">Fri–Sun</button><button data-v="custom">Choose…</button>
+  </div>
+  <div class="range" id="dateRange" hidden>
+    <input type="date" id="dateFrom" aria-label="From date"> to <input type="date" id="dateTo" aria-label="To date">
+  </div>
+  <h3>Starts</h3>
+  <div class="seg" id="timeSeg">
+    <button data-v="">Any time</button><button data-v="0-1020">Before 5 PM</button>
+    <button data-v="1020-1200">5–8 PM</button><button data-v="1200-1440">8 PM or later</button><button data-v="custom">Choose…</button>
+  </div>
+  <div class="range" id="timeRange" hidden>
+    <input type="time" id="timeFrom" aria-label="Starts at or after" value="18:00"> to
+    <input type="time" id="timeTo" aria-label="Starts at or before" value="21:00">
+  </div>
+  <h3>Where</h3>
+  <div class="two-selects">
+    <select id="areaFilter" aria-label="Area"><option value="">Any area</option></select>
+    <select id="distance" aria-label="Distance from home">
+      <option value="">Any distance</option>
+      <option value="1">Within 1 mi</option><option value="2">Within 2 mi</option><option value="3">Within 3 mi</option>
+      <option value="5">Within 5 mi</option><option value="10">Within 10 mi</option>
+    </select>
+  </div>
+  <p class="hint" id="distanceHint" hidden>Set a home address in Settings to filter by distance.</p>
+  <h3>Show</h3>
+  <label class="check"><input type="checkbox" id="nextOnly"> Only the next date of repeating events</label>
+  <label class="check"><input type="checkbox" id="showHidden"> Things I've hidden</label>
+  <div class="sheet-foot">
+    <button type="button" id="clearFilters">Clear all</button>
+    <button type="button" id="filtersDone" class="primary" data-close>Show events</button>
+  </div>
+</dialog>
+
+<dialog id="detail" class="sheet detail-sheet" aria-label="Event details">
+  <div id="detailBody"></div>
+</dialog>
 
 <dialog id="homeDialog" class="home-dialog">
   <form id="homeForm" method="dialog">
@@ -88,10 +102,10 @@
       <button type="button" id="homeClear">Remove</button>
     </div>
     <h2 class="second">Favorite venues and series</h2>
-    <p id="favNone" class="hint">No favorites yet. Use ⋯ on an event, or ♡ in the Venues tab.</p>
+    <p id="favNone" class="hint">No favorites yet. Open an event and use Favorite, or ♡ a venue in the Venues tab.</p>
     <ul id="favList" class="hidden-list"></ul>
     <h2 class="second">Hidden venues and series</h2>
-    <p id="hiddenNone" class="hint">Nothing hidden. Use ⋯ on an event to hide a venue or every date of a series.</p>
+    <p id="hiddenNone" class="hint">Nothing hidden. Open an event and use Hide for a venue or every date of a series.</p>
     <ul id="hiddenList" class="hidden-list"></ul>
     <h2 class="second">Your calendar feed</h2>
     <p class="hint">Subscribe once: your starred and going events appear in your calendar and stay up to date, including time changes and cancellations. The link is private; anyone with it can see those events.</p>
