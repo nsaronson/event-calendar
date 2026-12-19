@@ -18,6 +18,8 @@ def load_keys() -> None:
     keys = read_keys()
     if keys.get("ticketmaster"):
         os.environ["TICKETMASTER_API_KEY"] = keys["ticketmaster"]
+    if keys.get("eventbrite"):
+        os.environ["EVENTBRITE_API_KEY"] = keys["eventbrite"]
 
 
 def summarise(results) -> str:

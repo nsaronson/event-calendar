@@ -230,7 +230,7 @@ def calendar_feed(token: str, events, flags) -> dict:
         item = stored.get(event_id) or ({"id": event_id, **flag["event"]} if flag.get("event") else None)
         if item and item["start"][:10] >= (now - timedelta(days=60)).date().isoformat():
             wanted.append(item)
-    body = ics.feed(sorted(wanted, key=lambda i: i["start"]), "Going Out", now)
+    body = ics.feed(sorted(wanted, key=lambda i: i["start"]), "Event Calendar", now)
     return {"statusCode": 200, "body": body, "headers": {
         "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "private, max-age=900"}}
 

@@ -223,6 +223,39 @@ class SmallClubTest(unittest.TestCase):
              ("Hamlet", "2027-03-04", "2027-03-07", "The Huntington Theatre, 264 Huntington Ave, Boston, MA")],
         )  # duplicates, streams and finished runs left out
 
+    def test_eventbrite_organizer_events(self):
+        def item(i, name, venue, start="2027-01-15T01:00:00Z", end="2027-01-15T04:00:00Z", **extra):
+            return {"id": i, "name": {"text": name}, "url": f"https://www.eventbrite.com/e/{i}?aff=x",
+                    "start": {"utc": start}, "end": {"utc": end}, "summary": "Doors at 7",
+                    "venue": {"name": venue, "address": {"address_1": "1 Main St", "city": "Cambridge",
+                                                         "latitude": "42.36", "longitude": "-71.1"}}, **extra}
+        pages = [
+            {"events": [item("1", "Band Night", "Hall - A"), item("2", "Online thing", "Hall - A", online_event=True)],
+             "pagination": {"has_more_items": True, "continuation": "abc"}},
+            {"events": [item("3", "Other Room", "Hall - B")], "pagination": {"has_more_items": False}},
+        ]
+        asked = []
+        def fake(url, headers=None):
+            asked.append((url, headers))
+            return pages[len(asked) - 1]
+        with patch.dict(os.environ, {"EVENTBRITE_API_KEY": "k"}), patch.object(sources, "fetch_json", fake):
+            found = sources.eventbrite("eb", {"organizer_id": "9", "venue_names": ["Hall - A"],
+                                              "rename": {"Hall - A": "Hall A"}}, WINDOW)
+        [e] = found
+        self.assertEqual((e.title, e.venue, e.url, e.geo, e.details, e.start.hour),
+                         ("Band Night", "Hall A, 1 Main St, Cambridge", "https://www.eventbrite.com/e/1",
+                          (42.36, -71.1), "Doors at 7", 1))
+        self.assertEqual(asked[0][1], {"Authorization": "Bearer k"})  # key in a header, not the URL
+        self.assertIn("continuation=abc", asked[1][0])
+        with patch.dict(os.environ, {"EVENTBRITE_API_KEY": ""}):
+            self.assertRaises(sources.Skip, sources.eventbrite, "eb", {"organizer_id": "9"}, WINDOW)
+
+    def test_weekly_on_several_days(self):
+        found = sources.weekly("pub", {"title": "Session", "days": {"monday": "20:00", "saturday": "16:00"},
+                                       "venue": "Pub", "url": "https://pub.example"}, Window(NOW, 13))
+        self.assertEqual(sorted((e.start.strftime("%a"), e.start.hour) for e in found),
+                         [("Mon", 20), ("Mon", 20), ("Sat", 16), ("Sat", 16)])
+
 
 class UnknownTimeTest(unittest.TestCase):
     def test_hidden_until_announced_but_runs_kept(self):

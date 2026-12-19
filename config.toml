@@ -2,7 +2,7 @@
 # Preview changes:  ./run.sh preview      Publish them:  ./scripts/deploy.sh
 
 horizon_days = 270            # how far ahead to look
-calendar_prefix = "Going Out: "
+calendar_prefix = "Event Calendar: "
 
 # Leave out events whose start time hasn't been announced (e.g. Red Sox games
 # months away). They appear automatically once a time is posted.
@@ -69,6 +69,10 @@ keywords = ["podcast", "podcasts", "true crime", "journalist", "lecture", "yoga"
 # Force a category when the keywords guess wrong (first match wins).
 [[overrides]]
 match = "jokers of magic"
+category = "other"
+
+[[overrides]]
+match = "collage night"
 category = "other"
 
 # ------------------------------------------------------------------- Sources
@@ -198,19 +202,38 @@ address = "738 Massachusetts Ave"
 category = "music"
 classify = true
 
-[sources.jungle-open-mic]
-type = "weekly"
-title = "Open Mic & Karaoke at The Jungle"
-weekday = "wednesday"
-time = "19:00"
-venue = "The Jungle, 6 Sanborn Ct, Somerville, MA"
-url = "https://www.thejunglemusicclub.com/open-mic"
-details = "Free. Open mic 7-10pm (music, comedy, poetry, dance; sign-up from 6pm), karaoke 10pm-1am"
-category = "other"
-horizon_days = 28
+# ----------------------------------------------- Eventbrite (needs your key)
+# organizer_id: from any of the venue's Eventbrite event pages (organizer link).
 
-# --------------------------------------------- Need your own Ticketmaster key
-# Skipped (existing events kept) until .secrets/keys.json has one.
+[sources.jungle]
+type = "eventbrite"
+organizer_id = "19911055529"
+category = "music"
+classify = true
+exclude = ["dummy", "private event"]   # the Jungle keeps template events on Eventbrite
+
+[sources.aeronaut]
+type = "eventbrite"
+organizer_id = "6684718757"
+category = "other"
+classify = true
+
+[sources.lamplighter]
+type = "eventbrite"
+organizer_id = "12408758507"           # both taprooms
+category = "other"
+classify = true
+rename = { "Lamplighter Brewing Co. - Broadway" = "Lamplighter Broadway (Central Square)", "Lamplighter Brewing Co. - CX" = "Lamplighter Cambridge Crossing" }
+
+[sources.druid]
+type = "weekly"
+title = "Live Irish music at The Druid"
+days = { monday = "20:00", wednesday = "20:00", thursday = "20:00", saturday = "16:00", sunday = "12:00" }
+venue = "The Druid, 1357 Cambridge St, Cambridge, MA"
+url = "https://druidpub.com/music"
+details = "Traditional sessions and live music, from the pub's own schedule"
+category = "music"
+horizon_days = 21
 
 [sources.celtics]
 type = "ticketmaster"

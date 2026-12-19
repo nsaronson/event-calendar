@@ -358,18 +358,23 @@ def at(day: date, clock: str | None) -> datetime | date:
 
 
 def weekly(name: str, settings: dict, window: Window) -> list[Event]:
-    """Something on the same night every week, typed into config.toml."""
+    """Something on the same night(s) every week, typed into config.toml.
+
+    Either weekday + time, or days = { monday = "20:00", saturday = "16:00" }.
+    """
+    days = settings.get("days") or {settings["weekday"]: settings.get("time")}
     return [
         Event(
             source=name,
             uid=day.isoformat(),
             title=settings["title"],
-            start=at(day, settings.get("time")),
+            start=at(day, clock),
             venue=settings["venue"],
             url=settings["url"],
             details=settings.get("details", ""),
         )
-        for day in weekly_dates(settings["weekday"], window)
+        for weekday, clock in days.items()
+        for day in weekly_dates(weekday, window)
     ]
 
 
@@ -769,7 +774,54 @@ def parse_huntington(name: str, page: str, window: Window) -> list[Event]:
     return events
 
 
+def eventbrite(name: str, settings: dict, window: Window) -> list[Event]:
+    """A venue's own events on Eventbrite, through Eventbrite's API with your key.
+
+    Settings: organizer_id (from any of their event pages), optional
+    venue_names to keep only some of the organizer's venues.
+    """
+    key = os.environ.get("EVENTBRITE_API_KEY")
+    if not key:
+        raise Skip("no Eventbrite key yet")
+    wanted = set(settings.get("venue_names", []))
+    events, token = [], ""
+    for _ in range(10):  # 50 per page
+        query = {"status": "live", "order_by": "start_asc", "expand": "venue",
+                 "start_date.range_end": (window.now + timedelta(days=window.days)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+        if token:
+            query["continuation"] = token
+        data = fetch_json(f"https://www.eventbriteapi.com/v3/organizers/{settings['organizer_id']}/events/?{urlencode(query)}",
+                          headers={"Authorization": f"Bearer {key}"})
+        for item in data.get("events", []):
+            venue = item.get("venue") or {}
+            if wanted and venue.get("name") not in wanted:
+                continue
+            if item.get("online_event") or item.get("listed") is False:
+                continue
+            start = datetime.fromisoformat(item["start"]["utc"].replace("Z", "+00:00"))
+            end = datetime.fromisoformat(item["end"]["utc"].replace("Z", "+00:00")) if item.get("end") else None
+            if end and end < window.now:
+                continue
+            address = (venue.get("address") or {}).get("address_1")
+            place = settings.get("rename", {}).get(venue.get("name"), venue.get("name") or settings.get("venue", ""))
+            lat, lon = (venue.get("address") or {}).get("latitude"), (venue.get("address") or {}).get("longitude")
+            events.append(Event(
+                source=name, uid=item["id"], title=clean(item["name"]["text"]),
+                start=start, end=end if end and end - start < timedelta(hours=12) else None,
+                venue=", ".join(p for p in (place, address, (venue.get("address") or {}).get("city")) if p),
+                url=item["url"].split("?")[0],
+                details=clean(item.get("summary") or "")[:300],
+                geo=(float(lat), float(lon)) if lat and lon else None,
+            ))
+        page = data.get("pagination", {})
+        if not page.get("has_more_items"):
+            break
+        token = page.get("continuation", "")
+    return events
+
+
 SOURCE_TYPES.update(
+    eventbrite=eventbrite,
     huntington=huntington,
     squarespace_events=squarespace_events,
     ticketweb_wordpress=ticketweb_wordpress,

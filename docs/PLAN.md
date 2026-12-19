@@ -130,9 +130,13 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-19 | Huntington: one entry per production from the public Plays and Events page | Performance times only come from its calendar data under /admin/, which robots.txt disallows |
 | 2026-12-19 | Not added: Bow Market (saved as a reminder) | Its calendar is an Events Calendar (eventscalendar.co) widget with no public feed; not worked around |
 | 2026-12-19 | Favorite venues and series, alongside per-event stars | Follow a place or a recurring night without starring each date |
+| 2026-12-19 | Eventbrite venues (Jungle, Aeronaut, Lamplighter both taprooms) through Eventbrite's API with my own key, by organizer | The official API is allowed; scraping eventbrite.com isn't |
+| 2026-12-19 | The Druid: weekly music nights from its own site's schedule | Its site has no dated calendar (the listings in its code are placeholders) |
+| 2026-12-19 | Not added: Trina's, Parlor Sports (no websites), Tall Order (no calendar), Remnant (not on Eventbrite under its own name); saved as reminders | Nothing public to read |
+| 2026-12-19 | Site renamed "Event Calendar"; UI redesigned (4 tabs, filter panel, details card) | |
 | 2026-12-18 | Suggestions computed in the browser from your stars and history | No extra data or services; explains every suggestion |
 | 2026-12-18 | Bruins switch to Ticketmaster automatically once there's a key; Cantab stays on TuneHatch | NHL data terms are unclear; TuneHatch's list is the venue's own public calendar |
-| 2026-12-18 | Not added: Remnant's calendar (Elfsight requires a widget token), the Jungle's full calendar (Eventbrite; needs your own Eventbrite key) | Don't get around access controls; Eventbrite's terms forbid scraping |
+| 2026-12-18 | Not added: Remnant's calendar (Elfsight requires a widget token); the Jungle's full calendar waited for an Eventbrite key (added 12-19) | Don't get around access controls; Eventbrite's terms forbid scraping |
 
 ## Open questions
 

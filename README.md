@@ -1,4 +1,4 @@
-# Going Out (social calendar)
+# Event Calendar
 
 Every morning at 6:00 (Boston time) this collects events from the venues and
 teams in `config.toml` into a DynamoDB table. A small website lets you browse
@@ -61,6 +61,13 @@ Edit `config.toml`, then:
   days it's accepted.
 - **Duplicates**: the same show from two sources is shown once, preferring the
   venue's own listing.
+
+## Eventbrite venues
+The Jungle, Aeronaut and Lamplighter come from Eventbrite's API using your
+own key in `.secrets/keys.json` (`{"eventbrite": "..."}`; uploaded to AWS by the
+deploy). To add another Eventbrite venue, copy one of their `[sources.*]`
+blocks in `config.toml` with the venue's organizer ID (from the organizer link
+on any of its Eventbrite event pages).
 
 ## Adding sources from the website
 Settings → **Add or suggest a source…**

@@ -1,5 +1,5 @@
 "use strict";
-// Going Out: browse events, keep stars/hides/going, add events to your calendar.
+// Event Calendar: browse events, keep stars/hides/going, add events to your calendar.
 
 const TZ = "America/New_York";
 // New: found in the past week, but not in the batch that came when its source was added.
