@@ -42,6 +42,10 @@
     <p>Sign in to see your events.</p>
     <div id="gbutton"></div>
   </section>
+  <div id="repeats" class="repeats" role="group" aria-label="Repeating events" hidden>
+    <span>Repeating events</span>
+    <div class="mini-seg"><button type="button" data-v="next">Next date</button><button type="button" data-v="all">Every date</button></div>
+  </div>
   <p id="status" class="status" hidden></p>
   <div id="list">
     <div class="skeleton" aria-label="Loading"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -79,7 +83,6 @@
   </div>
   <p class="hint" id="distanceHint" hidden>Set a home address in Settings to filter by distance.</p>
   <h3>Show</h3>
-  <label class="check"><input type="checkbox" id="nextOnly"> Only the next date of repeating events</label>
   <label class="check"><input type="checkbox" id="showHidden"> Things I've hidden</label>
   <div class="sheet-foot">
     <button type="button" id="clearFilters">Clear all</button>

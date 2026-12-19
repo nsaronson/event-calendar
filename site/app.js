@@ -659,7 +659,6 @@ function activeFilters() {
   if (state.area) list.push([state.area.split("|").slice(-1)[0], () => { state.area = ""; }]);
   if (state.maxMiles) list.push([`Within ${state.maxMiles} mi`, () => { state.maxMiles = 0; }]);
   if (state.showHidden) list.push(["Showing hidden", () => { state.showHidden = false; }]);
-  if (!state.nextOnly) list.push(["Every date of repeats", () => { state.nextOnly = true; localStorage.setItem("nextOnly", "1"); }]);
   return list;
 }
 
@@ -687,8 +686,7 @@ function showPills() {
 }
 
 function clearFilters() {
-  Object.assign(state, { date: "", time: "", area: "", maxMiles: 0, showHidden: false, nextOnly: true });
-  localStorage.setItem("nextOnly", "1");
+  Object.assign(state, { date: "", time: "", area: "", maxMiles: 0, showHidden: false });
   syncFilterSheet();
   render();
 }
@@ -1054,6 +1052,12 @@ function showVenue(name) {
 
 function render() {
   showPills();
+  $("repeats").hidden = state.tab !== "all";
+  for (const b of $("repeats").querySelectorAll("button")) {
+    const on = (b.dataset.v === "next") === state.nextOnly;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  }
   const list = $("list");
   if (state.tab === "venues") {
     renderVenues(state.events.filter((e) => passesFilters(e, { keepHidden: true })));
@@ -1129,7 +1133,6 @@ function syncFilterSheet() {
   $("distance").value = state.maxMiles ? String(state.maxMiles) : "";
   $("distance").disabled = !state.home;
   $("distanceHint").hidden = Boolean(state.home);
-  $("nextOnly").checked = state.nextOnly;
   $("showHidden").checked = state.showHidden;
 }
 function countLabel() {
@@ -1163,10 +1166,12 @@ $("timeFrom").onchange = (event) => { if (event.target.value) { state.timeFrom =
 $("timeTo").onchange = (event) => { if (event.target.value) { state.timeTo = clock(event.target.value); filtersChanged(); } };
 $("areaFilter").onchange = (event) => { state.area = event.target.value; filtersChanged(); };
 $("distance").onchange = (event) => { state.maxMiles = Number(event.target.value) || 0; filtersChanged(); };
-$("nextOnly").onchange = (event) => {
-  state.nextOnly = event.target.checked;
+// Repeating events: just the next date, or every date. Always on screen in the All tab.
+$("repeats").onclick = (event) => {
+  const b = event.target.closest("button"); if (!b) return;
+  state.nextOnly = b.dataset.v === "next";
   localStorage.setItem("nextOnly", state.nextOnly ? "1" : "0");
-  filtersChanged();
+  render();
 };
 $("showHidden").onchange = (event) => { state.showHidden = event.target.checked; filtersChanged(); };
 $("clearFilters").onclick = () => { clearFilters(); countLabel(); };
