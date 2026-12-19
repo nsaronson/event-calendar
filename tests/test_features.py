@@ -39,7 +39,7 @@ class SessionTest(unittest.TestCase):
 
 
 class SiteTest(unittest.TestCase):
-    """Sessions, the calendar feed and friends, through the API."""
+    """Sessions and the calendar feed, through the API."""
 
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -92,14 +92,6 @@ class SiteTest(unittest.TestCase):
         self.assertEqual(self.call("GET", data["feed"])[0], 404)
         self.assertEqual(self.call("GET", new)[0], 200)
 
-    def test_friends_see_each_others_plans_unless_private(self):
-        me, pal = self.login("me@x.com", "Me"), self.login("pal@x.com", "Sam")
-        self.call("PUT", f"/api/flags/{self.show.key}", {"going": True}, token=pal)
-        friends = self.call("GET", "/api/events", token=me)[1]["friends"]
-        self.assertEqual(friends, {self.show.key: [{"name": "Sam", "going": True, "star": False}]})
-        self.assertEqual(self.call("GET", "/api/events", token=pal)[1]["friends"], {})
-        self.call("PUT", "/api/profile", {"share": False}, token=pal)
-        self.assertEqual(self.call("GET", "/api/events", token=me)[1]["friends"], {})
 
 
 class GuardTest(unittest.TestCase):

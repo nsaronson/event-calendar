@@ -3,14 +3,14 @@
 GET  /api/config          sign-in settings (no sign-in needed)
 POST /api/session         swap a Google sign-in (1 hour) for our own 30-day login
 GET  /api/feed/<t>.ics    my starred and going events as a calendar feed (the link is the key)
-GET  /api/events          upcoming events, my flags and settings, and what friends starred or are going to
+GET  /api/events          upcoming events, my flags and settings
 GET  /api/health          how each source did on its last runs
 PUT  /api/flags/<id>      change my flags on one event: {"star": true} etc.
 GET  /api/history         events I marked "going", including past ones
 PUT  /api/profile         change my settings; send only what changes:
                           {"address": "..."} home address ("" removes it),
                           {"hidden_venues": [...]}, {"hidden_series": [...]},
-                          {"share": bool}, {"emails": bool}, {"new_feed_link": true}
+                          {"emails": bool}, {"new_feed_link": true}
 GET  /api/sources         sources and reminders added on the website, and the categories
 POST /api/sources/check   {"url": ...}: can this page be collected? with a preview
 POST /api/sources         add one ({"type": "jsonld" | "squarespace_events" | "weekly", ...});
@@ -49,7 +49,6 @@ def settings(profile: dict, user: str) -> dict:
         "home": profile.get("home"),
         "hidden_venues": profile.get("hidden_venues", []),
         "hidden_series": profile.get("hidden_series", []),
-        "share": profile.get("share", True),
         "emails": profile.get("emails", True),
         "feed": f"/api/feed/{auth.feed_token(user, int(profile.get('feed_version', 0)), auth.secret())}.ics",
     }
@@ -61,23 +60,6 @@ def allowed_emails() -> set[str]:
 
 def on_aws() -> bool:
     return bool(os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
-
-
-def friends_on(flags, user: str) -> dict[str, list[dict]]:
-    """For each event, the other people who starred it or are going (if they share)."""
-    found: dict[str, list[dict]] = {}
-    for other, marks in flags.everyone().items():
-        if other in (user, added.SITE):
-            continue
-        profile = marks.get(PROFILE, {})
-        if profile.get("share", True) is False:
-            continue
-        name = profile.get("name") or other.split("@")[0]
-        for event_id, flag in marks.items():
-            if event_id != PROFILE and (flag.get("star") or flag.get("going")):
-                found.setdefault(event_id, []).append(
-                    {"name": name, "going": bool(flag.get("going")), "star": bool(flag.get("star"))})
-    return found
 
 
 def split_profile(mine: dict) -> tuple[dict, dict]:
@@ -150,7 +132,7 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
         categories = {k: {"name": c["name"], "color": c.get("color", "#8a8f98")}
                       for k, c in load_config()["categories"].items()}
         return reply(200, {"user": user, "events": listed, "flags": mine, **settings(profile, user),
-                           "friends": friends_on(flags, user), "categories": categories})
+                           "categories": categories})
 
     if method == "GET" and path == "/api/health":
         return reply(200, {"sources": health.overview(flags, load_config())})
@@ -177,7 +159,7 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
         except (ValueError, AssertionError):
             return reply(400, {"error": "expected a JSON object"})
         profile, _ = split_profile(flags.for_user(user))
-        for key in ("share", "emails"):
+        for key in ("emails",):
             if key in change:
                 profile[key] = bool(change[key])
         if change.get("new_feed_link"):

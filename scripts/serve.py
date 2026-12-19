@@ -45,6 +45,7 @@ class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
         # Google sign-in on plain-http localhost needs this (Google's setup guide).
         self.send_header("Referrer-Policy", "no-referrer-when-downgrade")
+        self.send_header("Cache-Control", "no-cache")  # always check for edited files
         super().end_headers()
 
     def do_GET(self):

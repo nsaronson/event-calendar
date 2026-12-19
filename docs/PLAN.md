@@ -125,8 +125,8 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-18 | Change emails via Amazon SES for starred/going events | You find out before you show up at the wrong time |
 | 2026-12-18 | Sudden-drop guard and source health | A half-broken site can't quietly delete events |
 | 2026-12-18 | Merge the same show from two sources; prefer the venue's own listing | Overlap grows as sources are added (Ticketmaster, trivia sites) |
-| 2026-12-18 | Friends = everyone on the sign-in list; sharing on by default, can be turned off | Simplest version of "social"; no friend requests needed |
-| 2026-12-18 | Suggestions computed in the browser from your stars, history and friends | No extra data or services; explains every suggestion |
+| 2026-12-19 | No friends features: the site is just for me | Simpler; nothing shared |
+| 2026-12-18 | Suggestions computed in the browser from your stars and history | No extra data or services; explains every suggestion |
 | 2026-12-18 | Bruins switch to Ticketmaster automatically once there's a key; Cantab stays on TuneHatch | NHL data terms are unclear; TuneHatch's list is the venue's own public calendar |
 | 2026-12-18 | Not added: Remnant's calendar (Elfsight requires a widget token), the Jungle's full calendar (Eventbrite; needs your own Eventbrite key) | Don't get around access controls; Eventbrite's terms forbid scraping |
 

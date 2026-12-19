@@ -8,7 +8,7 @@ const state = {
   view: "upcoming", search: "", categories: new Set(), showHidden: false,
   home: null, maxMiles: 0,
   hiddenVenues: new Set(), hiddenSeries: new Set(), series: new Map(),
-  friends: {}, categoryInfo: {}, reasons: new Map(), feed: "", share: true, emails: true, dev: false,
+  categoryInfo: {}, reasons: new Map(), feed: "", emails: true, dev: false,
   nextOnly: localStorage.getItem("nextOnly") === "1",
 };
 const $ = (id) => document.getElementById(id);
@@ -62,9 +62,7 @@ async function saveProfile(change) {
 function applySettings(data) {
   state.home = data.home || null;
   if (data.feed) state.feed = data.feed;
-  if ("share" in data) state.share = data.share;
   if ("emails" in data) state.emails = data.emails;
-  $("prefShare").checked = state.share;
   $("prefEmails").checked = state.emails;
   const feedUrl = location.origin + state.feed;
   $("feedGoogle").href = "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent(feedUrl.replace(/^https?:/, "webcal:"));
@@ -330,7 +328,7 @@ async function load() {
   setStatus("Loading…");
   try {
     const data = await api("/api/events");
-    state.events = data.events; state.flags = data.flags || {}; state.friends = data.friends || {};
+    state.events = data.events; state.flags = data.flags || {};
     state.categoryInfo = data.categories || {};
     applySettings(data);
     findSeries();
@@ -542,17 +540,11 @@ function row(e) {
     badge.append(el("span", "repeat-text", ` ${series.label}`));
     sub.append(badge);
   }
-  const pals = state.view !== "history" ? state.friends[e.id] || [] : [];
   if (flag.going) sub.append(el("span", "badge going-badge", "✓ going"));
   if (e.favorite) sub.append(el("span", "badge", "★ favorite"));
   if (isNew(e)) sub.append(el("span", "badge", "new"));
   if (e.status === "gone") sub.append(el("span", "badge", "no longer listed"));
   what.append(title, sub);
-  if (pals.length) {
-    const going = pals.filter((p) => p.going), starred = pals.filter((p) => !p.going);
-    what.append(el("div", "friends-line", "👥 " + [going.length && `${names(going)} going`,
-      starred.length && `${names(starred)} starred`].filter(Boolean).join(" · ")));
-  }
   if (state.view === "foryou" && state.reasons.get(e.id)) what.append(el("div", "reason", state.reasons.get(e.id)));
 
   const acts = el("div", "acts");
@@ -661,7 +653,7 @@ const keyWords = (e) => {
   return (e.title.toLowerCase().match(/[a-z0-9']{4,}/g) || []).filter((w) => !PLAIN.has(w) && !venue.has(w));
 };
 
-// Score upcoming events against what you've starred, gone to, and friends' plans.
+// Score upcoming events against what you've starred and gone to.
 function suggest() {
   state.reasons = new Map();
   const liked = [];
@@ -705,20 +697,12 @@ function suggest() {
     const visits = byVenue.get(venueName(e)) || 0;
     if (visits && !same) { score += Math.min(3, visits + 1); why.push(`At ${venueName(e)}, which you've starred before`); }
     score += 2 * (byCategory.get(e.category_name) || 0) / (liked.length || 1);
-    const pals = state.friends[e.id] || [];
-    const going = pals.filter((p) => p.going);
-    if (going.length) { score += 3; why.push("Friends are going"); }
-    else if (pals.length) { score += 1; why.push("Friends starred it"); }
     const away = distance(e);
     if (away !== null && away <= 1.5) score += 1;
     if (e.favorite) score += 1;
-    const text = why.filter((w) => !w.startsWith("Friends")).slice(0, 2).join(" · ");
-    if (score >= 3 && why.length) state.reasons.set(e.id, text);
+    if (score >= 3 && why.length) state.reasons.set(e.id, why.slice(0, 2).join(" · "));
   }
 }
-
-const names = (people) => people.length <= 2 ? people.map((p) => p.name).join(" and ")
-  : `${people[0].name} and ${people.length - 1} others`;
 
 function render() {
   if (state.view === "foryou") suggest();
@@ -779,7 +763,6 @@ async function savePrefs(change, message) {
   } catch (error) { $("settingsMessage").textContent = error.message; }
 }
 $("prefEmails").onchange = (event) => savePrefs({ emails: event.target.checked });
-$("prefShare").onchange = (event) => savePrefs({ share: event.target.checked });
 $("feedCopy").onclick = async () => {
   try { await navigator.clipboard.writeText(location.origin + state.feed); $("settingsMessage").textContent = "Link copied."; }
   catch (_) { prompt("Copy this link:", location.origin + state.feed); }

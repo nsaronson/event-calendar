@@ -37,22 +37,13 @@ Edit `config.toml`, then:
   is renamed, moves or disappears from the venue's listing, you get one email
   listing the changes. Off switch in Settings.
 - **For you**: suggestions from what you've starred and gone to (more dates of
-  the same show, the same performer, venues you like, what friends are going to).
-- **Friends**: everyone on the sign-in list sees each other's stars and
-  "going" (Friends view), unless they switch sharing off in Settings.
+  the same show, the same performer, venues you like).
 - **Source health** (Settings): when each source last worked and how many
   events it found. If a source suddenly finds far fewer events than usual, its
   saved events are kept and you get an alert; if the lower number holds for 3
   days it's accepted.
 - **Duplicates**: the same show from two sources is shown once, preferring the
   venue's own listing.
-
-## Adding friends
-1. Add their Gmail address to `SIGNIN_EMAILS` (comma-separated) and redeploy.
-2. While the Google sign-in app is in Testing, also add them under Google
-   Auth Platform → Audience → Test users.
-3. The deploy asks Amazon SES to verify each address (they get a link to
-   click) so change emails can reach them.
 
 ## Adding sources from the website
 Settings → **Add or suggest a source…**

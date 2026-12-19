@@ -42,6 +42,12 @@ output() {
   $AWS cloudformation describe-stacks --stack-name "$STACK" \
     --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
 }
-$AWS s3 sync site/ "s3://$(output SiteBucket)/" --delete --exclude "_*"
+# Stamp the page's links to style.css and app.js with this version, so
+# browsers fetch the new copies instead of using ones they kept.
+rm -rf build/site && cp -R site build/site && rm -f build/site/_*
+VERSION=$(cat site/*.js site/*.css | shasum | cut -c1-10)
+sed -i.bak "s/style\.css\"/style.css?v=$VERSION\"/; s/app\.js\"/app.js?v=$VERSION\"/" build/site/index.html
+rm build/site/index.html.bak
+$AWS s3 sync build/site/ "s3://$(output SiteBucket)/" --delete --cache-control "no-cache"
 $AWS cloudfront create-invalidation --distribution-id "$(output DistributionId)" --paths "/*" >/dev/null
 echo "Site: $(output SiteUrl)"
