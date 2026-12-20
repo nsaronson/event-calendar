@@ -125,6 +125,8 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-20 | Not added: eventscalendar.co calendars (Mighty Squirrel, Bow Market) | Readable without a token, but its terms ban bots and scripts. Their ticketed events come through Eventbrite |
 | 2026-12-20 | Added Harvard Book Store, Brookline Booksmith, Side Quest and Mighty Squirrel through Eventbrite's API; Global Arts Live and Handel and Haydn from their own sites; Remnant and Winter Hill weekly nights | Official publishers of events at places whose own sites can't be read |
 | 2026-12-20 | Not used: Bowery Presents, Vivo Performing Arts, Live Nation (terms ban automated access); the Celtics' calendar file (robots.txt); TheSportsDB (free tier is for development and testing) | Respect site rules |
+| 2026-12-20 | Venues became Preferences (venues, favorites, hidden) with its own filters; the shared filter bar isn't shown there | Asked for: choosing venues and undoing hides are the same job. Replaces the "N hidden" folds and the lists in Settings |
+| 2026-12-20 | One date row (Upcoming is 14 days); Time filter is start time only; Venues becomes Preferences with Favorites and Hidden; map view | Dates were in two places; hiding and favorites were in three |
 | 2026-12-20 | All opens on the next 7 days; regulars folded; Later leads with one-off shows | The site is for choosing something in the next week or two. No new-show alerts or weekend emails |
 | 2026-12-19 | Events are public; anything personal needs a sign-in. Replaces "whole site behind sign-in" | Asked for. A separate public list that never reads the flags table, cached 10 minutes |
 | 2026-12-19 | Hosted at nathancalendar.com; www and the CloudFront address redirect there | Google sign-in and the saved login belong to one address |

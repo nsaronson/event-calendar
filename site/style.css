@@ -376,6 +376,24 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
 
 /* ------------------------------------------------------------ venues tab */
 
+.tabs:has(~ #filterbar[hidden]) { margin-bottom: 8px; }
+.prefs-sections { display: flex; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.prefs-sections button { padding: 9px 16px 8px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.prefs-sections button.on { color: var(--ink); border-bottom-color: var(--accent); }
+.venue-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
+.venue-tools input { flex: 1 1 260px; min-width: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); font: inherit; font-size: 16px; }
+.venue-tool { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.venue-found { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+.choices { padding-bottom: 14px; }
+.choice-list { list-style: none; margin: 0; padding: 0; }
+.choice-list li { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+.choice-open { display: grid; flex: 1; min-width: 0; gap: 1px; padding: 9px 4px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
+button.choice-open { cursor: pointer; }
+button.choice-open:hover .choice-name { text-decoration: underline; }
+.choice-name { font-weight: 600; overflow-wrap: anywhere; }
+.choice-facts { font-size: 13px; color: var(--muted); }
+.toast { position: fixed; z-index: 20; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: 14px; box-shadow: var(--shadow); }
+.toast button { border: 0; padding: 4px 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .venues-intro { padding: 14px 0 4px; }
 .venues-note { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
 .coverage-scroll { overflow-x: auto; max-width: 100%; }
@@ -402,7 +420,6 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
   border-bottom: 1px solid var(--line); padding: 8px 10px; cursor: pointer;
 }
 .venue-item:hover { background: var(--chip); }
-.venue-item.hidden-event > :not(.venue-actions) { opacity: 0.45; }
 .venue-main { display: flex; gap: 8px; align-items: center; min-width: 0; flex-wrap: wrap; }
 .venue-name { font-weight: 600; }
 .venue-area, .venue-source { color: var(--muted); font-size: 12px; }
@@ -420,7 +437,6 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
 .resultbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 12px 0 4px; }
 .result-count { margin: 0; font-size: 13px; color: var(--muted); }
 .clear-link { border: 0; background: none; padding: 4px 0; color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; }
-.venue-hidden > summary { cursor: pointer; padding: 9px 4px; color: var(--muted); font-size: 13px; font-weight: 600; }
 .mini-seg { display: inline-flex; padding: 2px; border-radius: 999px; background: var(--chip, rgba(127,127,127,.12)); }
 .mini-seg button { border: 0; background: none; color: inherit; font: inherit; padding: 4px 11px; border-radius: 999px; cursor: pointer; }
 .mini-seg button.on { background: var(--card, var(--bg)); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
@@ -437,8 +453,6 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
 @media (min-width: 760px) {
   .venue-item { grid-template-columns: minmax(0, 1fr) 220px 150px auto; }
 }
-
-.unmatched { display: block; font-size: 12px; color: var(--muted); }
 
 /* Event details: the other dates of a repeating event */
 .dates { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -528,11 +542,18 @@ body:not(.admin) .admin-only { display: none !important; }
   .map-panel { margin: 0; overflow-y: auto; padding-right: 4px; }
 }
 /* All: which dates to show, and each day's regulars folded away. */
-.ranges { display: flex; margin-top: 8px; border-bottom: 1px solid var(--line); }
-.ranges[hidden] { display: none; }
-.ranges button { flex: 1; padding: 9px 4px 8px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.ranges button.on { color: var(--ink); border-bottom-color: var(--accent); }
-@media (max-width: 759px) { .wide-word { display: none; } .cap { display: inline-block; } .cap::first-letter { text-transform: uppercase; } }
+.ranges { position: relative; display: flex; margin-top: 8px; border-bottom: 1px solid var(--line); }
+.ranges > button { flex: 1; min-width: 0; padding: 9px 4px 8px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.ranges > button.on { color: var(--ink); border-bottom-color: var(--accent); }
+.ranges > button:hover, #pickDates[aria-expanded="true"] { color: var(--ink); }
+#pickDates { overflow: hidden; text-overflow: ellipsis; }
+#pickDates::after { content: " ▾"; font-size: 11px; }
+#popDates { left: auto; right: 0; padding: 14px; z-index: 6; }
+#popDates .range { margin-top: 14px; }
+@media (max-width: 759px) {
+  .wide-word { display: none; } .cap { display: inline-block; } .cap::first-letter { text-transform: uppercase; }
+  .ranges > button { flex: 1 1 auto; font-size: 13.5px; }
+}
 .part-head { margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .regulars { border-bottom: 1px solid var(--line); }
 .regulars > summary { display: flex; gap: 10px; align-items: baseline; padding: 11px 4px; cursor: pointer; font-size: 14px; list-style: none; }

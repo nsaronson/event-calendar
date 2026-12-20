@@ -10,7 +10,7 @@ and deploy it is in `README.md`.
 - Also runs on this computer at http://localhost:8000. The two don't share changes;
   the AWS site is the main one.
 - About 2,060 upcoming events from 35 sources. A full sync takes 1 to 2
-  minutes. 110 automated tests pass.
+  minutes. 119 automated tests pass.
 
 ## Done
 
@@ -32,13 +32,13 @@ and deploy it is in `README.md`.
 **The site**
 - Admin page for the owner: last update, source health, reminders, adding sources.
 - Anyone can browse events; personal features appear after signing in.
-- Four tabs (All, For you, Mine, Venues), each with its own search and filters.
-- Filter bar: Category, When, Where, More (price, hidden things). Categories and
+- Four tabs (All, For you, Mine, Preferences; visitors see All and Venues), each with its own search and filters.
+- Filter bar: Category, When, Where, Price. Categories and
   areas can each be included or excluded.
-- Venues grouped by event type or by area, with a grid that doubles as a filter.
+- Preferences: venues (own search), favorites, and everything hidden. Venues grouped by event type or by area, with a grid that doubles as a filter.
 - Eight categories: Comedy, Sports, Live Music, Theater, Trivia, Film, Community, Other.
-- Star, Going, Favorite and Hide, for an event, a series or a venue. Hidden venues
-  fold away in Venues.
+- Star, Going, Favorite and Hide, for an event, a series or a venue. Hiding
+  offers Undo.
 - Repeating events show once; opening one lists every date.
 - Add to calendar, a private calendar feed, directions, distance from home.
 - Add a source, a weekly event or a reminder from the site.
