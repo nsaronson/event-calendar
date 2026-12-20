@@ -96,6 +96,9 @@
   <div class="resultbar">
   <p id="count" class="result-count" role="status"></p>
   <button type="button" id="clearFilters" class="clear-link" hidden>Clear filters</button>
+  <div id="display" class="mini-seg" role="group" aria-label="Show as" hidden>
+    <button type="button" data-v="list">List</button><button type="button" data-v="map">Map</button>
+  </div>
   <div id="venuesBy" class="repeats" role="group" aria-label="Group venues by" hidden>
     <span>Group by</span>
     <div class="mini-seg"><button type="button" data-v="type">Event type</button><button type="button" data-v="area">Area</button></div>
@@ -106,6 +109,19 @@
   </div>
   </div>
   <p id="status" class="status" hidden></p>
+  <section id="mapView" class="map-view" aria-label="Map of events" hidden>
+    <div class="map-bar">
+      <div class="seg" id="mapDates" role="group" aria-label="Dates on the map">
+        <button type="button" data-v="today">Today</button><button type="button" data-v="weekend">This weekend</button>
+        <button type="button" data-v="7">Next 7 days</button><button type="button" data-v="">Every date</button>
+      </div>
+      <p id="mapWords" class="hint" role="status"></p>
+    </div>
+    <div class="map-body">
+      <div id="mapCanvas" class="map-canvas"></div>
+      <div id="mapPanel" class="map-panel"></div>
+    </div>
+  </section>
   <div id="list">
     <div class="skeleton" aria-label="Loading"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   </div>

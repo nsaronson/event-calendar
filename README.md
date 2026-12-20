@@ -36,6 +36,10 @@ list (`/api/public/events`) that never reads personal data; CloudFront keeps a c
 for 10 minutes, so they can be that far behind a sync.
 
 ## What the site does for you
+- **Map** (All → Map): the events your filters leave, one marker per place, with the
+  places listed beside it. With no date picked it shows the next 7 days. The background
+  comes from [OpenFreeMap](https://openfreemap.org) (free, no key, OpenStreetMap data) and
+  is only requested once Map is opened; MapLibre, which draws it, is in `site/vendor/`.
 - **Tabs**: All (every upcoming event, with a 2-week strip to jump to a day),
   For you (new this week, then suggestions), Mine (going, starred,
   favorites, been to) and Venues.

@@ -26,7 +26,7 @@ class NameSet {
 }
 const state = {
   sourceStarted: {}, token: null, open: new Set(), events: [], flags: {}, history: [],
-  tab: "all", search: "", categories: new Set(), notCategories: new Set(), showHidden: false,
+  tab: "all", display: "list", mapAll: false, search: "", categories: new Set(), notCategories: new Set(), showHidden: false,
   openHidden: new Set(), expanded: new Set(), detail: null, historyLoaded: false, mineShowsPast: false,
   home: null, maxMiles: 0,
   date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260,
@@ -797,7 +797,7 @@ function showFilterBar() {
 }
 
 const noFilters = () => ({ search: "", categories: new Set(), notCategories: new Set(), date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260,
-  price: "", areas: new Set(), notAreas: new Set(), maxMiles: 0, showHidden: false });
+  price: "", areas: new Set(), notAreas: new Set(), maxMiles: 0, showHidden: false, mapAll: false });
 
 // Each tab keeps its own search and filters.
 const tabFilters = {};
@@ -1175,7 +1175,7 @@ document.addEventListener("click", (event) => {
 // ------------------------------------------------------------- week strip
 
 function buildWeek() {
-  const show = state.tab === "all";
+  const show = state.tab === "all" && state.display === "list";
   $("week").hidden = !show;
   if (!show) return;
   const present = new Set([...document.querySelectorAll("#list .day[data-day]")].map((s) => s.dataset.day));
@@ -1206,7 +1206,7 @@ function jumpTo(day) {
 
 // Highlight the day at the top of the list as you scroll.
 function markWeek() {
-  if (state.tab !== "all") return;
+  if (state.tab !== "all" || state.display !== "list") return;
   const line = $("top").getBoundingClientRect().bottom + 4;
   let current = today();
   for (const s of document.querySelectorAll("#list .day[data-day]")) {
@@ -1239,6 +1239,7 @@ function shortDay(day) {
 function showVenue(name) {
   if (state.tab !== "all") swapFilters(state.tab, "all");
   state.tab = "all";
+  state.display = "list";
   Object.assign(state, noFilters(), { search: name, showHidden: state.hiddenVenues.has(name) });
   syncFilters();
   setTab("all");
@@ -1249,12 +1250,20 @@ const countText = (n, what) => `${n.toLocaleString("en-US")} ${what}${n === 1 ? 
 
 function render() {
   showFilterBar();
-  $("repeats").hidden = state.tab !== "all";
+  $("repeats").hidden = state.tab !== "all" || state.display === "map";
   for (const b of $("repeats").querySelectorAll("button")) {
     const on = (b.dataset.v === "next") === state.nextOnly;
     b.classList.toggle("on", on);
     b.setAttribute("aria-pressed", String(on));
   }
+  $("display").hidden = state.tab !== "all";
+  for (const b of $("display").querySelectorAll("button")) {
+    const on = b.dataset.v === state.display;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  }
+  const asMap = state.tab === "all" && state.display === "map";
+  $("mapView").hidden = !asMap;
   $("venuesBy").hidden = state.tab !== "venues";
   for (const b of $("venuesBy").querySelectorAll("button")) {
     const on = b.dataset.v === state.venuesBy;
@@ -1269,6 +1278,14 @@ function render() {
     return;
   }
   const shown = state.events.filter((e) => passesFilters(e));
+  if (asMap) {
+    list.replaceChildren();
+    buildWeek();
+    setStatus("");
+    if (window.drawMap) drawMap(shown); // map.js; it draws itself once it has loaded
+    if ($("detail").open) renderDetail();
+    return;
+  }
   $("count").textContent = state.tab === "all" && state.events.length ? countText(shown.length, "event") : "";
   let content = [];
   if (state.tab === "all") {
@@ -1425,6 +1442,19 @@ $("venuesBy").onclick = (event) => {
   state.venuesBy = b.dataset.v;
   localStorage.setItem("venuesBy", state.venuesBy);
   render();
+};
+// All, as a list or a map. The map's code loads the first time it's opened.
+let mapCode = null;
+$("display").onclick = (event) => {
+  const b = event.target.closest("button"); if (!b) return;
+  state.display = b.dataset.v;
+  render();
+  if (state.display !== "map" || mapCode) return;
+  mapCode = document.createElement("script");
+  mapCode.src = "map.js";
+  mapCode.onload = () => render();
+  mapCode.onerror = () => { mapCode = null; state.display = "list"; render(); setStatus("The map couldn't load. Try again in a moment."); };
+  document.head.append(mapCode);
 };
 $("showHidden").onchange = (event) => { state.showHidden = event.target.checked; filtersChanged(); };
 $("clearFilters").onclick = clearFilters;
