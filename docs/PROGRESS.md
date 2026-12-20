@@ -10,7 +10,7 @@ and deploy it is in `README.md`.
 - Also runs on this computer at http://localhost:8000. The two don't share changes;
   the AWS site is the main one.
 - About 2,060 upcoming events from 35 sources. A full sync takes 1 to 2
-  minutes. 81 automated tests pass.
+  minutes. 87 automated tests pass.
 
 ## Done
 
@@ -27,7 +27,7 @@ and deploy it is in `README.md`.
     Somerville Winter Farmers Market
 - Obeys robots.txt and goes slowly, one request at a time per site.
 - Saves each source as it finishes. A broken source keeps its old events and
-  triggers an alert email.
+  triggers an alert email: what failed first, in plain words, then a short summary.
 
 **The site**
 - Anyone can browse events; personal features appear after signing in.

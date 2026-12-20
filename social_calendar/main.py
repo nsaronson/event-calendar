@@ -8,10 +8,10 @@ from collections import Counter
 from datetime import datetime, timezone
 
 from .added import SITE, web_sources
-from . import health, notify
+from . import digest, health, notify
 from .collect import Deduper, collect, collect_each, is_listing_site, load_config
 from .flags import get_flags
-from .events import get_store, save
+from .events import get_store, is_upcoming, save
 from .geo import get_places, locate
 from .store import read_keys
 
@@ -40,15 +40,19 @@ def full_config() -> dict:
     return config
 
 
-def run() -> tuple[str, bool]:
+def run() -> tuple[str, str, bool]:
     """Collect and save. Each source is saved as soon as it's done, so the
     website shows new events while slower sources are still running, and
-    what's already saved stays visible throughout. Returns a summary and
-    whether anything failed."""
+    what's already saved stays visible throughout. Returns the digest's
+    subject and text, and whether anything failed."""
     config, now = full_config(), datetime.now(timezone.utc)
     load_keys()
     store, flags, places = get_store(), get_flags(), get_places()
     existing = store.load()  # read once; save() keeps it current
+    def show(e):
+        return e["title"], e["venue"]
+
+    before, known_shows = set(existing), {show(e) for e in existing.values()}
     # Things a source remembers between runs (e.g. Goofs show titles).
     site = flags.for_user(SITE)
     remembered = {}
@@ -71,7 +75,8 @@ def run() -> tuple[str, bool]:
             flags.put(SITE, f"memory:{result.name}", {"data": memory})
         results.append(result)
         status = result.error or result.skipped or f"{len(result.events)} events"
-        print(f"  saved {result.name}: {status} ({result.seconds:.0f}s)", flush=True)
+        word = "FAILED" if result.error else "skipped" if result.skipped else "saved"
+        print(f"{word:<8}{result.name}: {status} ({result.seconds:.0f}s)", flush=True)
 
     for result in collect_each(config, now):
         # Listing sites wait until the venues' own sites are in, so duplicates
@@ -81,30 +86,32 @@ def run() -> tuple[str, bool]:
         finish(result)
     order = list(config["sources"])
     results.sort(key=lambda r: order.index(r.name))
+    mail_error = ""
     try:
         emailed = notify.send_all(changes, flags)
     except Exception as error:  # a mail problem must not hide the collection report
-        emailed = f"failed ({type(error).__name__}: {error})"
-    report = (
-        summarise(results)
-        + "\n\n" + ", ".join(f"{k}: {v}" for k, v in counts.items())
-        + f"\nlocations: {located['found']} found, {located['missing']} missing"
-        + f"\nduplicates merged: {merged}; change emails: {emailed}"
-    )
-    return report, any(r.error for r in results)
+        emailed, mail_error = "failed", f"{type(error).__name__}: {error}"
+    print(f"locations: {located['found']} found, {located['missing']} missing; "
+          f"duplicates merged: {merged}; change emails: {emailed}", flush=True)
+    showing = [e for e in existing.values() if e.get("status") == "active" and is_upcoming(e, now)]
+    subject, text = digest.compose(
+        results, counts, [e for e in showing if e["id"] not in before and show(e) not in known_shows],
+        Counter(e["source"] for e in showing), len(showing), health.load(flags),
+        mail_error, os.environ.get("SITE_URL", ""))
+    return subject, text, bool(mail_error) or any(r.error for r in results)
 
 
 def handler(event, context):
-    report, failed = run()
-    print(report)
+    subject, text, failed = run()
+    print(f"\n{subject}\n\n{text}")
     topic = os.environ.get("ALERT_TOPIC")
     if failed and topic:
         import boto3
 
         boto3.client("sns").publish(
             TopicArn=topic,
-            Subject="Social calendar: a source needs attention",
-            Message=report + "\n\nEvents already saved from failed sources were kept.",
+            Subject=subject.encode("ascii", "ignore").decode(),  # SNS takes only plain characters here
+            Message=text,
         )
     return {"failed": failed}
 
@@ -147,8 +154,8 @@ if __name__ == "__main__":
     elif command == "reminders":
         reminders()
     elif command == "sync":
-        text, bad = run()
-        print(text)
+        subject, text, bad = run()
+        print(f"\n{subject}\n\n{text}")
         sys.exit(bad)
     else:
         sys.exit("Use: preview [source...] | sync | reminders")
