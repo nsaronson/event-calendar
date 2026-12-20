@@ -7,11 +7,13 @@ as real (a season ending, a quiet month) and accepted.
 """
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from statistics import median
 
 SITE = "_site"
 PREFIX = "health:"
+LAST_RUN = "run:last"
 KEEP = 7             # recent successful counts remembered
 DROP = 0.4           # below 40% of the usual count is suspicious
 MIN_USUAL = 10       # too few events to judge below this
@@ -54,6 +56,17 @@ def record(results, flags, now: datetime, held: dict[str, int]) -> None:
         else:
             item.update(error=result.error, skipped=result.skipped)
         flags.put(SITE, PREFIX + result.name, item)
+
+
+def record_run(flags, now: datetime, found: dict) -> None:
+    """Keep the last sync's summary for the Admin page. Saved as text, so it
+    comes back the same from DynamoDB as from a local file."""
+    flags.put(SITE, LAST_RUN, {"at": now.isoformat(timespec="seconds"), "found": json.dumps(found)})
+
+
+def last_run(flags) -> dict | None:
+    item = flags.for_user(SITE).get(LAST_RUN)
+    return {"at": item["at"], **json.loads(item["found"])} if item else None
 
 
 def overview(flags, config: dict) -> list[dict]:

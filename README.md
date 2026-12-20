@@ -71,7 +71,8 @@ for 10 minutes, so they can be that far behind a sync.
   listing the changes. Off switch in Settings.
 - **For you**: suggestions from what you've starred and gone to (more dates of
   the same show, the same performer, venues you like).
-- **Source health** (Settings): when each source last worked and how many
+- **Admin** (account menu, owner only: the `ALERT_EMAIL` account): the last update's
+  summary, reminders, adding sources, and source health: when each source last worked and how many
   events it found. If a source suddenly finds far fewer events than usual, its
   saved events are kept and you get an alert; if the lower number holds for 3
   days it's accepted.
@@ -114,7 +115,7 @@ blocks in `config.toml` with the venue's organizer ID (from the organizer link
 on any of its Eventbrite event pages).
 
 ## Adding sources from the website
-Settings → **Add or suggest a source…**
+Account menu → **Admin**
 - Paste a venue's events page, its home page, or a calendar feed (`.ics`) link.
   The check reads up to 8 pages in at most about 15 seconds, and looks for:
   schema.org event data, a Squarespace events page, a WordPress site using The

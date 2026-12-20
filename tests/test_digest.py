@@ -4,7 +4,7 @@ from datetime import datetime
 from unittest.mock import patch
 
 from social_calendar import main
-from social_calendar.digest import compose, explain
+from social_calendar.digest import email, explain, summarize
 from social_calendar.model import TZ, Event, SourceResult
 
 
@@ -15,6 +15,10 @@ def item(title, start, venue="The Club, 1 Main St"):
 def worked(name, n=1):
     event = Event(source=name, uid="1", url="https://club.example", title="Show", start=datetime(2030, 1, 1, 20, tzinfo=TZ), venue="The Club")
     return SourceResult(name, events=[event] * n)
+
+
+def compose(*args, **kw):
+    return email(summarize(*args, **kw))
 
 
 class DigestTest(unittest.TestCase):
@@ -60,7 +64,7 @@ class DigestTest(unittest.TestCase):
 
     def test_mail_problem_is_a_problem(self):
         subject, text = compose([worked("club")], Counter(), [], Counter(), 1, {}, mail_error="MessageRejected: no")
-        self.assertIn("need", subject)
+        self.assertEqual(subject, "Event Calendar: Emails about changed plans needs a look")
         self.assertTrue(text.startswith("NEEDS A LOOK (1)"))
 
     def test_unknown_errors_are_kept(self):

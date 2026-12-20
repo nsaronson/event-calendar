@@ -80,10 +80,27 @@ class ApiTest(unittest.TestCase):
             self.assertNotIn("Secret", response["body"])
             self.assertIn("s-maxage=600", response["headers"]["Cache-Control"])
             # Everything else still needs a sign-in.
-            for method, path in (("GET", "/api/events"), ("GET", "/api/history"), ("GET", "/api/health"), ("GET", "/api/sources"),
+            for method, path in (("GET", "/api/events"), ("GET", "/api/history"), ("GET", "/api/admin"), ("GET", "/api/sources"),
                                  ("PUT", f"/api/flags/{event_id}"), ("PUT", "/api/profile"), ("POST", "/api/sources"),
                                  ("POST", "/api/public/events"), ("DELETE", "/api/sources/x")):
                 self.assertEqual(api.route(method, path, {}, "{}", events=self.events, flags=self.flags)["statusCode"], 401, path)
+
+    def test_admin_is_the_owners_alone(self):
+        from social_calendar import health
+        health.record_run(self.flags, datetime.now(timezone.utc), {"problems": [], "updated": "1 source"})
+        everything = (("GET", "/api/admin"), ("GET", "/api/sources"), ("POST", "/api/sources"), ("POST", "/api/sources/check"),
+                      ("POST", "/api/reminders"), ("DELETE", "/api/sources/reminder:x"))
+        with patch.dict("os.environ", {"ADMIN_EMAILS": "owner@example.com"}):
+            self.assertFalse(self.call("GET", "/api/events")[1]["admin"])
+            for method, path in everything:
+                self.assertEqual(self.call(method, path, {"note": "x"})[0], 403, path)
+        with patch.dict("os.environ", {"ADMIN_EMAILS": "Me@Example.com"}):
+            self.assertTrue(self.call("GET", "/api/events")[1]["admin"])
+            status, data = self.call("GET", "/api/admin")
+            self.assertEqual((status, data["run"]["updated"]), (200, "1 source"))
+        # On AWS, nobody is the owner unless it says who.
+        with patch.dict("os.environ", {"AWS_LAMBDA_FUNCTION_NAME": "x"}):
+            self.assertFalse(api.is_admin("me@example.com"))
 
     def test_lambda_event_shape(self):
         event = {"requestContext": {"http": {"method": "GET"}}, "rawPath": "/api/config", "headers": {}}

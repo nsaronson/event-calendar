@@ -216,11 +216,13 @@ async function loadSources() {
     return li;
   }));
   $("addedNone").hidden = data.sources.length > 0;
+  $("addedCount").textContent = data.sources.length || "";
+  $("reminderCount").textContent = data.reminders.length || "";
   $("reminderList").replaceChildren(...data.reminders.map((r) => {
     const li = el("li");
     const text = el("span", "reminder");
     if (r.name) text.append(el("strong", "", r.name + " "));
-    if (r.url) { const a = el("a", "", r.url.replace(/^https?:\/\//, "")); a.href = r.url; a.target = "_blank"; a.rel = "noopener"; text.append(a, " "); }
+    if (/^https?:/.test(r.url)) { const a = el("a", "", r.url.replace(/^https?:\/\//, "")); a.href = r.url; a.target = "_blank"; a.rel = "noopener"; text.append(a, " "); }
     if (r.note) text.append(el("span", "muted", r.note));
     li.append(text, removeButton(r.id));
     return li;
@@ -397,6 +399,7 @@ async function load() {
     const data = await api(mine ? "/api/events" : "/api/public/events");
     if (turn !== loads) return; // signed in or out meanwhile; the newer load wins
     document.body.classList.toggle("guest", !mine);
+    document.body.classList.toggle("admin", Boolean(data.admin));
     if (!mine && !["all", "venues"].includes(state.tab)) await setTab("all");
     state.events = data.events; state.flags = data.flags || {};
     state.categoryInfo = data.categories || {};
@@ -1732,40 +1735,70 @@ $("signOut").onclick = () => {
   location.reload();
 };
 
-async function loadHealth() {
-  try {
-    const { sources } = await send("/api/health", "GET");
-    $("healthList").replaceChildren(...sources.map((src) => {
-      const li = el("li", "health-" + src.status.replace(" ", "-"));
-      const last = src.last_ok ? new Date(src.last_ok).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "never";
-      const left = el("span", "");
-      left.append(el("strong", "", src.name), el("span", "muted",
-        src.status === "ok" ? ` · ${src.count} events · ${last}${src.count ? "" : " (none right now)"}` : ` · ${src.status}${src.problem ? ": " + src.problem : ""}`));
-      li.append(left);
-      return li;
-    }));
-  } catch (error) { $("healthList").replaceChildren(el("li", "", error.message)); }
+// ---------------------------------------------------------------- admin
+
+// The last update: problems first, then the rest in brief (as in the email).
+function showLastRun(run) {
+  const box = $("lastRun");
+  if (!run) {
+    box.replaceChildren(el("p", "hint", "The summary of each update shows here after the next one (every morning at 6)."));
+    return;
+  }
+  const at = new Date(run.at), bad = run.problems.length;
+  const head = el("div", "run-head");
+  head.append(el("span", "run-badge" + (bad ? " bad" : ""), bad ? `${bad} need${bad === 1 ? "s" : ""} a look` : "✓ All good"),
+    el("span", "muted", `Last update ${at.toLocaleString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`));
+  const parts = [head];
+  if (Date.now() - at > 30 * 3600e3) parts.push(el("p", "run-late", "The daily update hasn't finished since then."));
+  for (const p of run.problems) {
+    const item = el("div", "run-problem");
+    item.append(el("strong", "", p.name), el("span", "", p.what), el("span", "muted", p.more));
+    parts.push(item);
+  }
+  parts.push(el("p", "", run.updated), el("p", "", run.changes));
+  if (run.new.length) {
+    const list = el("ul", "run-new");
+    list.append(...run.new.map((text) => el("li", "", text)));
+    if (run.new_more) list.append(el("li", "muted", `and ${run.new_more} more`));
+    parts.push(el("h3", "", "New events"), list);
+  }
+  if (run.quiet.length) parts.push(el("p", "muted", `Nothing listed right now: ${run.quiet.join(", ")}.`));
+  parts.push(...run.skipped.map((text) => el("p", "muted", text)));
+  box.replaceChildren(...parts);
+}
+
+async function loadAdmin() {
+  const { run, sources } = await send("/api/admin", "GET");
+  showLastRun(run);
+  const failing = sources.filter((x) => x.status === "failing").length;
+  $("healthCount").textContent = failing ? `${failing} failing` : sources.length;
+  const rank = { failing: 0, "never run": 1, ok: 2, skipped: 3 };
+  $("healthList").replaceChildren(...sources.sort((a, b) => rank[a.status] - rank[b.status]).map((src) => {
+    const li = el("li", "health-" + src.status.replace(" ", "-"));
+    const last = src.last_ok ? new Date(src.last_ok).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "never";
+    const left = el("span", "");
+    left.append(el("strong", "", src.name), el("span", "muted",
+      src.status === "ok" ? ` · ${src.count} events · ${last}${src.count ? "" : " (none right now)"}` : ` · ${src.status}${src.problem ? ": " + src.problem : ""}`));
+    li.append(left);
+    return li;
+  }));
 }
 
 $("homeButton").onclick = () => {
   $("settingsMessage").textContent = "";
-  loadHealth();
   $("homeInput").value = state.home ? state.home.address : "";
   $("homeMessage").textContent = state.home ? `Found as: ${state.home.matched}` : "";
   $("homeClear").hidden = !state.home;
   $("homeDialog").showModal();
 };
-const openSources = async () => {
-  if ($("homeDialog").open) $("homeDialog").close();
+$("openAdmin").onclick = async () => {
   say("");
-  $("sourcesDialog").showModal();
-  try { await loadSources(); } catch (error) { say(error.message); }
+  $("adminDialog").showModal();
+  try { await Promise.all([loadAdmin(), loadSources()]); } catch (error) { say(error.message); }
 };
-$("openSources").onclick = openSources;
-$("openSourcesMenu").onclick = openSources;
 $("signOutMenu").onclick = () => $("signOut").click();
 $("homeCancel").onclick = () => $("homeDialog").close();
-$("sourcesDone").onclick = () => $("sourcesDialog").close();
+$("adminDone").onclick = () => $("adminDialog").close();
 $("homeForm").onsubmit = (event) => { event.preventDefault(); const a = $("homeInput").value.trim(); if (a) saveHome(a); };
 $("homeClear").onclick = () => saveHome("");
 $("checkForm").onsubmit = checkPage;

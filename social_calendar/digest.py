@@ -46,66 +46,72 @@ def event_day(item: dict) -> date:
     return datetime.fromisoformat(item["start"]).astimezone(TZ).date()
 
 
-def compose(results, counts: Counter, new: list[dict], kept: Counter, total: int, known: dict[str, dict],
-            mail_error: str = "", site: str = "") -> tuple[str, str]:
-    """(subject, body). `new` is the events of shows
-    not seen before, `kept` the upcoming events
-    showing per source, `total` all of them, `known` the saved source health."""
-    failed = [r for r in results if r.error]
+def summarize(results, counts: Counter, new: list[dict], kept: Counter, total: int, known: dict[str, dict],
+              mail_error: str = "") -> dict:
+    """What happened in a sync, for the email and the Admin page. `new` is the
+    events of shows not seen before, `kept` the upcoming events showing per
+    source, `total` all of them, `known` the saved source health."""
     worked = [r for r in results if r.ok]
-    skipped = [r for r in results if not r.error and not r.ok]
-    problems = len(failed) + bool(mail_error)
-    lines = []
-
-    if problems:
-        lines += [f"NEEDS A LOOK ({problems})", ""]
-        for r in failed:
-            lines += [label(r.name), f"  {explain(r.error)}"]
+    problems = []
+    for r in results:
+        if r.error:
             last = known.get(r.name, {}).get("last_ok")
             when = (f"Last worked {short_day(datetime.fromisoformat(last).astimezone(TZ).date())}."
                     if last else "It hasn't worked yet.")
             showing = kept[r.name]
-            lines += [f"  {when} " + (f"Still showing {count(showing, 'saved event')}." if showing
-                                      else "It has no events on the site."), ""]
-        if mail_error:
-            lines += ["Emails about changed plans", f"  Some may not have been sent: {mail_error}", ""]
+            problems.append({"name": label(r.name), "what": explain(r.error), "more": f"{when} " + (
+                f"Still showing {count(showing, 'saved event')}." if showing else "It has no events on the site.")})
+    if mail_error:
+        problems.append({"name": "Emails about changed plans", "what": f"Some may not have been sent: {mail_error}", "more": ""})
+    moved = [f"{counts[k]:,} {word}" for k, word in
+             (("added", "added"), ("updated", "updated"), ("back", "back on"), ("gone", "no longer listed")) if counts[k]]
+    # A show with several new dates is one line.
+    shows: dict[tuple, list[dict]] = {}
+    for item in sorted(new, key=lambda i: i["start"]):
+        shows.setdefault((item["title"], item["venue"].split(",")[0]), []).append(item)
+    lines = []
+    for (title, venue), dates in list(shows.items())[:LIST_NEW]:
+        more = f" (+{count(len(dates) - 1, 'more date')})" if len(dates) > 1 else ""
+        title = title if len(title) <= 70 else title[:67].rstrip() + "..."
+        lines.append(f"{title}, {venue}, {short_day(event_day(dates[0]))}{more}")
+    reasons: dict[str, list[str]] = {}
+    for r in results:
+        if not r.error and not r.ok:
+            reasons.setdefault(r.skipped or "skipped", []).append(label(r.name))
+    return {
+        "problems": problems,
+        "updated": f"{count(len(worked), 'source')} updated normally. {count(total, 'upcoming event')} on the site.",
+        "changes": "Since the last run: " + (", ".join(moved) if moved else "no changes") + ".",
+        "new": lines, "new_more": max(0, len(shows) - LIST_NEW),
+        "quiet": [label(r.name) for r in worked if not r.events],
+        "skipped": [f"Not set up ({reason}): {', '.join(names)}." for reason, names in reasons.items()],
+    }
+
+
+def email(found: dict, site: str = "") -> tuple[str, str]:
+    """(subject, body)"""
+    problems, lines = found["problems"], []
+    if problems:
+        lines += [f"NEEDS A LOOK ({len(problems)})", ""]
+        for p in problems:
+            lines += [p["name"], f"  {p['what']}", *([f"  {p['more']}"] if p["more"] else []), ""]
         lines.append("EVERYTHING ELSE")
     else:
         lines.append("ALL GOOD")
-
-    lines += ["", f"{count(len(worked), 'source')} updated normally. {count(total, 'upcoming event')} on the site."]
-    moved = [f"{counts[k]:,} {word}" for k, word in
-             (("added", "added"), ("updated", "updated"), ("back", "back on"), ("gone", "no longer listed")) if counts[k]]
-    lines.append("Since the last run: " + (", ".join(moved) if moved else "no changes") + ".")
-
-    if new:
-        # A show with several new dates is one line.
-        shows: dict[tuple, list[dict]] = {}
-        for item in sorted(new, key=lambda i: i["start"]):
-            shows.setdefault((item["title"], item["venue"].split(",")[0]), []).append(item)
-        lines += ["", "New events"]
-        for (title, venue), dates in list(shows.items())[:LIST_NEW]:
-            more = f" (+{count(len(dates) - 1, 'more date')})" if len(dates) > 1 else ""
-            title = title if len(title) <= 70 else title[:67].rstrip() + "..."
-            lines.append(f"  - {title}, {venue}, {short_day(event_day(dates[0]))}{more}")
-        if len(shows) > LIST_NEW:
-            lines.append(f"  ...and {len(shows) - LIST_NEW} more")
-
-    quiet = [label(r.name) for r in worked if not r.events]
-    if quiet:
-        lines += ["", f"Nothing listed right now: {', '.join(quiet)}."]
-    reasons: dict[str, list[str]] = {}
-    for r in skipped:
-        reasons.setdefault(r.skipped or "skipped", []).append(label(r.name))
-    for reason, names in reasons.items():
-        lines.append(f"Not set up ({reason}): {', '.join(names)}.")
+    lines += ["", found["updated"], found["changes"]]
+    if found["new"]:
+        lines += ["", "New events", *(f"  - {n}" for n in found["new"])]
+        if found["new_more"]:
+            lines.append(f"  ...and {found['new_more']} more")
+    if found["quiet"]:
+        lines += ["", f"Nothing listed right now: {', '.join(found['quiet'])}."]
+    lines += found["skipped"]
     if site:
         lines += ["", site]
-
-    if len(failed) == 1 and not mail_error:
-        subject = f"Event Calendar: {label(failed[0].name)} needs a look"
+    if len(problems) == 1:
+        subject = f"Event Calendar: {problems[0]['name']} needs a look"
     elif problems:
-        subject = f"Event Calendar: {problems} things need a look"
+        subject = f"Event Calendar: {len(problems)} things need a look"
     else:
         subject = "Event Calendar: all good"
     return subject[:99], "\n".join(lines)

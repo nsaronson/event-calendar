@@ -5,7 +5,8 @@ POST /api/session         swap a Google sign-in (1 hour) for our own 30-day logi
 GET  /api/feed/<t>.ics    my starred and going events as a calendar feed (the link is the key)
 GET  /api/public/events   upcoming events, for anyone (no sign-in needed)
 GET  /api/events          upcoming events, my flags and settings
-GET  /api/health          how each source did on its last runs
+GET  /api/admin           the last sync's summary, and how each source did (owner only,
+                          like everything under /api/sources and /api/reminders)
 PUT  /api/flags/<id>      change my flags on one event: {"star": true} etc.
 GET  /api/history         events I marked "going", including past ones
 PUT  /api/profile         change my settings; send only what changes:
@@ -83,6 +84,13 @@ def settings(profile: dict, user: str) -> dict:
 
 def allowed_emails() -> set[str]:
     return {e.strip().lower() for e in os.environ.get("ALLOWED_EMAILS", "").split(",") if e.strip()}
+
+
+def is_admin(user: str) -> bool:
+    """Sources, reminders and the update summary are the owner's alone. On
+    AWS that's whoever gets the alert emails; on this computer, its user."""
+    admins = {e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "").split(",") if e.strip()}
+    return user.lower() in admins if on_aws() or admins else True
 
 
 def on_aws() -> bool:
@@ -187,10 +195,15 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
 
     if method == "GET" and path == "/api/events":
         profile, mine = split_profile(flags.for_user(user))
-        return reply(200, {"user": user, "flags": mine, **settings(profile, user), **listing(events, mine)})
+        return reply(200, {"user": user, "admin": is_admin(user), "flags": mine, **settings(profile, user), **listing(events, mine)})
 
-    if method == "GET" and path == "/api/health":
-        return reply(200, {"sources": health.overview(flags, load_config())})
+    if path in ("/api/admin", "/api/sources") or path.startswith(("/api/sources/", "/api/reminders")):
+        if not is_admin(user):
+            return reply(403, {"error": "only the calendar's owner can do this"})
+        if path != "/api/admin":
+            return sources_route(method, path, body, user, events, flags)
+        if method == "GET":
+            return reply(200, {"run": health.last_run(flags), "sources": health.overview(flags, load_config())})
 
     found = re.fullmatch(r"/api/flags/([0-9a-f]{40})", path)
     if method == "PUT" and found:
@@ -251,9 +264,6 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
             return {k: v for k, v in profile.items() if v or v is False} or None
 
         return reply(200, settings(flags.change(user, PROFILE, edit) or {}, user))
-
-    if path == "/api/sources" or path.startswith(("/api/sources/", "/api/reminders")):
-        return sources_route(method, path, body, user, events, flags)
 
     if method == "GET" and path == "/api/history":
         _, mine = split_profile(flags.for_user(user))

@@ -97,10 +97,12 @@ def run() -> tuple[str, str, bool]:
     print(f"locations: {located['found']} found, {located['missing']} missing; "
           f"duplicates merged: {merged}; change emails: {emailed}", flush=True)
     showing = [e for e in existing.values() if e.get("status") == "active" and is_upcoming(e, now)]
-    subject, text = digest.compose(
+    found = digest.summarize(
         results, counts, [e for e in showing if e["id"] not in before and show(e) not in known_shows],
         Counter(e["source"] for e in showing), len(showing), health.load(flags),
-        mail_error, os.environ.get("SITE_URL", ""))
+        mail_error)
+    health.record_run(flags, now, found)
+    subject, text = digest.email(found, os.environ.get("SITE_URL", ""))
     return subject, text, bool(mail_error) or any(r.error for r in results)
 
 

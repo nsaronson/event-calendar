@@ -23,7 +23,7 @@
     <div class="menu-list right" role="menu" hidden>
       <div class="menu-who" id="who"></div>
       <button type="button" role="menuitem" id="homeButton">Settings</button>
-      <button type="button" role="menuitem" id="openSourcesMenu">Add a source…</button>
+      <button type="button" role="menuitem" id="openAdmin" class="admin-only">Admin</button>
       <button type="button" role="menuitem" id="signOutMenu">Sign out</button>
     </div>
   </div>
@@ -141,11 +141,6 @@
     </div>
     <h2 class="second">Emails</h2>
     <label class="check"><input type="checkbox" id="prefEmails"> Email me when something I starred or am going to changes or is cancelled</label>
-    <h2 class="second">Sources</h2>
-    <p class="hint">Add a venue's events page or a weekly event, or note one down for later.</p>
-    <div class="buttons"><button type="button" id="openSources">Add or suggest a source…</button></div>
-    <h2 class="second">Source health</h2>
-    <ul id="healthList" class="hidden-list health"></ul>
     <p id="settingsMessage" class="hint" role="status"></p>
     <div class="buttons end">
       <button type="button" id="signOut">Sign out</button>
@@ -154,8 +149,24 @@
   </form>
 </dialog>
 
-<dialog id="sourcesDialog" class="home-dialog sources-dialog">
-  <h2>Add from a web page</h2>
+<dialog id="adminDialog" class="home-dialog sources-dialog" aria-labelledby="adminTitle">
+  <div class="admin-head"><h2 id="adminTitle">Admin</h2><button type="button" id="adminDone">Done</button></div>
+  <section id="lastRun" class="last-run" aria-label="Last update"></section>
+  <details class="fold">
+  <summary>Source health <span class="fold-count" id="healthCount"></span></summary>
+  <ul id="healthList" class="hidden-list health"></ul>
+  </details>
+  <details class="fold">
+  <summary>Reminders for later <span class="fold-count" id="reminderCount"></span></summary>
+  <form id="reminderForm" class="inline-form">
+    <input id="reminderText" type="text" placeholder="e.g. Remnant Brewing: live music calendar">
+    <button type="submit">Save</button>
+  </form>
+  <ul id="reminderList" class="hidden-list"></ul>
+  <p id="reminderNone" class="hint">No reminders.</p>
+  </details>
+  <details class="fold">
+  <summary>Add a source from a web page</summary>
   <p class="hint">Paste a venue's events page, its home page or a calendar feed link. It's checked to see whether its events can be read automatically.</p>
   <form id="checkForm" class="inline-form">
     <input id="checkUrl" type="url" required placeholder="https://venue.example/events">
@@ -176,8 +187,9 @@
       <button type="button" id="saveReminder">Save as a reminder</button>
     </div>
   </div>
-
-  <h2 class="second">Add a weekly event</h2>
+  </details>
+  <details class="fold">
+  <summary>Add a weekly event</summary>
   <form id="weeklyForm" class="fields">
     <label>What <input id="wkName" type="text" required placeholder="Trivia at The Pub"></label>
     <div class="two">
@@ -193,21 +205,13 @@
     <label>Category <select id="wkCategory" class="category-select"></select></label>
     <div class="buttons"><button type="submit" class="primary">Add weekly event</button></div>
   </form>
-
-  <h2 class="second">Reminders for later</h2>
-  <form id="reminderForm" class="inline-form">
-    <input id="reminderText" type="text" placeholder="e.g. Remnant Brewing: live music calendar">
-    <button type="submit">Save</button>
-  </form>
-  <ul id="reminderList" class="hidden-list"></ul>
-  <p id="reminderNone" class="hint">No reminders.</p>
-
-  <h2 class="second">Added on this site</h2>
+  </details>
+  <details class="fold">
+  <summary>Sources added here <span class="fold-count" id="addedCount"></span></summary>
   <ul id="addedList" class="hidden-list"></ul>
   <p id="addedNone" class="hint">Nothing added here yet. Sources in config.toml aren't listed.</p>
-
+  </details>
   <p id="sourcesMessage" class="hint" role="status"></p>
-  <div class="buttons end"><button type="button" id="sourcesDone">Done</button></div>
 </dialog>
 
 <script src="app.js"></script>

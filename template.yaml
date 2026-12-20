@@ -131,6 +131,7 @@ Resources:
           SSM_PREFIX: !Ref SsmPrefix
           GOOGLE_CLIENT_ID: !Ref GoogleClientId
           ALLOWED_EMAILS: !Ref SignInEmails
+          ADMIN_EMAILS: !Ref AlertEmail      # who sees the Admin page
       Policies:
         - Statement:
             - Effect: Allow

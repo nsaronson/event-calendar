@@ -468,3 +468,24 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
 .privacy h2 { margin: 28px 0 6px; font-size: 18px; }
 .privacy a { color: var(--accent); }
 .privacy .updated { color: var(--muted); font-size: 13px; }
+
+/* Admin: the last update, then everything else folded away. */
+body:not(.admin) .admin-only { display: none !important; }
+.admin-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.admin-head h2 { margin: 0; }
+.admin-head button { padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; }
+.last-run { padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font-size: 14px; line-height: 1.45; }
+.last-run p { margin: 8px 0 0; }
+.last-run p.hint { margin: 0; min-height: 0; }
+.last-run h3 { margin: 14px 0 4px; font-size: 14px; }
+.last-run .muted, .fold .muted { color: var(--muted); }
+.run-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 13px; }
+.run-badge { padding: 3px 10px; border-radius: 999px; background: var(--chip); font-weight: 700; }
+.run-badge.bad { background: #b3261e; color: #fff; }
+.run-late { font-weight: 600; }
+.run-problem { display: grid; gap: 2px; margin-top: 12px; padding-left: 10px; border-left: 3px solid #d0453a; }
+.run-new { margin: 0; padding-left: 18px; }
+.fold { border-bottom: 1px solid var(--line); }
+.fold > summary { padding: 13px 2px; font-weight: 600; cursor: pointer; }
+.fold[open] { padding-bottom: 14px; }
+.fold-count { margin-left: 6px; color: var(--muted); font-size: 13px; font-weight: 500; }

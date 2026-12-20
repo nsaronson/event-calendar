@@ -10,7 +10,7 @@ and deploy it is in `README.md`.
 - Also runs on this computer at http://localhost:8000. The two don't share changes;
   the AWS site is the main one.
 - About 2,060 upcoming events from 35 sources. A full sync takes 1 to 2
-  minutes. 87 automated tests pass.
+  minutes. 110 automated tests pass.
 
 ## Done
 
@@ -30,6 +30,7 @@ and deploy it is in `README.md`.
   triggers an alert email: what failed first, in plain words, then a short summary.
 
 **The site**
+- Admin page for the owner: last update, source health, reminders, adding sources.
 - Anyone can browse events; personal features appear after signing in.
 - Four tabs (All, For you, Mine, Venues), each with its own search and filters.
 - Filter bar: Category, When, Where, More (price, hidden things). Categories and
