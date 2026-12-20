@@ -26,12 +26,13 @@ class NameSet {
 }
 const state = {
   sourceStarted: {}, token: null, open: new Set(), events: [], flags: {}, history: [],
-  tab: "all", search: "", categories: new Set(), showHidden: false,
+  tab: "all", search: "", categories: new Set(), notCategories: new Set(), showHidden: false,
   openHidden: new Set(), expanded: new Set(), detail: null, historyLoaded: false, mineShowsPast: false,
   home: null, maxMiles: 0,
   date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260,
   price: "", // "", "free" or "cheap"
-  areas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
+  areas: new Set(), notAreas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
+  venuesBy: localStorage.getItem("venuesBy") === "area" ? "area" : "type", openCities: new Set(),
   hiddenVenues: new NameSet(), hiddenSeries: new NameSet(), series: new Map(),
   favVenues: new NameSet(), favSeries: new NameSet(),
   categoryInfo: {}, reasons: new Map(), feed: "", emails: true, dev: false,
@@ -402,7 +403,7 @@ async function load() {
     state.sourceStarted = data.source_started || {};
     $("who").textContent = data.user || "";
     $("accountButton").textContent = (data.user || "?").slice(0, 1).toUpperCase();
-    buildAreas();
+    pruneAreas();
     render();
   } catch (error) { if (turn === loads) setStatus(error.message); }
 }
@@ -539,58 +540,87 @@ function timeMatches(e) {
 
 const areaText = (e) => [e.neighborhood, e.city].filter(Boolean).join(", ");
 
-// Any of the picked areas (a whole city, or one neighborhood).
+const cityKey = (city) => `city|${city}`;
+const hoodKey = (city, hood) => `hood|${city}|${hood}`;
+
+// The closest rule wins: a neighborhood's own, then its city's. So Cambridge
+// included with Inman Square excluded is all of Cambridge but Inman Square.
 function areaMatches(e) {
-  if (!state.areas.size) return true;
-  return state.areas.has(`city|${e.city}`) || state.areas.has(`hood|${e.city}|${e.neighborhood}`);
+  for (const key of [hoodKey(e.city, e.neighborhood), cityKey(e.city)]) {
+    if (state.notAreas.has(key)) return false;
+    if (state.areas.has(key)) return true;
+  }
+  return !state.areas.size;
 }
 const areaName = (key) => { const [kind, city, name] = key.split("|"); return kind === "city" ? city : name; };
 
-// Cities with the most events first; neighborhoods listed under their city.
-// Tap any number of chips; picking a whole city replaces its neighborhoods.
-function buildAreas() {
+// Cities with the most events first, each with its neighborhoods.
+function cityList() {
   const cities = new Map();
   for (const e of state.events) {
     if (!e.city) continue;
-    const c = cities.get(e.city) || { count: 0, hoods: new Map() };
-    c.count++;
-    if (e.neighborhood) c.hoods.set(e.neighborhood, (c.hoods.get(e.neighborhood) || 0) + 1);
+    const c = cities.get(e.city) || { city: e.city, total: 0, hoods: new Set() };
+    c.total++;
+    if (e.neighborhood) c.hoods.add(e.neighborhood);
     cities.set(e.city, c);
   }
-  const chip = (key, text) => {
-    const b = el("button", "area-chip", text);
-    b.type = "button";
-    b.dataset.v = key;
-    return b;
-  };
-  const rows = [];
-  const towns = [];
-  for (const [city, c] of [...cities].sort((a, b) => b[1].count - a[1].count)) {
-    if (!c.hoods.size) { towns.push(chip(`city|${city}`, city)); continue; }
-    const row = el("div", "area-row");
-    row.append(el("div", "area-city", city), chip(`city|${city}`, `All of ${city}`),
-      ...[...c.hoods.keys()].sort().map((name) => chip(`hood|${city}|${name}`, name)));
-    rows.push(row);
-  }
-  if (towns.length) {
-    const row = el("div", "area-row");
-    row.append(el("div", "area-city", "Other towns"), ...towns);
-    rows.push(row);
-  }
-  $("areaFilter").replaceChildren(...rows);
-  const known = new Set([...$("areaFilter").querySelectorAll("button")].map((b) => b.dataset.v));
-  for (const key of state.areas) if (!known.has(key)) state.areas.delete(key);
+  return [...cities.values()].sort((a, b) => b.total - a.total || a.city.localeCompare(b.city));
 }
 
-function toggleArea(key) {
-  const [kind, city] = key.split("|");
-  if (state.areas.has(key)) { state.areas.delete(key); return; }
-  if (kind === "city") {
-    for (const k of [...state.areas]) if (k.startsWith(`hood|${city}|`)) state.areas.delete(k);
-  } else {
-    state.areas.delete(`city|${city}`);
+// Forget picked areas that no longer have events.
+function pruneAreas() {
+  const known = new Set(cityList().flatMap((c) => [cityKey(c.city), ...[...c.hoods].map((h) => hoodKey(c.city, h))]));
+  for (const set of [state.areas, state.notAreas]) for (const key of [...set]) if (!known.has(key)) set.delete(key);
+}
+
+// The Where menu: cities, with their neighborhoods a tap away.
+function buildAreas() {
+  const counts = new Map();
+  const add = (key) => counts.set(key, (counts.get(key) || 0) + 1);
+  for (const e of state.events) {
+    if (!e.city || !passesFilters(e, { anyArea: true })) continue;
+    add(cityKey(e.city));
+    if (e.neighborhood) add(hoodKey(e.city, e.neighborhood));
   }
-  state.areas.add(key);
+  const row = (key, name, extra) => pickRow({ key, name, count: counts.get(key) || 0,
+    on: state.areas.has(key), off: state.notAreas.has(key), ...extra });
+  const restShown = !state.areas.size && state.notAreas.size > 0; // all but a few: tick the rest
+  redrawPicks($("areaFilter"), cityList().flatMap(({ city, hoods }) => {
+    const key = cityKey(city), rows = [row(key, city, { within: restShown })];
+    if (!hoods.size) return rows;
+    const names = [...hoods].sort();
+    const picked = names.some((h) => state.areas.has(hoodKey(city, h)) || state.notAreas.has(hoodKey(city, h)));
+    const open = state.openCities.has(city) || picked;
+    const more = el("button", "hood-toggle", `${open ? "▾" : "▸"} ${countText(names.length, "neighborhood")}`);
+    more.type = "button";
+    more.dataset.city = city;
+    more.disabled = picked; // stays open while something in it is picked
+    more.setAttribute("aria-expanded", String(open));
+    more.setAttribute("aria-label", `${city} neighborhoods`);
+    rows.push(more);
+    if (open) {
+      const box = el("div", "hoods");
+      box.append(...names.map((h) => row(hoodKey(city, h), h, { within: restShown || state.areas.has(key), gone: state.notAreas.has(key) })));
+      rows.push(box);
+    }
+    return rows;
+  }));
+  $("areaSummary").textContent = pickSentence(areaWords());
+}
+
+// Include or exclude an area. Choosing a whole city replaces choices inside it,
+// except that including it keeps the neighborhoods you've excluded.
+function pickArea(key, act) {
+  const [kind, city] = key.split("|");
+  const inside = (k) => k.startsWith(`hood|${city}|`);
+  const drop = (set) => { for (const k of [...set]) if (inside(k)) set.delete(k); };
+  pick(state.areas, state.notAreas, key, act);
+  if (kind === "city") {
+    if (state.areas.has(key)) drop(state.areas);
+    if (state.notAreas.has(key)) { drop(state.areas); drop(state.notAreas); }
+  } else if (state.areas.has(key)) { // narrowing down from the whole city
+    state.areas.delete(cityKey(city)); state.notAreas.delete(cityKey(city));
+  }
 }
 
 function isHidden(e) {
@@ -613,6 +643,67 @@ const colorOf = (key) => state.categoryInfo[key]?.color || "#8a8f98";
 
 const categoryName = (key) => state.categoryInfo[key]?.name || state.events.find((e) => e.category === key)?.category_name || key;
 
+// ---------------------------------------------- include or exclude (menus)
+
+// One option in the Category and Where menus. Its name includes it (or puts
+// it back if it's excluded); the button at the end excludes it.
+function pickRow({ key, name, count, on, off, color, within, gone }) {
+  const row = el("div", "pick" + (on ? " on" : "") + (off || gone ? " off" : "") + (within && !off ? " within" : ""));
+  if (color) row.style.setProperty("--cat", color);
+  const main = el("button", "pick-main");
+  main.type = "button";
+  main.dataset.key = key; main.dataset.act = "include";
+  main.setAttribute("aria-pressed", String(on));
+  main.setAttribute("aria-label", `${off ? `Put back ${name}` : `Only ${name}`}, ${countText(count, "event")}`);
+  main.append(el("span", "pick-box", off || gone ? "✕" : on || within ? "✓" : ""), el("span", "pick-name", name),
+    el("span", "pick-count", count.toLocaleString("en-US")));
+  const not = el("button", "pick-not", off ? "Excluded" : "Exclude");
+  not.type = "button";
+  not.dataset.key = key; not.dataset.act = "exclude";
+  not.setAttribute("aria-pressed", String(off));
+  not.setAttribute("aria-label", `Exclude ${name}`);
+  not.disabled = Boolean(gone); // its whole city is excluded already
+  row.append(main, not);
+  return row;
+}
+
+// Redraw a menu's options, keeping the keyboard focus where it was.
+function redrawPicks(box, rows) {
+  const from = box.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
+  box.replaceChildren(...rows);
+  if (!from) return;
+  const match = from.city ? `[data-city="${CSS.escape(from.city)}"]` : `[data-key="${CSS.escape(from.key || "")}"][data-act="${from.act}"]`;
+  box.querySelector(match)?.focus({ preventScroll: true });
+}
+
+function pick(included, excluded, key, act) {
+  if (act === "exclude") {
+    included.delete(key);
+    excluded.has(key) ? excluded.delete(key) : excluded.add(key);
+  } else if (excluded.has(key)) excluded.delete(key);
+  else included.has(key) ? included.delete(key) : included.add(key);
+}
+
+const listWords = (names, most = 2) => names.slice(0, most).join(", ") + (names.length > most ? ` +${names.length - most}` : "");
+
+// What's picked, as {only: [...], not: [...]}. Once something is included, only
+// exclusions that take something away from it are worth mentioning.
+const categoryWords = () => state.categories.size
+  ? { only: [...state.categories].map(categoryName), not: [] }
+  : { only: [], not: [...state.notCategories].map(categoryName) };
+const areaWords = () => ({
+  only: [...state.areas].map(areaName),
+  not: [...state.notAreas].filter((k) => !state.areas.size || state.areas.has(cityKey(k.split("|")[1]))).map(areaName),
+});
+function pickWords({ only, not }, most) {
+  if (only.length) return listWords(only, most) + (not.length ? ` but not ${listWords(not, most)}` : "");
+  return not.length ? `All but ${listWords(not, most)}` : null;
+}
+const pickSentence = (words) => {
+  const text = pickWords(words, 99);
+  return !text ? "Showing everything" : words.only.length ? `Showing ${words.not.length ? "" : "only "}${text}` : `Showing a${text.slice(1)}`;
+};
+
 // The Category menu: every category, with how many events the other filters leave it.
 function buildCategories() {
   const order = Object.keys(state.categoryInfo);
@@ -621,35 +712,27 @@ function buildCategories() {
   for (const e of state.events) {
     if (passesFilters(e, { anyCategory: true })) counts.set(e.category, (counts.get(e.category) || 0) + 1);
   }
-  const focused = document.activeElement?.dataset?.cat;
-  $("categoryList").replaceChildren(...order.map((key) => {
-    const on = state.categories.has(key);
-    const b = el("button", "cat-option" + (on ? " on" : ""));
-    b.type = "button";
-    b.dataset.cat = key;
-    b.style.setProperty("--cat", colorOf(key));
-    b.setAttribute("aria-pressed", String(on));
-    b.append(el("span", "dot"), el("span", "cat-name", categoryName(key)), el("span", "cat-count", String(counts.get(key) || 0)));
-    return b;
-  }));
-  if (focused) $("categoryList").querySelector(`[data-cat="${CSS.escape(focused)}"]`)?.focus();
+  redrawPicks($("categoryList"), order.map((key) => pickRow({ key, name: categoryName(key), color: colorOf(key),
+    count: counts.get(key) || 0, on: state.categories.has(key), off: state.notCategories.has(key),
+    within: !state.categories.size && state.notCategories.size > 0 })));
+  $("categorySummary").textContent = pickSentence(categoryWords());
 }
 
 // ------------------------------------------------------------- filtering
 
 // Everything except which tab you're on.
-function passesFilters(e, { history = false, keepHidden = false, anyCategory = false } = {}) {
+function passesFilters(e, { history = false, keepHidden = false, anyCategory = false, anyArea = false } = {}) {
   const now = Date.now();
   if (!history) {
     if (isHidden(e) && !state.showHidden && !keepHidden) return false;
     if (!e.all_day && new Date(e.start).getTime() < now - 30 * 60e3) return false;
     if (!dateMatches(e) || !timeMatches(e)) return false;
   }
-  if (!anyCategory && state.categories.size && !state.categories.has(e.category)) return false;
+  if (!anyCategory && (state.categories.size ? !state.categories.has(e.category) : state.notCategories.has(e.category))) return false;
   if (state.price === "free" && e.deal !== "Free") return false;
   if (state.price === "cheap" && !e.deal) return false;
   if (state.maxMiles && !(distance(e) <= state.maxMiles)) return false;
-  if (!areaMatches(e)) return false;
+  if (!anyArea && !areaMatches(e)) return false;
   const words = state.search.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length) {
     const text = `${e.title} ${e.venue} ${areaText(e)} ${e.category_name} ${e.details || ""}`.toLowerCase();
@@ -687,12 +770,11 @@ function filterValues() {
   if (state.date === "custom") when.push(`${state.dateFrom ? shortDate(state.dateFrom) : "…"} – ${state.dateTo ? shortDate(state.dateTo) : "…"}`);
   else if (state.date) when.push(dateNames[state.date]);
   if (state.time) when.push(state.time === "custom" ? `${hm(state.timeFrom)}–${hm(state.timeTo)}` : timeNames[state.time]);
-  const where = [...state.areas].map(areaName);
-  if (state.maxMiles) where.push(`${state.maxMiles} mi`);
+  const where = [pickWords(areaWords()), state.maxMiles ? `within ${state.maxMiles} mi` : null].filter(Boolean).join(", ");
   const more = [];
   if (state.price) more.push(state.price === "free" ? "Free" : "Free or cheap");
   if (state.showHidden) more.push("Hidden shown");
-  return { Category: few([...state.categories].map(categoryName)), When: when.join(", ") || null, Where: few(where), More: few(more) };
+  return { Category: pickWords(categoryWords()), When: when.join(", ") || null, Where: where || null, More: few(more) };
 }
 
 function showFilterBar() {
@@ -700,14 +782,16 @@ function showFilterBar() {
   const values = filterValues();
   for (const [name, value] of Object.entries(values)) {
     $(`val${name}`).textContent = value || off[name];
+    $(`val${name}`).title = value || "";
     $(`val${name}`).parentElement.classList.toggle("on", Boolean(value));
   }
   $("clearFilters").hidden = !(state.search || Object.values(values).some(Boolean));
   if (!$("popCategory").hidden) buildCategories();
+  if (!$("popWhere").hidden) buildAreas();
 }
 
-const noFilters = () => ({ search: "", categories: new Set(), date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260,
-  price: "", areas: new Set(), maxMiles: 0, showHidden: false });
+const noFilters = () => ({ search: "", categories: new Set(), notCategories: new Set(), date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260,
+  price: "", areas: new Set(), notAreas: new Set(), maxMiles: 0, showHidden: false });
 
 // Each tab keeps its own search and filters.
 const tabFilters = {};
@@ -1165,6 +1249,12 @@ function render() {
     b.classList.toggle("on", on);
     b.setAttribute("aria-pressed", String(on));
   }
+  $("venuesBy").hidden = state.tab !== "venues";
+  for (const b of $("venuesBy").querySelectorAll("button")) {
+    const on = b.dataset.v === state.venuesBy;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  }
   const list = $("list");
   if (state.tab === "venues") {
     $("count").textContent = "";
@@ -1248,6 +1338,7 @@ for (const b of $("filterbar").querySelectorAll(".filter")) {
     if (!opening) return;
     syncFilters();
     if (pop.id === "popCategory") buildCategories();
+    if (pop.id === "popWhere") buildAreas();
     pop.hidden = false;
     b.setAttribute("aria-expanded", "true");
     pop.style.left = `${Math.max(0, Math.min(b.offsetLeft, $("filterbar").clientWidth - pop.offsetWidth))}px`;
@@ -1261,8 +1352,7 @@ document.addEventListener("keydown", (event) => {
 });
 $("categoryList").onclick = (event) => {
   const b = event.target.closest("button"); if (!b) return;
-  const key = b.dataset.cat;
-  state.categories.has(key) ? state.categories.delete(key) : state.categories.add(key);
+  pick(state.categories, state.notCategories, b.dataset.key, b.dataset.act);
   filtersChanged();
 };
 
@@ -1274,11 +1364,6 @@ function syncFilters() {
   for (const b of $("priceSeg").children) b.classList.toggle("on", b.dataset.v === state.price);
   $("dateRange").hidden = state.date !== "custom";
   $("timeRange").hidden = state.time !== "custom";
-  for (const b of $("areaFilter").querySelectorAll("button")) {
-    const on = state.areas.has(b.dataset.v);
-    b.classList.toggle("on", on);
-    b.setAttribute("aria-pressed", String(on));
-  }
   $("distance").value = state.maxMiles ? String(state.maxMiles) : "";
   $("distance").disabled = !state.home;
   $("distanceHint").hidden = Boolean(state.home);
@@ -1311,7 +1396,13 @@ $("timeFrom").onchange = (event) => { if (event.target.value) { state.timeFrom =
 $("timeTo").onchange = (event) => { if (event.target.value) { state.timeTo = clock(event.target.value); filtersChanged(); } };
 $("areaFilter").onclick = (event) => {
   const b = event.target.closest("button"); if (!b) return;
-  toggleArea(b.dataset.v);
+  if (b.dataset.city) {
+    const { city } = b.dataset;
+    state.openCities.has(city) ? state.openCities.delete(city) : state.openCities.add(city);
+    buildAreas();
+    return;
+  }
+  pickArea(b.dataset.key, b.dataset.act);
   filtersChanged();
 };
 $("distance").onchange = (event) => { state.maxMiles = Number(event.target.value) || 0; filtersChanged(); };
@@ -1320,6 +1411,13 @@ $("repeats").onclick = (event) => {
   const b = event.target.closest("button"); if (!b) return;
   state.nextOnly = b.dataset.v === "next";
   localStorage.setItem("nextOnly", state.nextOnly ? "1" : "0");
+  render();
+};
+// Venues: grouped by event type or by area.
+$("venuesBy").onclick = (event) => {
+  const b = event.target.closest("button"); if (!b) return;
+  state.venuesBy = b.dataset.v;
+  localStorage.setItem("venuesBy", state.venuesBy);
   render();
 };
 $("showHidden").onchange = (event) => { state.showHidden = event.target.checked; filtersChanged(); };
@@ -1439,98 +1537,172 @@ function suggest() {
 
 // ------------------------------------------------------------ venues index
 
-// Every venue, by event type, with a coverage grid (type x city) to spot gaps.
-function renderVenues(items) {
-  const order = Object.keys(state.categoryInfo);
-  for (const e of items) if (!order.includes(e.category)) order.push(e.category);
-  const label = (key) => state.categoryInfo[key]?.name || items.find((e) => e.category === key)?.category_name || key;
-  const byCat = new Map(order.map((k) => [k, new Map()]));
+// Venues gathered from events: one entry per venue and, if `byType`, per event type.
+function gatherVenues(items, byType) {
+  const venues = new Map();
   for (const e of items) {
     const name = venueName(e);
-    const venues = byCat.get(e.category);
-    const v = venues.get(name) || { name, events: [], sources: new Set(), city: e.city, hood: e.neighborhood };
+    const key = byType ? `${e.category}|${name}` : `${name}|${e.city || ""}`;
+    const v = venues.get(key) || { name, events: [], sources: new Set(), types: new Map(), category: e.category, city: e.city, hood: e.neighborhood };
     v.events.push(e); v.sources.add(e.source);
+    v.types.set(e.category, (v.types.get(e.category) || 0) + 1);
     v.city ||= e.city; v.hood ||= e.neighborhood;
-    venues.set(name, v);
+    venues.set(key, v);
   }
-  const visible = (key) => [...byCat.get(key).values()].filter((v) => !state.hiddenVenues.has(v.name));
-  const cityCount = new Map();
-  for (const e of items) if (e.city) cityCount.set(e.city, (cityCount.get(e.city) || 0) + 1);
-  const cities = [...cityCount.keys()].sort((a, b) => cityCount.get(b) - cityCount.get(a)).slice(0, 6);
-  const other = (city) => !cities.includes(city);
+  return [...venues.values()].sort((a, b) => b.events.length - a.events.length || a.name.localeCompare(b.name));
+}
 
-  const grid = el("table", "coverage");
-  const head = el("tr", "");
-  head.append(el("th", "", "Venues"), ...cities.map((c) => el("th", "", c)), el("th", "", "Other"), el("th", "", "Total"));
+// One venue. The row opens its events; Favorite and Hide are at the end.
+function venueItem(v, note) {
+  const next = v.events.map(firstDay).sort()[0];
+  const item = el("div", "venue-item" + (state.hiddenVenues.has(v.name) ? " hidden-event" : ""));
+  item.setAttribute("role", "button"); item.tabIndex = 0;
+  item.onkeydown = (event) => { if (event.key === "Enter" && event.target === item) showVenue(v.name); };
+  const main = el("span", "venue-main");
+  main.append(el("span", "venue-name", v.name), el("span", "venue-area", note));
+  // Favorite / Hide right on the row; the rest of the row opens the venue's events.
+  const fav = state.favVenues.has(v.name);
+  const hidden = state.hiddenVenues.has(v.name);
+  const action = (text, cls, pressed, label, run) => {
+    const b = el("button", `venue-action ${cls}` + (pressed ? " on" : ""), text);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(pressed));
+    b.setAttribute("aria-label", label);
+    b.onclick = (event) => { event.stopPropagation(); run(); };
+    return b;
+  };
+  const actions = el("span", "venue-actions mine-only");
+  actions.append(
+    action(fav ? "♥ Favorited" : "♡ Favorite", "fav", fav, `${fav ? "Unfavorite" : "Favorite"} ${v.name}`, () => toggleFavorite("venue", v.name)),
+    action(hidden ? "Unhide" : "Hide", "hide", hidden, `${hidden ? "Unhide" : "Hide"} ${v.name}`, () => toggleHidden("venue", v.name)),
+  );
+  const facts = el("span", "venue-facts",
+    `${v.events.length} event${v.events.length === 1 ? "" : "s"} · next ${shortDay(next)}`);
+  const series = new Set(v.events.map(seriesKey).filter((k) => state.series.get(k)?.weekly));
+  if (series.size) facts.append(el("span", "repeat", " ↻ weekly"));
+  if (state.hiddenVenues.has(v.name)) facts.append(el("span", "badge", "hidden"));
+  item.append(main, facts, el("span", "venue-source", [...v.sources].join(", ")), actions);
+  item.onclick = () => showVenue(v.name);
+  return item;
+}
+
+// A group's venues (under neighborhood headings, if given), then "N hidden".
+function venueGroup(id, heading, tag, color, parts) {
+  const section = el("section", "venue-group");
+  if (color) section.style.setProperty("--cat", color);
+  const isOff = (v) => state.hiddenVenues.has(v.name);
+  const all = parts.flatMap((p) => p.venues);
+  const head = el("h2", "venue-head");
+  head.append(el("span", tag, heading), el("span", "venue-count", countText(all.filter((v) => !isOff(v)).length, "venue")));
+  section.append(head);
+  for (const part of parts) {
+    const shown = part.venues.filter((v) => !isOff(v));
+    if (!shown.length) continue;
+    if (part.name) section.append(el("h3", "venue-hood", part.name));
+    const list = el("div", "venue-list");
+    list.append(...shown.map((v) => venueItem(v, part.note(v))));
+    section.append(list);
+  }
+  const tucked = parts.flatMap((p) => p.venues.filter(isOff).map((v) => venueItem(v, p.note(v))));
+  if (tucked.length) {
+    const fold = el("details", "venue-hidden"), list = el("div", "venue-list");
+    list.append(...tucked);
+    fold.open = state.openHidden.has(id);
+    fold.ontoggle = () => { fold.open ? state.openHidden.add(id) : state.openHidden.delete(id); };
+    fold.append(el("summary", "", `${tucked.length} hidden`), list);
+    section.append(fold);
+  }
+  return section;
+}
+
+// How many venues of each type each area has. Doubles as a filter: pick a
+// heading for just that type or area, or a number for both. It ignores the
+// Category and Where filters itself, so there's always a way back.
+function coverageGrid(types, cities) {
+  const venues = gatherVenues(state.events.filter((e) => passesFilters(e, { keepHidden: true, anyCategory: true, anyArea: true })), true)
+    .filter((v) => !state.hiddenVenues.has(v.name));
+  const only = (set, key) => (key ? set.size === 1 && set.has(key) : !set.size);
+  const button = (text, label, type, area) => {
+    const b = el("button", "cov-pick", text);
+    const on = (!type || only(state.categories, type)) && (!area || only(state.areas, area));
+    b.type = "button";
+    b.dataset.cov = `${type || ""}/${area || ""}`;
+    b.setAttribute("aria-label", label);
+    b.setAttribute("aria-pressed", String(on));
+    b.onclick = () => {
+      if (type) { state.categories = new Set(on ? [] : [type]); state.notCategories = new Set(); }
+      if (area) { state.areas = new Set(on ? [] : [area]); state.notAreas = new Set(); }
+      filtersChanged();
+      [...document.querySelectorAll(".cov-pick")].find((x) => x.dataset.cov === b.dataset.cov)?.focus({ preventScroll: true });
+    };
+    return b;
+  };
+  const typeLines = types.map((key) => ({ type: key, name: categoryName(key), color: colorOf(key), has: (v) => v.category === key }));
+  const cityLine = ({ city }) => ({ area: cityKey(city), name: city, has: (v) => v.city === city });
+  const byArea = state.venuesBy === "area";
+  const main = cities.slice(0, 6), rest = cities.slice(6);
+  const named = new Set(main.map((c) => c.city));
+  const others = { name: "Other", has: (v) => !named.has(v.city) };
+  // By area, a picked city opens up into its neighborhoods.
+  const areaRows = cities.flatMap((c) => {
+    const open = state.areas.has(cityKey(c.city)) || [...state.areas].some((k) => k.startsWith(`hood|${c.city}|`));
+    return [cityLine(c), ...(open ? [...c.hoods].sort().map((h) => ({ area: hoodKey(c.city, h), name: h, sub: true,
+      has: (v) => v.city === c.city && v.hood === h })) : [])];
+  });
+  const rows = byArea ? areaRows : typeLines;
+  const cols = byArea ? typeLines : [...main.map(cityLine), ...(rest.length ? [others] : [])];
+  const heading = (line, className) => {
+    const th = el("th", className + (line.sub ? " cov-sub" : ""));
+    if (line.color) th.style.setProperty("--cat", line.color);
+    th.append(line.type || line.area ? button(line.name, `Only ${line.name}`, line.type, line.area) : line.name);
+    return th;
+  };
+  const grid = el("table", "coverage"), head = el("tr", "");
+  head.append(el("th", "", byArea ? "Area" : "Type"), ...cols.map((c) => heading(c, "")), el("th", "", "Total"));
   grid.append(head);
-  for (const key of order) {
-    const venues = visible(key);
-    const tr = el("tr", "");
-    tr.style.setProperty("--cat", colorOf(key));
-    const name = el("th", "cov-cat", label(key));
-    tr.append(name);
-    for (const col of [...cities, null]) {
-      const n = venues.filter((v) => (col ? v.city === col : other(v.city))).length;
-      tr.append(el("td", n ? "" : "gap", n ? String(n) : "–"));
+  for (const line of rows) {
+    const here = venues.filter(line.has), tr = el("tr", line.sub ? "cov-subrow" : "");
+    tr.append(heading(line, line.type ? "cov-cat" : "cov-area"));
+    for (const col of cols) {
+      const n = here.filter(col.has).length, td = el("td", n ? "" : "gap", n ? undefined : "–");
+      const type = line.type || col.type, area = line.area || col.area;
+      if (n) td.append(type && area ? button(String(n), `${countText(n, "venue")}: ${line.name}, ${col.name}`, type, area) : String(n));
+      tr.append(td);
     }
-    tr.append(el("td", "total", String(venues.length)));
+    tr.append(el("td", "total", String(new Set(here.map((v) => `${v.name}|${v.city}`)).size)));
     grid.append(tr);
   }
-  const intro = el("section", "venues-intro");
-  intro.append(el("p", "venues-note", "Venues with upcoming events, by type. Empty cells are possible gaps. Hidden venues aren't counted. Pick a venue to see its events."),
-    grid);
+  return grid;
+}
 
-  const sections = order.filter((k) => byCat.get(k).size).map((key) => {
-    const venues = [...byCat.get(key).values()].sort((a, b) => b.events.length - a.events.length || a.name.localeCompare(b.name));
-    const section = el("section", "venue-group");
-    section.style.setProperty("--cat", colorOf(key));
-    const h = el("h2", "venue-head");
-    h.append(el("span", "tag", label(key)), el("span", "venue-count", countText(visible(key).length, "venue")));
-    const list = el("div", "venue-list");
-    const tucked = el("div", "venue-list"); // hidden venues, folded away at the end
-    for (const v of venues) {
-      const next = v.events.map(firstDay).sort()[0];
-      const item = el("div", "venue-item" + (state.hiddenVenues.has(v.name) ? " hidden-event" : ""));
-      item.setAttribute("role", "button"); item.tabIndex = 0;
-      item.onkeydown = (event) => { if (event.key === "Enter") showVenue(v.name); };
-      const main = el("span", "venue-main");
-      main.append(el("span", "venue-name", v.name), el("span", "venue-area", [v.hood, v.city].filter(Boolean).join(", ")));
-      // Favorite / Hide right on the row; the rest of the row opens the venue's events.
-      const fav = state.favVenues.has(v.name);
-      const hidden = state.hiddenVenues.has(v.name);
-      const action = (text, cls, pressed, label, run) => {
-        const b = el("button", `venue-action ${cls}` + (pressed ? " on" : ""), text);
-        b.type = "button";
-        b.setAttribute("aria-pressed", String(pressed));
-        b.setAttribute("aria-label", label);
-        b.onclick = (event) => { event.stopPropagation(); run(); };
-        return b;
-      };
-      const actions = el("span", "venue-actions mine-only");
-      actions.append(
-        action(fav ? "♥ Favorited" : "♡ Favorite", "fav", fav, `${fav ? "Unfavorite" : "Favorite"} ${v.name}`, () => toggleFavorite("venue", v.name)),
-        action(hidden ? "Unhide" : "Hide", "hide", hidden, `${hidden ? "Unhide" : "Hide"} ${v.name}`, () => toggleHidden("venue", v.name)),
-      );
-      const facts = el("span", "venue-facts",
-        `${v.events.length} event${v.events.length === 1 ? "" : "s"} · next ${shortDay(next)}`);
-      const series = new Set(v.events.map(seriesKey).filter((k) => state.series.get(k)?.weekly));
-      if (series.size) facts.append(el("span", "repeat", " ↻ weekly"));
-      if (state.hiddenVenues.has(v.name)) facts.append(el("span", "badge", "hidden"));
-      item.append(main, facts, el("span", "venue-source", [...v.sources].join(", ")), actions);
-      item.onclick = () => showVenue(v.name);
-      (hidden ? tucked : list).append(item);
-    }
-    section.append(h, list);
-    if (tucked.children.length) {
-      const fold = el("details", "venue-hidden");
-      fold.open = state.openHidden.has(key);
-      fold.ontoggle = () => { fold.open ? state.openHidden.add(key) : state.openHidden.delete(key); };
-      fold.append(el("summary", "", `${tucked.children.length} hidden`), tucked);
-      section.append(fold);
-    }
-    return section;
-  });
+function renderVenues(items) {
+  const types = Object.keys(state.categoryInfo);
+  for (const e of state.events) if (!types.includes(e.category)) types.push(e.category);
+  const cities = cityList(), byArea = state.venuesBy === "area";
+  const scrolled = $("list").querySelector(".coverage-scroll")?.scrollLeft || 0;
+  const intro = el("section", "venues-intro"), box = el("div", "coverage-scroll");
+  box.append(coverageGrid(types, cities));
+  intro.append(el("p", "venues-note", "How many venues have upcoming events. Pick a heading or a number to see just those; a dash is a possible gap. Hidden venues aren't counted."), box);
+
+  const venues = gatherVenues(items, !byArea);
+  let sections;
+  if (byArea) {
+    const typeNote = (v) => [...v.types].sort((a, b) => b[1] - a[1]).map(([key]) => categoryName(key)).join(", ");
+    sections = [...cities.map((c) => c.city), null].map((city) => {
+      const here = venues.filter((v) => (v.city || null) === city);
+      if (!here.length) return null;
+      const hoods = [...new Set(here.map((v) => v.hood || ""))].sort((a, b) => !a - !b || a.localeCompare(b));
+      const split = hoods.some(Boolean);
+      return venueGroup(`area:${city || ""}`, city || "Area not known", "venue-city", null, hoods.map((h) => ({
+        name: split ? h || "Elsewhere" : "", venues: here.filter((v) => (v.hood || "") === h), note: typeNote })));
+    }).filter(Boolean);
+  } else {
+    const areaNote = (v) => [v.hood, v.city].filter(Boolean).join(", ");
+    sections = types.map((key) => [key, venues.filter((v) => v.category === key)]).filter(([, here]) => here.length)
+      .map(([key, here]) => venueGroup(key, categoryName(key), "tag", colorOf(key), [{ name: "", venues: here, note: areaNote }]));
+  }
   $("list").replaceChildren(intro, ...sections);
+  box.scrollLeft = scrolled;
   setStatus(items.length ? "" : "No venues match these filters.");
 }
 

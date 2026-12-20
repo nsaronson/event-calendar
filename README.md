@@ -39,11 +39,14 @@ for 10 minutes, so they can be that far behind a sync.
 - **Tabs**: All (every upcoming event, with a 2-week strip to jump to a day),
   For you (new this week, then suggestions), Mine (going, starred,
   favorites, been to) and Venues.
-- **Filter bar**: Category, When (date and start time), Where (any mix of
-  cities and neighborhoods, plus distance from home) and More (price, hidden
+- **Filter bar**: Category, When (date and start time), Where (cities and
+  neighborhoods, plus distance from home) and More (price, hidden
   things). Each button shows its current value. Every tab keeps its own
   filters and search; picking a venue in Venues opens All with just that venue.
-- **Hidden venues** fold into a "N hidden" line under each type in Venues.
+- **Include or exclude** (Category and Where): tap a name for only that, or
+  Exclude for everything but that. A neighborhood's own choice beats its city's,
+  so you can have Cambridge but not Inman Square.
+- **Hidden venues** fold into a "N hidden" line under each group in Venues.
 - **Repeating events**: a "Next date | Every date" switch above the list (All
   tab). Each repeating event's `↻ +N` button opens just that one.
 - **Event details**: tap an event for Going, Star, Add to calendar, Directions,
@@ -56,7 +59,9 @@ for 10 minutes, so they can be that far behind a sync.
   `scripts/build_areas.py`.
 - **Favorites**: open an event → Favorite for its show or venue, or ♡ a venue
   in the Venues tab. They're listed under Mine, and in Settings to remove.
-- **Venues tab**: every venue by event type, with a type × city grid to spot gaps.
+- **Venues tab**: every venue, grouped by event type or by area (city, then
+  neighborhood). The type × area grid shows gaps and is also a filter: pick a
+  heading or a number; a picked city opens into its neighborhoods.
 - **Stays signed in** for 30 days after one Google sign-in. Settings → Sign out.
 - **Calendar feed** (Settings): subscribe once in Google Calendar; your starred
   and going events stay in sync, including time changes and cancellations.

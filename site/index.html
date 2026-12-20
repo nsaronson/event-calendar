@@ -44,7 +44,8 @@
     <button type="button" class="filter" data-pop="popMore" aria-expanded="false"><small>More</small><b id="valMore">Any price</b></button>
 
     <div class="pop" id="popCategory" role="dialog" aria-label="Category" hidden>
-      <div id="categoryList" class="cat-list" role="group" aria-label="Categories (pick any)"></div>
+      <p class="pick-summary" id="categorySummary" role="status"></p>
+      <div id="categoryList" class="pick-list" role="group" aria-label="Categories"></div>
     </div>
     <div class="pop" id="popWhen" role="dialog" aria-label="When" hidden>
     <h3>Date</h3>
@@ -67,8 +68,8 @@
       </div>
     </div>
     <div class="pop" id="popWhere" role="dialog" aria-label="Where" hidden>
-    <h3>Areas</h3>
-      <div id="areaFilter" class="areas" role="group" aria-label="Areas (pick any)"></div>
+      <p class="pick-summary" id="areaSummary" role="status"></p>
+      <div id="areaFilter" class="pick-list" role="group" aria-label="Areas"></div>
       <div class="two-selects mine-only">
         <select id="distance" aria-label="Distance from home">
           <option value="">Any distance</option>
@@ -95,6 +96,10 @@
   <div class="resultbar">
   <p id="count" class="result-count" role="status"></p>
   <button type="button" id="clearFilters" class="clear-link" hidden>Clear filters</button>
+  <div id="venuesBy" class="repeats" role="group" aria-label="Group venues by" hidden>
+    <span>Group by</span>
+    <div class="mini-seg"><button type="button" data-v="type">Event type</button><button type="button" data-v="area">Area</button></div>
+  </div>
   <div id="repeats" class="repeats" role="group" aria-label="Repeating events" hidden>
     <span>Repeating events</span>
     <div class="mini-seg"><button type="button" data-v="next">Next date</button><button type="button" data-v="all">Every date</button></div>

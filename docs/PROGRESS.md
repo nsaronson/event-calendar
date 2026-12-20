@@ -32,7 +32,9 @@ and deploy it is in `README.md`.
 **The site**
 - Anyone can browse events; personal features appear after signing in.
 - Four tabs (All, For you, Mine, Venues), each with its own search and filters.
-- Filter bar: Category, When, Where, More (price, hidden things).
+- Filter bar: Category, When, Where, More (price, hidden things). Categories and
+  areas can each be included or excluded.
+- Venues grouped by event type or by area, with a grid that doubles as a filter.
 - Eight categories: Comedy, Sports, Live Music, Theater, Trivia, Film, Community, Other.
 - Star, Going, Favorite and Hide, for an event, a series or a venue. Hidden venues
   fold away in Venues.
