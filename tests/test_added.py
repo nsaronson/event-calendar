@@ -23,7 +23,7 @@ LD_PAGE = (
 
 
 def fake_fetch(pages):
-    def fetch(url, limit=0):
+    def fetch(url, limit=0, **_):
         if url not in pages:
             import urllib.error
 

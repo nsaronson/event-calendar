@@ -7,7 +7,7 @@ import re
 import tomllib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from . import http, prices
+from . import http, ical, prices  # noqa: F401  (ical adds its own source type)
 from datetime import datetime
 from pathlib import Path
 

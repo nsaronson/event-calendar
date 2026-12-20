@@ -15,7 +15,7 @@ PUT  /api/profile         change my settings; send only what changes:
                           {"emails": bool}, {"new_feed_link": true}
 GET  /api/sources         sources and reminders added on the website, and the categories
 POST /api/sources/check   {"url": ...}: can this page be collected? with a preview
-POST /api/sources         add one ({"type": "jsonld" | "squarespace_events" | "weekly", ...});
+POST /api/sources         add one ({"url": ...} for a page, or {"type": "weekly", ...});
                           its events are collected straight away
 POST /api/reminders       {"name", "url", "note"}: a source to add by hand later
 DELETE /api/sources/<id>  remove a source (its events go) or a reminder
@@ -26,10 +26,13 @@ import base64
 import copy
 import json
 import os
+import queue
 import re
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 
-from . import auth, health, ics
+from . import auth, health, http, ics
 from .auth import AuthError
 from . import added
 from .collect import load_config as read_config, run_source
@@ -285,6 +288,19 @@ def calendar_feed(token: str, events, flags) -> dict:
         "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "private, max-age=900"}}
 
 
+COLLECT_BY = 21  # seconds; the API has 29 in all, and locating and saving come after
+
+
+def in_time(work, seconds: float):
+    """What work() returns, or None if it isn't done in time."""
+    done = queue.Queue()
+    threading.Thread(target=lambda: done.put(work()), daemon=True).start()
+    try:
+        return done.get(timeout=max(0.1, seconds))
+    except queue.Empty:
+        return None
+
+
 def sources_route(method: str, path: str, body: str, user: str, events, flags) -> dict:
     config = load_config()
     now = datetime.now(timezone.utc)
@@ -299,42 +315,54 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
         categories = [{"key": k, "name": c["name"]} for k, c in config["categories"].items()]
         return reply(200, {**added.listing(flags), "categories": categories})
 
-    def already(url: str) -> str | None:
-        """The source that already reads this page, if any."""
+    def already(*urls) -> str | None:
+        """The source that already reads one of these addresses, if any."""
         def norm(u):
-            return re.sub(r"^https?://(www\.)?", "", str(u or "")).rstrip("/").lower()
-        every = {**added.web_sources(flags, config), **config["sources"]}
-        pages = {name: [s.get("url"), *s.get("pages", [])] for name, s in every.items() if s.get("type") != "weekly"}
-        return next((name for name, urls in pages.items() if norm(url) in map(norm, urls)), None)
+            return re.sub(r"^(https?|webcal)://(www\.)?", "", str(u or "")).rstrip("/").lower()
+        wanted = {norm(u) for u in urls if u}
+        hosts = {w.split("/")[0] for w in wanted}
+        for name, s in {**added.web_sources(flags, config), **config["sources"]}.items():
+            if s.get("type") == "weekly":
+                continue
+            if wanted & {norm(u) for u in (s.get("url"), s.get("feed"), *s.get("pages", [])) if u}:
+                return name
+            if s.get("site") and norm(s["site"]) in hosts:  # the whole site is one calendar
+                return name
+        return None
+
+    def checked(url: str, seconds: float) -> dict:
+        taken = already(url)
+        found = {"ok": False, "url": url} if taken else added.check(url, now, seconds)
+        taken = taken or already(found["url"], found.get("site"), found.get("feed"))
+        return {**found, "ok": False, "reason": f"this page is already a source ({taken})"} if taken else found
 
     if method == "POST" and path == "/api/sources/check":
         try:
-            found = added.check(str(data.get("url") or ""), now)
+            return reply(200, checked(str(data.get("url") or "").strip(), 16))
         except added.Unsafe as error:
             return reply(400, {"error": str(error)})
-        duplicate = already(found["url"]) or already(str(data.get("url") or ""))
-        if found["ok"] and duplicate:
-            found = {**found, "ok": False, "reason": f"this page is already a source ({duplicate})"}
-        return reply(200, found)
 
     if method == "POST" and path == "/api/sources":
+        began = time.monotonic()
         if data.get("type") != "weekly":
             try:
-                found = added.check(str(data.get("url") or ""), now)
+                found = checked(str(data.get("url") or "").strip(), 11)
             except added.Unsafe as error:
                 return reply(400, {"error": str(error)})
             if not found["ok"]:
                 return reply(400, {"error": found["reason"]})
-            duplicate = already(found["url"]) or already(str(data.get("url") or ""))
-            if duplicate:
-                return reply(400, {"error": f"this page is already a source ({duplicate})"})
-            data["type"], data["url"] = found["type"], found["url"]
+            # How to read it comes from this check, not from what the browser sent.
+            data.update({k: found.get(k) for k in ("type", "url", "site", "feed")})
         try:
             key, settings = added.add_source(flags, config, data, user, now)
         except (ValueError, added.Unsafe) as error:
             return reply(400, {"error": str(error)})
         config["sources"][key] = settings
-        result = run_source(key, config, Window(now, config.get("horizon_days", 270)))
+        http.reset()  # read the pages afresh, not as they were at an earlier check
+        result = in_time(lambda: run_source(key, config, Window(now, config.get("horizon_days", 270))),
+                         COLLECT_BY - (time.monotonic() - began))
+        if result is None:  # it's saved; the daily sync has time for slow sites
+            return reply(200, {"id": f"source:{key}", "collected": 0, "error": "", "later": True})
         if result.ok:
             locate(result.events, config, get_places())
             save(events, config, [result], now, only={key})

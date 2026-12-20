@@ -115,13 +115,27 @@ on any of its Eventbrite event pages).
 
 ## Adding sources from the website
 Settings → **Add or suggest a source…**
-- Paste a venue's events page. It's checked (robots.txt, then whether its
-  events can be read on their own: schema.org event data or a Squarespace
-  events page) and shows a preview. **Add source** collects it straight away
-  and every morning after that.
+- Paste a venue's events page, its home page, or a calendar feed (`.ics`) link.
+  The check reads up to 8 pages in at most about 15 seconds, and looks for:
+  schema.org event data, a Squarespace events page, a WordPress site using The
+  Events Calendar, or a calendar feed linked from the page. From a home page it
+  also tries up to two links that look like the events page. **Add source**
+  collects what it found straight away and every morning after that. (If a site
+  is too slow for that, its events arrive with the next morning's sync.)
+- When it can't be added, it says why: nothing upcoming, no start times, a
+  widget it can't read, events that only appear after the page runs its own
+  code, robots.txt, or an error.
+- A calendar covering many places is all listed at the one venue you enter; the
+  check warns you.
 - **Add a weekly event** for regular nights (trivia, open mics).
-- Anything else: **Save as a reminder**. `./run.sh reminders` lists them, so
-  they can be added by hand later.
+- Anything else: **Save as a reminder**, to be added by hand later.
+
+`./run.sh reminders --live` lists what's been added on the hosted site, reading
+it from AWS (it needs AWS credentials and changes nothing). Without `--live`,
+it lists this computer's own copy.
+
+Every address the check reads, including links it finds and redirects, must be
+a public website whose robots.txt allows it.
 
 Only add sites whose terms allow automated reading; the app can check
 robots.txt but not a site's terms.

@@ -156,7 +156,7 @@
 
 <dialog id="sourcesDialog" class="home-dialog sources-dialog">
   <h2>Add from a web page</h2>
-  <p class="hint">Paste a venue's events or calendar page. It's checked to see whether its events can be read automatically.</p>
+  <p class="hint">Paste a venue's events page, its home page or a calendar feed link. It's checked to see whether its events can be read automatically.</p>
   <form id="checkForm" class="inline-form">
     <input id="checkUrl" type="url" required placeholder="https://venue.example/events">
     <button type="submit" class="primary" id="checkButton">Check</button>
@@ -164,6 +164,7 @@
   <div id="checkResult" class="check-result" hidden>
     <p id="checkSummary"></p>
     <ul id="checkSample" class="sample"></ul>
+    <p id="checkWarning" class="hint" hidden></p>
     <div id="checkAddFields" class="fields">
       <label>Name <input id="addName" type="text"></label>
       <label>Venue and address <input id="addVenue" type="text" placeholder="The Club, 1 Main St, Cambridge, MA"></label>

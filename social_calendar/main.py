@@ -16,6 +16,9 @@ from .geo import get_places, locate
 from .store import read_keys
 
 
+LIVE_STACK, LIVE_REGION = "social-calendar", "us-east-1"  # as in scripts/deploy.sh
+
+
 def load_keys() -> None:
     keys = read_keys()
     if keys.get("ticketmaster"):
@@ -116,17 +119,36 @@ def handler(event, context):
     return {"failed": failed}
 
 
-def reminders() -> None:
-    """Print the sources and reminders added on the website."""
-    items = {k: v for k, v in get_flags().for_user(SITE).items() if k.startswith(("source:", "reminder:"))}
+def live_flags():
+    """The hosted site's flags table, found through its CloudFormation stack.
+    Only ever read from here."""
+    import boto3
+    from botocore.exceptions import BotoCoreError, ClientError
+
+    from .flags import DynamoFlags
+
+    try:
+        session = boto3.Session(region_name=LIVE_REGION)
+        outputs = session.client("cloudformation").describe_stacks(StackName=LIVE_STACK)["Stacks"][0]["Outputs"]
+        table = next(o["OutputValue"] for o in outputs if o["OutputKey"] == "FlagsTable")
+        return DynamoFlags(table, session.resource("dynamodb").Table(table))
+    except (BotoCoreError, ClientError) as error:
+        sys.exit(f"Couldn't read the hosted site's list from AWS: {error}")
+
+
+def reminders(live: bool = False) -> None:
+    """Print the sources and reminders added on the website (this computer's
+    copy, or with `live` the hosted site's)."""
+    flags = live_flags() if live else get_flags()
+    items = {k: v for k, v in flags.for_user(SITE).items() if k.startswith(("source:", "reminder:"))}
     for key, item in sorted(items.items(), key=lambda kv: kv[1].get("added_at", "")):
         kind = "SOURCE  " if key.startswith("source:") else "REMINDER"
         print(f"{kind} {item.get('added_at', '')[:10]}  {item.get('name') or '-'}")
-        for field in ("type", "url", "venue", "note"):
+        for field in ("type", "url", "site", "feed", "venue", "note"):
             if item.get(field):
                 print(f"           {field}: {item[field]}")
     if not items:
-        print("Nothing added on the website yet.")
+        print(f"Nothing added on the {'hosted' if live else 'local'} website yet.")
 
 
 def preview(names: list[str]) -> None:
@@ -152,10 +174,10 @@ if __name__ == "__main__":
     if command == "preview":
         preview(rest)
     elif command == "reminders":
-        reminders()
+        reminders(live="--live" in rest)
     elif command == "sync":
         subject, text, bad = run()
         print(f"\n{subject}\n\n{text}")
         sys.exit(bad)
     else:
-        sys.exit("Use: preview [source...] | sync | reminders")
+        sys.exit("Use: preview [source...] | sync | reminders [--live]")

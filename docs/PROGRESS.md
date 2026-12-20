@@ -69,5 +69,5 @@ and deploy it is in `README.md`.
   showtimes.
 - Can't be read automatically: City Winery, Emerson Colonial, Crystal Ballroom,
   Somerville Theatre, Symphony Hall, Royale, Scullers, several bookstores and the
-  libraries. Each is saved as a reminder (`./run.sh reminders`).
+  libraries. Each is saved as a reminder (`./run.sh reminders --live`).
 - A venue that changes its name completely has to be favorited or hidden again.

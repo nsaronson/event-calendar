@@ -208,7 +208,7 @@ async function loadSources() {
     select.replaceChildren(...data.categories.map((c) => { const o = el("option", "", c.name); o.value = c.key; return o; }));
     select.value = keep || (data.categories.some((c) => c.key === "other") ? "other" : data.categories[0]?.key);
   }
-  const kinds = { jsonld: "event page", squarespace_events: "Squarespace events page", weekly: "weekly" };
+  const kinds = { jsonld: "event page", squarespace_events: "Squarespace events page", tribe: "WordPress calendar", ical: "calendar feed", weekly: "weekly" };
   $("addedList").replaceChildren(...data.sources.map((src) => {
     const li = el("li");
     const text = el("span", "", `${src.name} · ${kinds[src.type] || src.type}${src.type === "weekly" ? ` (${src.weekday}${src.time ? " " + src.time : ""})` : ""}`);
@@ -250,10 +250,12 @@ async function checkPage(event) {
     sourcesState.checked = found;
     $("checkResult").hidden = false;
     $("checkSummary").textContent = found.ok
-      ? `Found ${found.count} upcoming event${found.count === 1 ? "" : "s"}. For example:`
+      ? `Found ${found.count} upcoming event${found.count === 1 ? "" : "s"}${found.via ? ` ${found.via}` : ""}. For example:`
       : `Can't add this automatically: ${found.reason}.`;
     $("checkSample").replaceChildren(...(found.sample || []).map((x) =>
       el("li", "", `${x.title} · ${new Date(x.start).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: TZ })}`)));
+    $("checkWarning").textContent = found.warning || "";
+    $("checkWarning").hidden = !found.warning;
     $("checkAddFields").hidden = !found.ok;
     $("checkNoteLabel").hidden = found.ok;
     $("saveReminder").textContent = found.ok ? "Save as a reminder instead" : "Save as a reminder";
@@ -271,9 +273,10 @@ async function addChecked() {
   say("Adding and collecting its events…");
   try {
     const data = await send("/api/sources", "POST", {
-      type: found.type, url: found.url, name: $("addName").value, venue: $("addVenue").value, category: $("addCategory").value,
+      url: found.url, name: $("addName").value, venue: $("addVenue").value, category: $("addCategory").value,
     });
     say(data.error ? `Added, but the first collection failed (${data.error}); it'll retry tomorrow morning.`
+      : data.later ? "Added. The site is slow to read, so its events will appear after tomorrow morning's update."
       : `Added. ${data.collected} event${data.collected === 1 ? " is" : "s are"} now in your list.`);
     $("checkResult").hidden = true; $("checkUrl").value = "";
     await loadSources(); load();
