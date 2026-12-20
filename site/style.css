@@ -489,3 +489,19 @@ body:not(.admin) .admin-only { display: none !important; }
 .fold > summary { padding: 13px 2px; font-weight: 600; cursor: pointer; }
 .fold[open] { padding-bottom: 14px; }
 .fold-count { margin-left: 6px; color: var(--muted); font-size: 13px; font-weight: 500; }
+
+/* All: which dates to show, and each day's regulars folded away. */
+.ranges { display: flex; margin-top: 8px; border-bottom: 1px solid var(--line); }
+.ranges[hidden] { display: none; }
+.ranges button { flex: 1; padding: 9px 4px 8px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.ranges button.on { color: var(--ink); border-bottom-color: var(--accent); }
+@media (max-width: 759px) { .wide-word { display: none; } .cap { display: inline-block; } .cap::first-letter { text-transform: uppercase; } }
+.part-head { margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.regulars { border-bottom: 1px solid var(--line); }
+.regulars > summary { display: flex; gap: 10px; align-items: baseline; padding: 11px 4px; cursor: pointer; font-size: 14px; list-style: none; }
+.regulars > summary::-webkit-details-marker { display: none; }
+.regulars > summary::before { content: "▸"; color: var(--muted); }
+.regulars[open] > summary::before { content: "▾"; }
+.regulars > summary strong { white-space: nowrap; font-weight: 600; }
+.regulars-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
+.range-note { margin: 22px 0; text-align: center; color: var(--muted); font-size: 14px; }

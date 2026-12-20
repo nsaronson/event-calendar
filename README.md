@@ -36,6 +36,12 @@ list (`/api/public/events`) that never reads personal data; CloudFront keeps a c
 for 10 minutes, so they can be that far behind a sync.
 
 ## What the site does for you
+- **Opens on the next 7 days.** The switch at the top of All picks Tonight (from
+  5 PM), This weekend, 7 days, 14 days or Later. Each day is split into daytime and
+  evening, with films, trivia and other weekly events folded at the end. Goofs and anything
+  you've starred or favorited are never folded. Later puts one-off shows first
+  and leaves weekly events out until you ask. A search that finds nothing in these dates
+  says how many matches there are on others.
 - **Tabs**: All (every upcoming event, with a 2-week strip to jump to a day),
   For you (new this week, then suggestions), Mine (going, starred,
   favorites, been to) and Venues.
