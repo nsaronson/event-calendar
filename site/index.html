@@ -36,6 +36,10 @@
     <button data-view="mine" class="mine-only">Mine</button>
     <button data-view="venues">Venues</button>
   </nav>
+  <div class="ranges" id="ranges" role="group" aria-label="Dates to show">
+    <button type="button" data-v="tonight">Tonight</button><button type="button" data-v="weekend"><span class="wide-word">This </span><span class="cap">weekend</span></button>
+    <button type="button" data-v="7">7 days</button><button type="button" data-v="14">14 days</button><button type="button" data-v="later">Later</button>
+  </div>
   <input id="search" type="search" placeholder="Search shows, venues, neighborhoods…" autocomplete="off">
   <div class="filterbar" id="filterbar" role="group" aria-label="Filters">
     <button type="button" class="filter" data-pop="popCategory" aria-expanded="false"><small>Category</small><b id="valCategory">All</b></button>
@@ -50,8 +54,8 @@
     <div class="pop" id="popWhen" role="dialog" aria-label="When" hidden>
     <h3>Date</h3>
       <div class="seg" id="dateSeg">
-        <button data-v="">Any</button><button data-v="today">Today</button><button data-v="tomorrow">Tomorrow</button>
-        <button data-v="weekend">This weekend</button><button data-v="7">Next 7 days</button><button data-v="30">Next 30 days</button>
+        <button data-v="">Any date</button><button data-v="today">Today</button><button data-v="tomorrow">Tomorrow</button>
+        <button data-v="weekend" data-quick>This weekend</button><button data-v="7" data-quick>Next 7 days</button><button data-v="30">Next 30 days</button>
         <button data-v="weeknights">Weeknights</button><button data-v="weekends">Fri–Sun</button><button data-v="custom">Choose…</button>
       </div>
       <div class="range" id="dateRange" hidden>
@@ -110,13 +114,7 @@
   </div>
   <p id="status" class="status" hidden></p>
   <section id="mapView" class="map-view" aria-label="Map of events" hidden>
-    <div class="map-bar">
-      <div class="seg" id="mapDates" role="group" aria-label="Dates on the map">
-        <button type="button" data-v="today">Today</button><button type="button" data-v="weekend">This weekend</button>
-        <button type="button" data-v="7">Next 7 days</button><button type="button" data-v="">Every date</button>
-      </div>
-      <p id="mapWords" class="hint" role="status"></p>
-    </div>
+    <p id="mapWords" class="map-note" role="status" hidden></p>
     <div class="map-body">
       <div id="mapCanvas" class="map-canvas"></div>
       <div id="mapPanel" class="map-panel"></div>

@@ -11,14 +11,14 @@ const SAME_PLACE = 0.012; // miles: rooms in one building share a marker
 const CROWDED = 38;       // pixels: markers closer than this are combined until you zoom in
 const NOWHERE = "nowhere";
 
-const mapUi = { gl: null, map: null, failed: false, loading: false, cameFrom: null, later: 0, markers: [], home: null, places: [], unplaced: [], selected: null, framed: false };
+const mapUi = { gl: null, map: null, failed: false, loading: false, cameFrom: null, others: 0, markers: [], home: null, places: [], unplaced: [], selected: null, framed: false };
 const darkMode = window.matchMedia("(prefers-color-scheme: dark)");
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 // ------------------------------------------------------------ what to show
 
-// With no date picked, the next 7 days: a map of every date answers nothing.
-const nearTerm = () => !state.date && !state.mapAll;
+// Different shows, however many times each is on.
+const showCount = (events) => new Set(events.map(seriesKey)).size;
 
 function gatherPlaces(events) {
   const places = [];
@@ -36,6 +36,7 @@ function gatherPlaces(events) {
     place.types.set(e.category, (place.types.get(e.category) || 0) + 1);
   }
   for (const p of places) {
+    p.shows = showCount(p.events);
     const names = [...p.names].sort((a, b) => b[1] - a[1]).map(([n]) => n);
     p.name = names.length > 2 ? `${names[0]} and ${names.length - 1} more` : names.join(" and ");
     p.kinds = [...p.types].sort((a, b) => b[1] - a[1]).map(([k]) => k);
@@ -43,7 +44,7 @@ function gatherPlaces(events) {
     p.next = p.events.reduce((a, b) => (firstShown(b) < firstShown(a) ? b : a));
     p.away = state.home ? miles(point(state.home.geo), p.at) : null;
   }
-  places.sort((a, b) => (state.home ? a.away - b.away : b.events.length - a.events.length) || a.name.localeCompare(b.name));
+  places.sort((a, b) => (state.home ? a.away - b.away : b.shows - a.shows) || a.name.localeCompare(b.name));
   return { places, unplaced };
 }
 // Runs that have already opened count as today, after today's timed events.
@@ -56,33 +57,22 @@ function whenWords(e) {
 }
 
 function drawMap(shown) {
-  const near = nearTerm(), last = addDays(today(), 6);
-  const events = near ? shown.filter((e) => daysOn(e, today(), last).length) : shown;
+  // As in the list, Later leaves weekly events out until they're asked for.
+  const skip = state.date === "later" && !state.search && !state.laterWeekly;
+  const events = skip ? shown.filter((e) => regular(e) !== "weekly") : shown;
   Object.assign(mapUi, gatherPlaces(events));
   if (mapUi.selected !== NOWHERE && !selectedPlace()) mapUi.selected = null;
   if (mapUi.selected === NOWHERE && !mapUi.unplaced.length) mapUi.selected = null;
-
-  $("count").textContent = `${countText(events.length, "event")}${mapUi.places.length ? ` at ${countText(mapUi.places.length, "place")}` : ""}`;
-  const chosen = near ? "7" : state.date || "";
-  for (const b of $("mapDates").children) {
-    const on = b.dataset.v === chosen;
-    b.classList.toggle("on", on);
-    b.setAttribute("aria-pressed", String(on));
-  }
-  $("mapWords").textContent = near ? "No date is picked, so the map shows the next 7 days." : state.date ? "" : "Showing every date.";
-  mapUi.later = near ? shown.length - events.length : 0;
+  const when = state.date in RANGES ? ` ${RANGES[state.date]}` : "";
+  $("count").textContent = `${countText(showCount(events), "show")}${mapUi.places.length ? ` at ${countText(mapUi.places.length, "place")}` : ""}${when}`;
+  $("mapWords").hidden = events.length === shown.length;
+  $("mapWords").textContent = `${countText(shown.length - events.length, "weekly date")} left out.`;
+  mapUi.others = events.length ? 0 : state.events.filter((e) => passesFilters(e, { anyDate: true })).length;
   drawPanel();
   startMap();
 }
 
 const selectedPlace = () => mapUi.places.find((p) => p.id === mapUi.selected);
-
-$("mapDates").onclick = (event) => {
-  const b = event.target.closest("button"); if (!b) return;
-  state.date = b.dataset.v;
-  state.mapAll = !b.dataset.v;
-  filtersChanged();
-};
 
 // ------------------------------------------------------------------- panel
 
@@ -96,20 +86,20 @@ function drawPanel() {
     back.onclick = () => choose(null);
     const head = el("h2", "map-title", place ? place.name : "Not on the map");
     head.tabIndex = -1;
-    const note = [countText(events.length, "event"), place ? areaText(place.events[0]) : "The listing's address couldn't be found",
+    const note = [countText(showCount(events), "show"), place ? areaText(place.events[0]) : "The listing's address couldn't be found",
       place && place.away !== null ? milesText(place.away) : ""].filter(Boolean).join(" · ");
-    const { items, more } = collapse(events);
+    const { items, more } = nearDates() ? { items: events } : collapse(events);
     panel.replaceChildren(back, head, el("p", "map-note", note), ...days(items, { more }));
     return;
   }
   const parts = [];
   if (mapUi.failed) parts.push(el("p", "map-note", "The map can't be drawn in this browser right now. Every place is listed here."));
   if (!mapUi.places.length && !mapUi.unplaced.length) {
-    parts.push(el("p", "map-note", mapUi.later
-      ? `Nothing matches in the next 7 days. ${countText(mapUi.later, "event")} later on: pick Every date to see ${mapUi.later === 1 ? "it" : "them"}.`
-      : "No events match. Try removing a filter."));
+    parts.push(mapUi.others
+      ? note(`Nothing ${RANGES[state.date] || "on these dates"}, but ${countText(mapUi.others, "event")} on other dates.`, "Show all dates", () => setRange(""))
+      : el("p", "map-note", "No events match. Try removing a filter."));
   } else {
-    parts.push(el("h2", "map-title", state.home ? "Nearest first" : "Most events first"));
+    parts.push(el("h2", "map-title", state.home ? "Nearest first" : "Most shows first"));
   }
   const list = el("ul", "map-list");
   for (const p of mapUi.places) {
@@ -117,7 +107,7 @@ function drawPanel() {
     b.type = "button";
     b.dataset.place = p.id;
     b.style.setProperty("--cat", p.color || "var(--muted)");
-    b.append(el("span", "map-place-name", p.name), el("span", "map-place-count", countText(p.events.length, "event")),
+    b.append(el("span", "map-place-name", p.name), el("span", "map-place-count", countText(p.shows, "show")),
       el("span", "map-place-more", [p.kinds.slice(0, 2).map(categoryName).join(", "), p.events[0].neighborhood || p.events[0].city,
         p.away !== null ? milesText(p.away) : ""].filter(Boolean).join(" · ")),
       el("span", "map-place-more", `${whenWords(p.next)}: ${p.next.title}`));
@@ -213,7 +203,7 @@ function drawMarkers() {
   if (!map) return;
   for (const m of mapUi.markers) m.remove();
   // Busiest first, each taking in the neighbors that would overlap it.
-  const left = [...mapUi.places].sort((a, b) => (b.id === mapUi.selected) - (a.id === mapUi.selected) || b.events.length - a.events.length);
+  const left = [...mapUi.places].sort((a, b) => (b.id === mapUi.selected) - (a.id === mapUi.selected) || b.shows - a.shows);
   const groups = [];
   for (const p of left) {
     const at = map.project(lngLat(p.at));
@@ -223,12 +213,12 @@ function drawMarkers() {
   }
   mapUi.markers = groups.map((g) => {
     const [p] = g.places, several = g.places.length > 1;
-    const count = g.places.reduce((n, x) => n + x.events.length, 0);
+    const count = g.places.reduce((n, x) => n + x.shows, 0);
     const b = el("button", "map-marker" + (several ? " several" : "") + (p.id === mapUi.selected ? " on" : ""), count.toLocaleString("en-US"));
     b.type = "button";
     b.tabIndex = -1; // the list beside the map is the keyboard's way in
     if (!several && p.color) b.style.setProperty("--cat", p.color);
-    b.title = several ? `${g.places.length} places, ${countText(count, "event")}: zoom in` : `${p.name}, ${countText(count, "event")}`;
+    b.title = several ? `${g.places.length} places, ${countText(count, "show")}: zoom in` : `${p.name}, ${countText(count, "show")}`;
     b.setAttribute("aria-label", b.title);
     b.onclick = (event) => {
       event.stopPropagation();

@@ -121,6 +121,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-19 | Eventbrite area search not used | The public search API was removed in 2020; the site's internal search endpoint isn't for outside use |
 | 2026-12-19 | Free/cheap tags only from what listings say; dollar amounts only from a source's price field (descriptions mention prizes and drink specials) | Keeps the tags trustworthy |
 | 2026-12-19 | Sync saves source by source; Goofs remembers show titles between runs | The polite pace made a full sync take 12 minutes; now about 1, and the site fills in as sources finish |
+| 2026-12-20 | All opens on the next 7 days; regulars folded; Later leads with one-off shows | The site is for choosing something in the next week or two. No new-show alerts or weekend emails |
 | 2026-12-19 | Events are public; anything personal needs a sign-in. Replaces "whole site behind sign-in" | Asked for. A separate public list that never reads the flags table, cached 10 minutes |
 | 2026-12-19 | Hosted at nathancalendar.com; www and the CloudFront address redirect there | Google sign-in and the saved login belong to one address |
 | 2026-12-19 | Favorites and hides: one change per save, locked or conditional writes, daily local backups (14 kept), names matched ignoring capitals, accents, punctuation and spacing | The sync and the site shared one file and could damage it; an old tab could undo newer changes |

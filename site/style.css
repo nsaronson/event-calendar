@@ -491,8 +491,6 @@ body:not(.admin) .admin-only { display: none !important; }
 .fold-count { margin-left: 6px; color: var(--muted); font-size: 13px; font-weight: 500; }
 
 /* All, as a map: the map with a panel beside it (under it on phones). */
-.map-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 6px 0 10px; }
-.map-bar .hint { margin: 0; font-size: 13px; color: var(--muted); }
 .map-canvas { position: relative; height: 44dvh; min-height: 260px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--chip); }
 .map-panel { margin-top: 10px; }
 .map-title { margin: 4px 0 2px; font-size: 16px; }
@@ -519,7 +517,6 @@ body:not(.admin) .admin-only { display: none !important; }
 .map-home { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50% 50% 50% 4px; background: var(--love); color: #fff; font-size: 19px; line-height: 1; box-shadow: 0 0 0 3px var(--card), 0 1px 6px rgb(0 0 0 / 0.4); pointer-events: none; }
 #mapCanvas .maplibregl-ctrl-attrib { background: color-mix(in srgb, var(--card) 85%, transparent); color: var(--ink); font-size: 11px; }
 #mapCanvas .maplibregl-ctrl-attrib a { color: inherit; }
-@media (max-width: 759px) { #mapDates { gap: 5px; } #mapDates button { padding: 6px 8px; font-size: 12.5px; } }
 /* Rows in the panel are always the narrow kind. */
 .map-panel .row { grid-template-columns: 62px minmax(0, 1fr) 36px; padding-left: 12px; }
 .map-panel .cat-col, .map-panel .area-col { display: none; }
@@ -530,3 +527,18 @@ body:not(.admin) .admin-only { display: none !important; }
   .map-canvas { height: 100%; }
   .map-panel { margin: 0; overflow-y: auto; padding-right: 4px; }
 }
+/* All: which dates to show, and each day's regulars folded away. */
+.ranges { display: flex; margin-top: 8px; border-bottom: 1px solid var(--line); }
+.ranges[hidden] { display: none; }
+.ranges button { flex: 1; padding: 9px 4px 8px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.ranges button.on { color: var(--ink); border-bottom-color: var(--accent); }
+@media (max-width: 759px) { .wide-word { display: none; } .cap { display: inline-block; } .cap::first-letter { text-transform: uppercase; } }
+.part-head { margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.regulars { border-bottom: 1px solid var(--line); }
+.regulars > summary { display: flex; gap: 10px; align-items: baseline; padding: 11px 4px; cursor: pointer; font-size: 14px; list-style: none; }
+.regulars > summary::-webkit-details-marker { display: none; }
+.regulars > summary::before { content: "▸"; color: var(--muted); }
+.regulars[open] > summary::before { content: "▾"; }
+.regulars > summary strong { white-space: nowrap; font-weight: 600; }
+.regulars-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
+.range-note { margin: 22px 0; text-align: center; color: var(--muted); font-size: 14px; }

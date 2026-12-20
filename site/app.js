@@ -26,10 +26,11 @@ class NameSet {
 }
 const state = {
   sourceStarted: {}, token: null, open: new Set(), events: [], flags: {}, history: [],
-  tab: "all", display: "list", mapAll: false, search: "", categories: new Set(), notCategories: new Set(), showHidden: false,
+  tab: "all", display: "list", search: "", categories: new Set(), notCategories: new Set(), showHidden: false,
   openHidden: new Set(), expanded: new Set(), detail: null, historyLoaded: false, mineShowsPast: false,
   home: null, maxMiles: 0,
-  date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260,
+  date: "7", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260, // All opens on the next 7 days
+  openFolds: new Set(), laterWeekly: false,
   price: "", // "", "free" or "cheap"
   areas: new Set(), notAreas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
   venuesBy: localStorage.getItem("venuesBy") === "area" ? "area" : "type", openCities: new Set(),
@@ -515,11 +516,19 @@ function daysOn(e, from, to) {
   return days;
 }
 
+const EVENING = 17 * 60; // 5 PM
+// The switch at the top of All, and how each choice reads after a count.
+const RANGES = { tonight: "tonight", weekend: "this weekend", 7: "in the next 7 days", 14: "in the next 14 days", later: "after the next 14 days" };
+const nearDates = () => ["tonight", "today", "tomorrow", "weekend", "7", "14"].includes(state.date);
+
 function dateMatches(e) {
   if (!state.date) return true;
   const t = today();
   let from = t, to = addDays(t, 400), days = null;
   switch (state.date) {
+    case "tonight": if (!e.all_day && startMinutes(e) < EVENING) return false; to = t; break;
+    case "14": to = addDays(t, 13); break;
+    case "later": return firstDay(e) >= addDays(t, 14);
     case "today": to = t; break;
     case "tomorrow": from = to = addDays(t, 1); break;
     case "7": to = addDays(t, 6); break;
@@ -727,12 +736,12 @@ function buildCategories() {
 // ------------------------------------------------------------- filtering
 
 // Everything except which tab you're on.
-function passesFilters(e, { history = false, keepHidden = false, anyCategory = false, anyArea = false } = {}) {
+function passesFilters(e, { history = false, keepHidden = false, anyCategory = false, anyArea = false, anyDate = false } = {}) {
   const now = Date.now();
   if (!history) {
     if (isHidden(e) && !state.showHidden && !keepHidden) return false;
     if (!e.all_day && new Date(e.start).getTime() < now - 30 * 60e3) return false;
-    if (!dateMatches(e) || !timeMatches(e)) return false;
+    if ((!anyDate && !dateMatches(e)) || !timeMatches(e)) return false;
   }
   if (!anyCategory && (state.categories.size ? !state.categories.has(e.category) : state.notCategories.has(e.category))) return false;
   if (state.price === "free" && e.deal !== "Free") return false;
@@ -774,7 +783,9 @@ function filterValues() {
   const hm = (m) => new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   const when = [];
   if (state.date === "custom") when.push(`${state.dateFrom ? shortDate(state.dateFrom) : "…"} – ${state.dateTo ? shortDate(state.dateTo) : "…"}`);
+  else if (state.tab === "all" && state.date in RANGES) { /* the switch above shows it */ }
   else if (state.date) when.push(dateNames[state.date]);
+  else if (state.tab === "all") when.push("Any date");
   if (state.time) when.push(state.time === "custom" ? `${hm(state.timeFrom)}–${hm(state.timeTo)}` : timeNames[state.time]);
   const where = [pickWords(areaWords()), state.maxMiles ? `within ${state.maxMiles} mi` : null].filter(Boolean).join(", ");
   const more = [];
@@ -797,18 +808,21 @@ function showFilterBar() {
 }
 
 const noFilters = () => ({ search: "", categories: new Set(), notCategories: new Set(), date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260,
-  price: "", areas: new Set(), notAreas: new Set(), maxMiles: 0, showHidden: false, mapAll: false });
+  price: "", areas: new Set(), notAreas: new Set(), maxMiles: 0, showHidden: false });
+
+// All starts on the next 7 days; the other tabs on any date.
+const startFilters = (tab) => ({ ...noFilters(), date: tab === "all" ? "7" : "" });
 
 // Each tab keeps its own search and filters.
 const tabFilters = {};
 function swapFilters(from, to) {
   tabFilters[from] = Object.fromEntries(Object.keys(noFilters()).map((k) => [k, state[k]]));
-  Object.assign(state, tabFilters[to] || noFilters());
+  Object.assign(state, tabFilters[to] || startFilters(to));
   syncFilters();
 }
 
 function clearFilters() {
-  Object.assign(state, noFilters());
+  Object.assign(state, startFilters(state.tab));
   syncFilters();
   render();
 }
@@ -864,7 +878,7 @@ function row(group, more) {
   // No "2 dates" when both are the times already in this row.
   if (series && series.count > group.length) sub.append(el("span", "repeat", `↻ ${series.label}`));
   const folded = more?.get(key);
-  if (folded || state.expanded.has(key)) {
+  if (folded || (more && state.expanded.has(key))) {
     sub.classList.add("has-more");
     const open = state.expanded.has(key);
     const toggle = el("button", "more-dates", open ? "↻ fewer" : `↻ +${folded}`);
@@ -916,7 +930,61 @@ function dayHeading(day) {
   return ["", long];
 }
 
-function days(items, { more, reverse = false, anchor = false } = {}) {
+// What's on most days anyway: film showtimes, trivia and other weekly events.
+// They're folded under each day so one-off shows stand out. Never folded:
+// anything you've picked out, and Goofs.
+// Weekly, or a standing music or community night on several days a week.
+function isWeekly(e) {
+  const s = state.series.get(seriesKey(e));
+  return Boolean(s && ((s.weekly && s.count >= 3) || (["music", "community"].includes(e.category) && s.count >= 8)));
+}
+function regular(e) {
+  const flag = state.flags[e.id] || {};
+  if (flag.star || flag.going || isFavorite(e) || e.source === "goofs") return "";
+  if (e.category === "film") return "film";
+  return e.category === "trivia" || isWeekly(e) ? "weekly" : "";
+}
+
+// A day's shows: daytime, evening, then the regulars folded away.
+function dayParts(day, groups) {
+  const main = { day: [], evening: [] }, folds = { film: [], weekly: [] };
+  for (const group of groups) {
+    const kind = regular(group[0]);
+    if (kind && group.every((e) => regular(e))) folds[kind].push(group);
+    else { // a matinee and an evening show are listed in both parts
+      const late = group.filter((e) => !e.all_day && startMinutes(e) >= EVENING), early = group.filter((e) => !late.includes(e));
+      if (early.length) main.day.push(early);
+      if (late.length) main.evening.push(late);
+    }
+  }
+  const parts = [];
+  const both = main.day.length && main.evening.length;
+  if (both) parts.push(el("h4", "part-head", "Daytime"));
+  parts.push(...main.day.map((group) => row(group)));
+  if (both) parts.push(el("h4", "part-head", "Evening"));
+  parts.push(...main.evening.map((group) => row(group)));
+  const alone = !main.day.length && !main.evening.length && !(folds.film.length && folds.weekly.length);
+  for (const [kind, list] of Object.entries(folds)) {
+    if (!list.length) continue;
+    const key = `${day}|${kind}`, fold = el("details", "regulars"), head = el("summary");
+    const places = [...new Set(list.map((g) => venueName(g[0])))];
+    const name = kind === "film" ? countText(list.length, "film")
+      : `${list.length} ${list.every((g) => g[0].category === "trivia") ? (list.length === 1 ? "trivia night" : "trivia nights") : `trivia and weekly event${list.length === 1 ? "" : "s"}`}`;
+    head.append(el("strong", "", name), el("span", "regulars-where", listWords(places, 3)));
+    fold.append(head);
+    const fill = () => { if (fold.children.length === 1) fold.append(...list.map((group) => row(group))); };
+    fold.open = alone !== state.openFolds.has(key); // the set holds the ones you've switched
+    if (fold.open) fill();
+    fold.ontoggle = () => {
+      if (fold.open) fill();
+      fold.open !== alone ? state.openFolds.add(key) : state.openFolds.delete(key);
+    };
+    parts.push(fold);
+  }
+  return parts;
+}
+
+function days(items, { more, reverse = false, anchor = false, fold = false } = {}) {
   const t = today();
   const byDay = new Map();
   for (const e of items) {
@@ -936,7 +1004,8 @@ function days(items, { more, reverse = false, anchor = false } = {}) {
     const [name, long] = dayHeading(day);
     if (name) head.append(el("span", "day-name", name));
     head.append(el("span", "day-long", long));
-    section.append(head, ...[...byDay.get(day).values()].map((group) => row(group, more)));
+    const groups = [...byDay.get(day).values()];
+    section.append(head, ...(fold ? dayParts(day, groups) : groups.map((group) => row(group, more))));
     return section;
   });
 }
@@ -1175,13 +1244,13 @@ document.addEventListener("click", (event) => {
 // ------------------------------------------------------------- week strip
 
 function buildWeek() {
-  const show = state.tab === "all" && state.display === "list";
+  const show = state.tab === "all" && state.display === "list" && !["tonight", "today", "tomorrow", "weekend", "later"].includes(state.date);
   $("week").hidden = !show;
   if (!show) return;
   const present = new Set([...document.querySelectorAll("#list .day[data-day]")].map((s) => s.dataset.day));
   const t = today();
   const buttons = [];
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < (state.date === "7" ? 7 : 14); i++) {
     const day = addDays(t, i);
     const d = new Date(day + "T12:00:00Z");
     const b = el("button", "wk" + (present.has(day) ? "" : " empty"));
@@ -1248,9 +1317,66 @@ function showVenue(name) {
 
 const countText = (n, what) => `${n.toLocaleString("en-US")} ${what}${n === 1 ? "" : "s"}`;
 
+function note(text, button, act) {
+  const p = el("p", "range-note", text + " ");
+  const b = el("button", "clear-link", button);
+  b.type = "button";
+  b.onclick = act;
+  p.append(b);
+  return p;
+}
+function setRange(date) {
+  state.date = date;
+  filtersChanged();
+  window.scrollTo(0, 0);
+}
+
+// The All tab. Near dates: every day in full, regulars folded. Later: one-off
+// shows first, then runs, with weekly events left out until asked for.
+function allContent(shown) {
+  if (state.date === "later") {
+    const oneOff = [], runs = [], weekly = [];
+    for (const e of shown) {
+      const s = state.series.get(seriesKey(e));
+      if (!state.search && regular(e) === "weekly") weekly.push(e);
+      else (!s || s.count <= 3 ? oneOff : runs).push(e);
+    }
+    const content = [];
+    if (oneOff.length) content.push(block("One-off shows", "", oneOff));
+    if (runs.length) content.push(block("Runs and repeating shows", "", runs, { collapse: true }));
+    if (weekly.length && state.laterWeekly) content.push(block("Weekly events", "", weekly, { collapse: true }));
+    if (weekly.length) {
+      content.push(note(`${countText(weekly.length, "weekly date")} ${state.laterWeekly ? "shown" : "left out"}.`,
+        state.laterWeekly ? "Leave them out" : "Show them", () => { state.laterWeekly = !state.laterWeekly; render(); }));
+    }
+    return content;
+  }
+  // Asking for something in particular (a search, a category) unfolds it.
+  const { items, more } = nearDates() ? { items: shown } : collapse(shown);
+  const content = days(items, { more, anchor: true, fold: nearDates() && !state.search && !state.categories.size });
+  if (state.date) {
+    const others = state.events.filter((e) => passesFilters(e, { anyDate: true })).length - shown.length;
+    const narrowed = !$("clearFilters").hidden;
+    if (others > 0) {
+      const what = shown.length ? `${countText(others, "more event")} on other dates.`
+        : `Nothing ${RANGES[state.date] || "on these dates"}, but ${countText(others, "event")} on other dates.`;
+      content.push(note(narrowed ? what.replace(/events? on/, (m) => m.replace(" on", " like this on")) : what,
+        "Show all dates", () => setRange("")));
+    }
+  }
+  return content;
+}
+
 function render() {
   showFilterBar();
-  $("repeats").hidden = state.tab !== "all" || state.display === "map";
+  // Near dates show everything on each day, so there's nothing to fold by series.
+  $("repeats").hidden = state.tab !== "all" || state.display === "map" || nearDates();
+  $("ranges").hidden = state.tab !== "all";
+  for (const b of $("ranges").children) {
+    const on = b.dataset.v === state.date;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  }
   for (const b of $("repeats").querySelectorAll("button")) {
     const on = (b.dataset.v === "next") === state.nextOnly;
     b.classList.toggle("on", on);
@@ -1286,12 +1412,12 @@ function render() {
     if ($("detail").open) renderDetail();
     return;
   }
-  $("count").textContent = state.tab === "all" && state.events.length ? countText(shown.length, "event") : "";
+  $("count").textContent = state.tab === "all" && state.events.length ? `${countText(shown.length, "event")}${state.date in RANGES ? ` ${RANGES[state.date]}` : ""}` : "";
   let content = [];
   if (state.tab === "all") {
-    const { items, more } = collapse(shown);
-    content = days(items, { more, anchor: true });
-    setStatus(items.length ? "" : (state.events.length ? "No events match. Try removing a filter." : ""));
+    content = allContent(shown);
+    const anyLeft = content.length > 0;
+    setStatus(shown.length || anyLeft || !state.events.length ? "" : "No events match. Try removing a filter.");
   } else if (state.tab === "foryou") {
     suggest();
     const fresh = shown.filter(isNew);
@@ -1382,7 +1508,10 @@ $("categoryList").onclick = (event) => {
 function syncFilters() {
   $("search").value = state.search;
   $("dateFrom").value = state.dateFrom; $("dateTo").value = state.dateTo;
-  for (const b of $("dateSeg").children) b.classList.toggle("on", b.dataset.v === state.date);
+  for (const b of $("dateSeg").children) {
+    b.classList.toggle("on", b.dataset.v === state.date);
+    b.hidden = state.tab === "all" && "quick" in b.dataset; // they're in the switch above
+  }
   for (const b of $("timeSeg").children) b.classList.toggle("on", b.dataset.v === state.time);
   for (const b of $("priceSeg").children) b.classList.toggle("on", b.dataset.v === state.price);
   $("dateRange").hidden = state.date !== "custom";
@@ -1393,6 +1522,7 @@ function syncFilters() {
   $("showHidden").checked = state.showHidden;
 }
 const filtersChanged = () => { syncFilters(); render(); };
+$("ranges").onclick = (event) => { const b = event.target.closest("button"); if (b) setRange(b.dataset.v); };
 $("dateSeg").onclick = (event) => {
   const b = event.target.closest("button"); if (!b) return;
   state.date = b.dataset.v;
