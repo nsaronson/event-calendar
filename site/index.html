@@ -34,7 +34,7 @@
     <button data-view="all" class="on">All</button>
     <button data-view="foryou" class="mine-only">For you</button>
     <button data-view="mine" class="mine-only">Mine</button>
-    <button data-view="venues">Venues</button>
+    <button data-view="venues"><span class="guest-only">Venues</span><span class="mine-only">Preferences</span></button>
   </nav>
   <div class="ranges" id="ranges" role="group" aria-label="Dates to show">
     <button type="button" data-v="upcoming" title="The next 14 days">Upcoming</button><button type="button" data-v="tonight">Tonight</button>
@@ -55,7 +55,7 @@
     <button type="button" class="filter" data-pop="popCategory" aria-expanded="false"><small>Category</small><b id="valCategory">All</b></button>
     <button type="button" class="filter" data-pop="popTime" aria-expanded="false"><small>Time</small><b id="valTime">Any time</b></button>
     <button type="button" class="filter" data-pop="popWhere" aria-expanded="false"><small>Where</small><b id="valWhere">Anywhere</b></button>
-    <button type="button" class="filter" data-pop="popMore" aria-expanded="false"><small>More</small><b id="valMore">Any price</b></button>
+    <button type="button" class="filter" data-pop="popMore" aria-expanded="false"><small>Price</small><b id="valMore">Any price</b></button>
 
     <div class="pop" id="popCategory" role="dialog" aria-label="Category" hidden>
       <p class="pick-summary" id="categorySummary" role="status"></p>
@@ -84,14 +84,11 @@
       </div>
       <p class="hint mine-only" id="distanceHint" hidden>Set a home address in Settings to filter by distance.</p>
     </div>
-    <div class="pop" id="popMore" role="dialog" aria-label="More filters" hidden>
-    <h3>Price</h3>
+    <div class="pop" id="popMore" role="dialog" aria-label="Price" hidden>
       <div class="seg" id="priceSeg">
         <button data-v="">Any price</button><button data-v="free">Free</button><button data-v="cheap">Free or cheap</button>
       </div>
       <p class="hint">Cheap: $12 or less, pay-what-you-can, or no cover. Only where the listing says so.</p>
-    <h3 class="mine-only">Show</h3>
-      <label class="check mine-only"><input type="checkbox" id="showHidden"> Things I've hidden</label>
     </div>
   </div>
   <div class="week" id="week" aria-label="Jump to a day"></div>
@@ -104,15 +101,24 @@
   <div id="display" class="mini-seg" role="group" aria-label="Show as" hidden>
     <button type="button" data-v="list">List</button><button type="button" data-v="map">Map</button>
   </div>
-  <div id="venuesBy" class="repeats" role="group" aria-label="Group venues by" hidden>
-    <span>Group by</span>
-    <div class="mini-seg"><button type="button" data-v="type">Event type</button><button type="button" data-v="area">Area</button></div>
-  </div>
+  <span id="hiddenShown" class="result-count" hidden>Including what you've hidden</span>
   <div id="repeats" class="repeats" role="group" aria-label="Repeating events" hidden>
     <span>Repeating events</span>
     <div class="mini-seg"><button type="button" data-v="next">Next date</button><button type="button" data-v="all">Every date</button></div>
   </div>
   </div>
+  <section id="prefs" class="prefs" aria-label="Venues and preferences" hidden>
+    <div id="prefsSections" class="prefs-sections mine-only" role="group" aria-label="Preferences">
+      <button type="button" data-v="venues">Venues</button><button type="button" data-v="favorites">Favorites</button><button type="button" data-v="hidden">Hidden</button>
+    </div>
+    <div id="venueTools" class="venue-tools">
+      <input id="venueSearch" type="search" placeholder="Find a venue…" aria-label="Find a venue" autocomplete="off">
+      <div id="venuesBy" class="venue-tool" role="group" aria-label="Group venues by">
+        <span>Group by</span>
+        <div class="mini-seg"><button type="button" data-v="type">Event type</button><button type="button" data-v="area">Area</button></div>
+      </div>
+    </div>
+  </section>
   <p id="status" class="status" hidden></p>
   <section id="mapView" class="map-view" aria-label="Map of events" hidden>
     <p id="mapWords" class="map-note" role="status" hidden></p>
@@ -125,6 +131,7 @@
     <div class="skeleton" aria-label="Loading"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   </div>
 </main>
+<div id="toast" class="toast" role="status" hidden><span id="toastText"></span> <button type="button" id="toastUndo">Undo</button></div>
 <footer class="site-foot"><a href="privacy.html">Privacy policy</a></footer>
 
 <dialog id="detail" class="sheet detail-sheet" aria-label="Event details">
@@ -141,12 +148,6 @@
       <button type="submit" id="homeSave" class="primary">Save address</button>
       <button type="button" id="homeClear">Remove</button>
     </div>
-    <h2 class="second">Favorite venues and series</h2>
-    <p id="favNone" class="hint">No favorites yet. Open an event and use Favorite, or ♡ a venue in the Venues tab.</p>
-    <ul id="favList" class="hidden-list"></ul>
-    <h2 class="second">Hidden venues and series</h2>
-    <p id="hiddenNone" class="hint">Nothing hidden. Open an event and use Hide for a venue or every date of a series.</p>
-    <ul id="hiddenList" class="hidden-list"></ul>
     <h2 class="second">Your calendar feed</h2>
     <p class="hint">Subscribe once: your starred and going events appear in your calendar and stay up to date, including time changes and cancellations. The link is private; anyone with it can see those events.</p>
     <div class="buttons">
