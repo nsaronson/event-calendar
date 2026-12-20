@@ -1568,11 +1568,13 @@ $("timeSeg").onclick = (event) => {
   state.time = b.dataset.v;
   filtersChanged();
 };
-// A from/to range: the menu stays open for the second date. Dates the wrong way round swap.
+// A from/to range: the menu stays open for the second date. If one passes the other,
+// the one just changed wins and the other moves to the same day.
 for (const id of ["dateFrom", "dateTo"]) {
   $(id).onchange = (event) => {
     state[id] = event.target.value;
-    if (state.dateFrom && state.dateTo && state.dateFrom > state.dateTo) [state.dateFrom, state.dateTo] = [state.dateTo, state.dateFrom];
+    const other = id === "dateFrom" ? "dateTo" : "dateFrom";
+    if (state[id] && state.dateFrom && state.dateTo && state.dateFrom > state.dateTo) state[other] = state[id];
     state.date = state.dateFrom || state.dateTo ? "custom" : "upcoming";
     filtersChanged();
   };
