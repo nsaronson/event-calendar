@@ -1782,18 +1782,73 @@ function venueItem(v, note) {
 }
 
 // A group's venues, under neighborhood headings if given.
+// Groups in Preferences fold away, and this browser remembers which. While
+// venues are being searched or filtered every match starts out showing, and
+// folding then lasts only until the search or filter changes.
+const folded = new Set((() => { try { return JSON.parse(localStorage.getItem("folded")) || []; } catch { return []; } })());
+const foldedNow = new Set();
+let foldedFor = "";
+function foldedSet() {
+  const filter = state.prefs === "venues" || !signedIn() ? [state.venueSearch.trim(), state.venueType, state.venueArea].join("|") : "||";
+  if (filter !== foldedFor) { foldedNow.clear(); foldedFor = filter; }
+  return filter === "||" ? folded : foldedNow;
+}
+function setFolded(keys, fold) {
+  const set = foldedSet();
+  for (const key of keys) { if (fold) set.add(key); else set.delete(key); }
+  if (set === folded) { try { localStorage.setItem("folded", JSON.stringify([...folded])); } catch { /* not remembered */ } }
+}
+
+// Turns a heading into a button that shows or hides what's under it.
+function foldable(head, key, body) {
+  const b = el("button", "fold-head");
+  b.type = "button";
+  b.dataset.fold = key;
+  b.append(...head.childNodes);
+  head.append(b);
+  const show = (open) => { b.setAttribute("aria-expanded", String(open)); body.hidden = !open; };
+  show(!foldedSet().has(key));
+  b.onclick = () => { const fold = !body.hidden; setFolded([key], fold); show(!fold); labelFoldAll(); };
+  return [head, body];
+}
+
+// One button for every top-level group: collapse them, or open them all again.
+const groupFolds = () => [...document.querySelectorAll("#list h2 > .fold-head")];
+function labelFoldAll() {
+  const b = document.getElementById("foldAll"), heads = groupFolds();
+  if (!b) return;
+  b.hidden = heads.length < 2;
+  b.textContent = heads.some((h) => h.getAttribute("aria-expanded") === "true") ? "Collapse all" : "Expand all";
+}
+function foldAllButton() {
+  const b = el("button", "clear-link", "Collapse all");
+  b.type = "button";
+  b.id = "foldAll";
+  b.onclick = () => {
+    const fold = b.textContent === "Collapse all";
+    const heads = fold ? groupFolds() : [...document.querySelectorAll("#list .fold-head")];
+    setFolded(heads.map((h) => h.dataset.fold), fold);
+    render();
+    document.getElementById("foldAll")?.focus({ preventScroll: true });
+  };
+  return b;
+}
+
 function venueGroup(heading, tag, color, parts) {
   const section = el("section", "venue-group");
   if (color) section.style.setProperty("--cat", color);
   const head = el("h2", "venue-head");
   head.append(el("span", tag, heading), el("span", "venue-count", countText(parts.reduce((n, p) => n + p.venues.length, 0), "venue")));
-  section.append(head);
+  const body = el("div");
   for (const part of parts) {
-    if (part.name) section.append(el("h3", "venue-hood", part.name));
     const list = el("div", "venue-list");
     list.append(...part.venues.map((v) => venueItem(v, part.note(v))));
-    section.append(list);
+    if (!part.name) { body.append(list); continue; }
+    const hood = el("h3", "venue-hood", "");
+    hood.append(el("span", "", part.name), el("span", "venue-count", String(part.venues.length)));
+    body.append(...foldable(hood, `venues|${heading}|${part.name}`, list));
   }
+  section.append(...foldable(head, `venues|${heading}`, body));
   return section;
 }
 
@@ -1889,14 +1944,14 @@ function renderPrefs() {
   if (section === "venues") { renderVenues(); return; }
   setStatus("");
   $("list").replaceChildren(...(section === "hidden" ? hiddenLists() : favoriteLists()));
+  labelFoldAll();
 }
 
 // A heading and a list of things with one way to undo each.
-function choiceList(title, none, rows) {
+function choiceList(title, none, rows, key) {
   const box = el("section", "choices"), head = el("h2", "block-head", title);
   if (rows.length) head.append(el("span", "block-count", String(rows.length)));
-  box.append(head);
-  if (!rows.length) { box.append(el("p", "block-empty", none)); return box; }
+  if (!rows.length) { box.append(head, el("p", "block-empty", none)); return box; }
   const list = el("ul", "choice-list");
   list.append(...rows.map(({ name, facts, open, undo, undoWord }) => {
     const li = el("li"), text = open ? el("button", "choice-open") : el("div", "choice-open");
@@ -1909,7 +1964,7 @@ function choiceList(title, none, rows) {
     li.append(text, b);
     return li;
   }));
-  box.append(list);
+  box.append(...foldable(head, key, list));
   return box;
 }
 
@@ -1931,23 +1986,25 @@ function nameRows(kind, names, undoWord, undo) {
   });
 }
 
+function withFoldAll(line) { line.append(foldAllButton()); return line; }
+
 function favoriteLists() {
   return [
-    el("p", "venues-note", "Favorites are listed under Mine, and they shape For you."),
-    choiceList("Venues", "None yet. Use ♡ Favorite on a venue, or on one of its events.", nameRows("venue", state.favVenues, "Remove", toggleFavorite)),
-    choiceList("Shows", "None yet. Open an event and favorite the show to follow all its dates.", nameRows("series", state.favSeries, "Remove", toggleFavorite)),
+    withFoldAll(el("p", "venues-note", "Favorites are listed under Mine, and they shape For you. ")),
+    choiceList("Venues", "None yet. Use ♡ Favorite on a venue, or on one of its events.", nameRows("venue", state.favVenues, "Remove", toggleFavorite), "favorites|venues"),
+    choiceList("Shows", "None yet. Open an event and favorite the show to follow all its dates.", nameRows("series", state.favSeries, "Remove", toggleFavorite), "favorites|shows"),
   ];
 }
 
 function hiddenLists() {
   const single = state.events.filter((e) => state.flags[e.id]?.hide);
   return [
-    el("p", "venues-note", "These stay out of every list and the map."),
-    choiceList("Venues", "None. Hide a venue from its row in Venues, or from one of its events.", nameRows("venue", state.hiddenVenues, "Unhide", toggleHidden)),
-    choiceList("Repeating shows", "None. Open a repeating event and hide the series.", nameRows("series", state.hiddenSeries, "Unhide", toggleHidden)),
+    withFoldAll(el("p", "venues-note", "These stay out of every list and the map. ")),
+    choiceList("Venues", "None. Hide a venue from its row in Venues, or from one of its events.", nameRows("venue", state.hiddenVenues, "Unhide", toggleHidden), "hidden|venues"),
+    choiceList("Repeating shows", "None. Open a repeating event and hide the series.", nameRows("series", state.hiddenSeries, "Unhide", toggleHidden), "hidden|series"),
     choiceList("Single events", "None coming up. Open an event and use Hide for just that date.", single.map((e) => ({
       name: e.title, undoWord: "Unhide", undo: () => setFlag(e.id, { hide: false }), open: () => openDetail([e.id], 0),
-      facts: `${shortDay(firstDay(e))}${e.all_day ? "" : `, ${timeText(e)}`} · ${venueName(e)}` }))),
+      facts: `${shortDay(firstDay(e))}${e.all_day ? "" : `, ${timeText(e)}`} · ${venueName(e)}` })), "hidden|events"),
   ];
 }
 
@@ -1973,8 +2030,9 @@ function renderVenues() {
       render();
       $("venueSearch").focus({ preventScroll: true });
     };
-    line.append(clear);
+    line.append(clear, " ");
   }
+  line.append(foldAllButton());
   intro.append(el("p", "venues-note", "How many venues have upcoming events. Pick a heading or a number to see just those; a dash is a possible gap."), box, line);
 
   const venues = gatherVenues(items, !byArea);
@@ -1995,6 +2053,7 @@ function renderVenues() {
       .map(([key, here]) => venueGroup(categoryName(key), "tag", colorOf(key), [{ name: "", venues: here, note: areaNote }]));
   }
   $("list").replaceChildren(intro, ...sections);
+  labelFoldAll();
   box.scrollLeft = scrolled;
   setStatus(items.length || !state.events.length ? "" : "No venues match.");
 }

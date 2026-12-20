@@ -409,10 +409,15 @@ button.choice-open:hover .choice-name { text-decoration: underline; }
 .coverage .cov-cat { text-align: left; border-left: 4px solid var(--cat, var(--line)); padding-left: 8px; }
 .coverage td.gap { color: var(--muted); background: color-mix(in srgb, var(--love) 10%, transparent); }
 .coverage td.total { font-weight: 700; }
-.venue-group { padding: 16px 0 6px; }
-.venue-head { display: flex; align-items: center; gap: 10px; font-size: 15px; margin: 0 0 6px; }
+.venue-group { padding: 4px 0; }
+.venue-head { display: flex; align-items: center; gap: 10px; font-size: 15px; margin: 0 0 2px; }
 .venue-city { font-size: 18px; }
-.venue-hood { margin: 12px 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.venue-hood { margin: 2px 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.fold-head { display: flex; flex: 1; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 4px 2px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.fold-head::before { content: "▾"; width: 14px; color: var(--muted); font-size: 18px; line-height: 1; }
+.fold-head[aria-expanded="false"]::before { content: "▸"; }
+.fold-head:hover { background: var(--chip); }
+#foldAll { margin-left: 6px; }
 .venue-count { color: var(--muted); font-size: 13px; font-weight: 500; }
 .venue-list { display: grid; border-left: 4px solid var(--cat, var(--line)); border-radius: 2px; }
 .venue-item {

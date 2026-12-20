@@ -56,7 +56,8 @@ for 10 minutes, so they can be that far behind a sync.
 - **Include or exclude** (Category and Where): tap a name for only that, or
   Exclude for everything but that. A neighborhood's own choice beats its city's,
   so you can have Cambridge but not Inman Square.
-- **Preferences** has three sections. Venues: every venue, with its own search,
+- **Preferences** has three sections, whose groups fold away (this browser remembers
+  which; Collapse all does every group at once). Venues: every venue, with its own search,
   grouped by event type or by area (city, then neighborhood); the type × area grid
   shows gaps and is also the filter (a picked city opens into its neighborhoods).
   Picking a venue opens All with just that venue. Favorites and Hidden: everything
