@@ -27,13 +27,14 @@ class NameSet {
 const state = {
   sourceStarted: {}, token: null, open: new Set(), events: [], flags: {}, history: [],
   tab: "all", display: "list", search: "", categories: new Set(), notCategories: new Set(), showHidden: false,
-  openHidden: new Set(), expanded: new Set(), detail: null, historyLoaded: false, mineShowsPast: false,
+  expanded: new Set(), detail: null, historyLoaded: false, mineShowsPast: false,
   home: null, maxMiles: 0,
   date: "7", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260, // All opens on the next 7 days
   openFolds: new Set(), laterWeekly: false,
   price: "", // "", "free" or "cheap"
   areas: new Set(), notAreas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
   venuesBy: localStorage.getItem("venuesBy") === "area" ? "area" : "type", openCities: new Set(),
+  prefs: "venues", venueSearch: "", venueShow: "", venueType: "", venueArea: "", // the Venues/Preferences tab, apart from the filters
   hiddenVenues: new NameSet(), hiddenSeries: new NameSet(), series: new Map(),
   favVenues: new NameSet(), favSeries: new NameSet(),
   categoryInfo: {}, reasons: new Map(), feed: "", emails: true, dev: false,
@@ -84,8 +85,6 @@ function applySettings(data) {
   state.favVenues = new NameSet(data.fav_venues);
   state.favSeries = new NameSet(data.fav_series);
   showHome();
-  showHiddenList();
-  showFavList();
 }
 
 // Favorite or hide a whole venue or series. Only the one change is sent, so
@@ -95,7 +94,7 @@ let saving = Promise.resolve(), savesLeft = 0;
 function toggleName(field, listName, name) {
   const removing = state[field].has(name);
   removing ? state[field].delete(name) : state[field].add(name);
-  render(); showFavList(); showHiddenList();
+  render();
   savesLeft++;
   saving = saving.then(async () => {
     let problem = "", settings = null;
@@ -107,22 +106,33 @@ function toggleName(field, listName, name) {
     }
     savesLeft--;
     if (settings && !savesLeft) applySettings(settings);
-    render(); showFavList(); showHiddenList();
-    if (problem) setStatus(`Not saved: ${problem}`);
+    render();
+    if (problem) { toast(); setStatus(`Not saved: ${problem}`); }
   });
   return saving;
 }
-const toggleHidden = (kind, name) =>
-  (kind === "venue" ? toggleName("hiddenVenues", "hidden_venues", name) : toggleName("hiddenSeries", "hidden_series", name));
+function toggleHidden(kind, name) {
+  const field = kind === "venue" ? "hiddenVenues" : "hiddenSeries";
+  const hiding = !state[field].has(name);
+  toggleName(field, kind === "venue" ? "hidden_venues" : "hidden_series", name);
+  toast(hiding && name.split("|")[0], () => { if (state[field].has(name)) toggleHidden(kind, name); });
+}
+
+// "Hidden: …" with Undo, for a few seconds. With no name, it goes away.
+let toastTimer = 0;
+function toast(name, undo) {
+  const box = $("toast");
+  clearTimeout(toastTimer);
+  box.hidden = !name;
+  if (!name) return;
+  $("toastText").textContent = `Hidden: ${name}`;
+  $("toastUndo").onclick = () => { toast(); undo(); };
+  // While details are open, only what's inside them can be seen and tapped.
+  ($("detail").open ? $("detail") : document.body).append(box);
+  toastTimer = setTimeout(() => toast(), 8000);
+}
 const toggleFavorite = (kind, name) =>
   (kind === "venue" ? toggleName("favVenues", "fav_venues", name) : toggleName("favSeries", "fav_series", name));
-
-// In Settings: point out names no upcoming event has, in case the venue was renamed.
-function unmatchedNote(kind, name) {
-  if (!state.events.length) return null;
-  const key = nameKey(name), of = kind === "venue" ? venueName : seriesKey;
-  return state.events.some((e) => nameKey(of(e)) === key) ? null : el("span", "muted unmatched", "No upcoming events under this name");
-}
 
 // Favorites: your favorite venues and series, plus venues marked favorite in config.toml.
 function favoriteWhy(e) {
@@ -131,43 +141,6 @@ function favoriteWhy(e) {
   return e.favorite ? "config" : "";
 }
 const isFavorite = (e) => Boolean(favoriteWhy(e));
-
-function showFavList() {
-  const items = [
-    ...[...state.favVenues].sort().map((name) => ["venue", name, `Everything at ${name}`]),
-    ...[...state.favSeries].sort().map((key) => ["series", key, key.replace("|", " · ")]),
-  ];
-  $("favList").replaceChildren(...items.map(([kind, name, text]) => {
-    const li = el("li", "", "");
-    const undo = el("button", "", "Remove");
-    undo.type = "button";
-    undo.onclick = () => toggleFavorite(kind, name);
-    const label = el("span", "", `♥ ${text}`), note = unmatchedNote(kind, name);
-    if (note) label.append(note);
-    li.append(label, undo);
-    return li;
-  }));
-  $("favNone").hidden = items.length > 0;
-}
-
-function showHiddenList() {
-  const list = $("hiddenList");
-  const items = [
-    ...[...state.hiddenVenues].sort().map((name) => ["venue", name, `Everything at ${name}`]),
-    ...[...state.hiddenSeries].sort().map((key) => ["series", key, key.replace("|", " · ")]),
-  ];
-  list.replaceChildren(...items.map(([kind, name, text]) => {
-    const li = el("li", "", "");
-    const undo = el("button", "", "Unhide");
-    undo.type = "button";
-    undo.onclick = () => toggleHidden(kind, name);
-    const label = el("span", "", text), note = unmatchedNote(kind, name);
-    if (note) label.append(note);
-    li.append(label, undo);
-    return li;
-  }));
-  $("hiddenNone").hidden = items.length > 0;
-}
 
 async function saveHome(address) {
   $("homeMessage").textContent = address ? "Looking up…" : "";
@@ -752,10 +725,10 @@ function buildCategories() {
 // ------------------------------------------------------------- filtering
 
 // Everything except which tab you're on.
-function passesFilters(e, { history = false, keepHidden = false, anyCategory = false, anyArea = false, anyDate = false } = {}) {
+function passesFilters(e, { history = false, anyCategory = false, anyArea = false, anyDate = false } = {}) {
   const now = Date.now();
   if (!history) {
-    if (isHidden(e) && !state.showHidden && !keepHidden) return false;
+    if (isHidden(e) && !state.showHidden) return false;
     if (!e.all_day && new Date(e.start).getTime() < now - 30 * 60e3) return false;
     if ((!anyDate && !dateMatches(e)) || !timeMatches(e)) return false;
   }
@@ -806,7 +779,6 @@ function filterValues() {
   const where = [pickWords(areaWords()), state.maxMiles ? `within ${state.maxMiles} mi` : null].filter(Boolean).join(", ");
   const more = [];
   if (state.price) more.push(state.price === "free" ? "Free" : "Free or cheap");
-  if (state.showHidden) more.push("Hidden shown");
   return { Category: pickWords(categoryWords()), When: when.join(", ") || null, Where: where || null, More: few(more) };
 }
 
@@ -1220,7 +1192,11 @@ function hideMenu(e, flag, series) {
   const venue = venueName(e), key = seriesKey(e);
   const seriesOff = state.hiddenSeries.has(key), venueOff = state.hiddenVenues.has(venue);
   const { menu, choice } = dropdown(flag.hide || seriesOff || venueOff ? "Hidden" : "Hide", flag.hide || seriesOff || venueOff);
-  choice(flag.hide ? "Unhide this event" : "Hide this event", () => setFlag(e.id, { hide: !flag.hide }));
+  choice(flag.hide ? "Unhide this event" : "Hide this event", () => {
+    const hiding = !flag.hide;
+    setFlag(e.id, { hide: hiding });
+    toast(hiding && e.title, () => setFlag(e.id, { hide: false }));
+  });
   if (series) choice(seriesOff ? "Unhide this series" : `Hide this series (${series.label.toLowerCase()})`, () => toggleHidden("series", key));
   choice(venueOff ? `Unhide all from ${venue}` : `Hide all from ${venue}`, () => toggleHidden("venue", venue));
   return menu;
@@ -1320,12 +1296,13 @@ function shortDay(day) {
   return new Date(day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 }
 
-// From the Venues tab: All, showing just that venue. The Venues tab's own filters stay put.
-function showVenue(name) {
+// From Venues/Preferences: All, showing just that venue (or show), hidden or not.
+// That tab's own search and choices stay put.
+function showVenue(name, showHidden = state.hiddenVenues.has(name)) {
   if (state.tab !== "all") swapFilters(state.tab, "all");
   state.tab = "all";
   state.display = "list";
-  Object.assign(state, noFilters(), { search: name, showHidden: state.hiddenVenues.has(name) });
+  Object.assign(state, noFilters(), { search: name, showHidden });
   syncFilters();
   setTab("all");
   window.scrollTo(0, 0);
@@ -1406,17 +1383,18 @@ function render() {
   }
   const asMap = state.tab === "all" && state.display === "map";
   $("mapView").hidden = !asMap;
-  $("venuesBy").hidden = state.tab !== "venues";
-  for (const b of $("venuesBy").querySelectorAll("button")) {
-    const on = b.dataset.v === state.venuesBy;
-    b.classList.toggle("on", on);
-    b.setAttribute("aria-pressed", String(on));
-  }
+  // Venues/Preferences has its own search and choices, so the shared ones go.
+  const prefs = state.tab === "venues";
+  $("search").hidden = $("filterbar").hidden = prefs;
+  $("prefs").hidden = !prefs;
+  $("hiddenShown").hidden = !state.showHidden || prefs;
   const list = $("list");
   if (state.tab === "venues") {
     $("count").textContent = "";
-    renderVenues(state.events.filter((e) => passesFilters(e, { keepHidden: true })));
+    $("clearFilters").hidden = true;
+    renderPrefs();
     buildWeek();
+    if ($("detail").open) renderDetail();
     return;
   }
   const shown = state.events.filter((e) => passesFilters(e));
@@ -1452,7 +1430,7 @@ function render() {
     content = [
       block("Going", "Open an event and tap Going.", going),
       block("Starred", "Tap ☆ on an event to keep it here.", starred),
-      block("Favorites", "Open an event and use Favorite for a show or venue, or ♡ a venue in the Venues tab.", favs, { collapse: true }),
+      block("Favorites", "Open an event and use Favorite for a show or venue, or ♡ a venue in Preferences.", favs, { collapse: true }),
     ];
     state.mineShowsPast = true;
     content.push(block("Been to", "Events you marked Going show up here afterwards.", past, { reverse: true }));
@@ -1535,7 +1513,6 @@ function syncFilters() {
   $("distance").value = state.maxMiles ? String(state.maxMiles) : "";
   $("distance").disabled = !state.home;
   $("distanceHint").hidden = Boolean(state.home);
-  $("showHidden").checked = state.showHidden;
 }
 const filtersChanged = () => { syncFilters(); render(); };
 $("ranges").onclick = (event) => { const b = event.target.closest("button"); if (b) setRange(b.dataset.v); };
@@ -1582,7 +1559,10 @@ $("repeats").onclick = (event) => {
   localStorage.setItem("nextOnly", state.nextOnly ? "1" : "0");
   render();
 };
-// Venues: grouped by event type or by area.
+// Venues/Preferences: which section, and the venue list's own choices.
+$("prefsSections").onclick = (event) => { const b = event.target.closest("button"); if (b) { state.prefs = b.dataset.v; render(); window.scrollTo(0, 0); } };
+$("venueShow").onclick = (event) => { const b = event.target.closest("button"); if (b) { state.venueShow = b.dataset.v; render(); } };
+$("venueSearch").oninput = (event) => { state.venueSearch = event.target.value; render(); };
 $("venuesBy").onclick = (event) => {
   const b = event.target.closest("button"); if (!b) return;
   state.venuesBy = b.dataset.v;
@@ -1602,7 +1582,6 @@ $("display").onclick = (event) => {
   mapCode.onerror = () => { mapCode = null; state.display = "list"; render(); setStatus("The map couldn't load. Try again in a moment."); };
   document.head.append(mapCode);
 };
-$("showHidden").onchange = (event) => { state.showHidden = event.target.checked; filtersChanged(); };
 $("clearFilters").onclick = clearFilters;
 
 // Sheets close with ✕, Done, Escape, or a tap outside.
@@ -1611,7 +1590,7 @@ for (const sheet of [$("detail")]) {
     if (event.target === sheet || event.target.closest("[data-close]")) sheet.close();
   });
 }
-$("detail").addEventListener("close", () => { state.detail = null; });
+$("detail").addEventListener("close", () => { state.detail = null; document.body.append($("toast")); });
 
 // Account menu, and the Sign in panel shown instead of it to visitors
 for (const menu of [$("accountMenu"), $("signin")]) {
@@ -1622,7 +1601,8 @@ for (const menu of [$("accountMenu"), $("signin")]) {
   for (const b of list.querySelectorAll("button")) b.addEventListener("click", () => setOpen(false));
 }
 
-$("search").oninput = (event) => { state.search = event.target.value; render(); };
+// A new search looks at what isn't hidden, even after opening something hidden.
+$("search").oninput = (event) => { state.search = event.target.value; state.showHidden = false; render(); };
 
 // ---------------------------------------------------------- suggestions
 
@@ -1737,7 +1717,7 @@ function gatherVenues(items, byType) {
 // One venue. The row opens its events; Favorite and Hide are at the end.
 function venueItem(v, note) {
   const next = v.events.map(firstDay).sort()[0];
-  const item = el("div", "venue-item" + (state.hiddenVenues.has(v.name) ? " hidden-event" : ""));
+  const item = el("div", "venue-item");
   item.setAttribute("role", "button"); item.tabIndex = 0;
   item.onkeydown = (event) => { if (event.key === "Enter" && event.target === item) showVenue(v.name); };
   const main = el("span", "venue-main");
@@ -1762,59 +1742,63 @@ function venueItem(v, note) {
     `${v.events.length} event${v.events.length === 1 ? "" : "s"} · next ${shortDay(next)}`);
   const series = new Set(v.events.map(seriesKey).filter((k) => state.series.get(k)?.weekly));
   if (series.size) facts.append(el("span", "repeat", " ↻ weekly"));
-  if (state.hiddenVenues.has(v.name)) facts.append(el("span", "badge", "hidden"));
+  if (hidden && state.venueShow === "favorites") facts.append(el("span", "badge", "hidden"));
   item.append(main, facts, el("span", "venue-source", [...v.sources].join(", ")), actions);
   item.onclick = () => showVenue(v.name);
   return item;
 }
 
-// A group's venues (under neighborhood headings, if given), then "N hidden".
-function venueGroup(id, heading, tag, color, parts) {
+// A group's venues, under neighborhood headings if given.
+function venueGroup(heading, tag, color, parts) {
   const section = el("section", "venue-group");
   if (color) section.style.setProperty("--cat", color);
-  const isOff = (v) => state.hiddenVenues.has(v.name);
-  const all = parts.flatMap((p) => p.venues);
   const head = el("h2", "venue-head");
-  head.append(el("span", tag, heading), el("span", "venue-count", countText(all.filter((v) => !isOff(v)).length, "venue")));
+  head.append(el("span", tag, heading), el("span", "venue-count", countText(parts.reduce((n, p) => n + p.venues.length, 0), "venue")));
   section.append(head);
   for (const part of parts) {
-    const shown = part.venues.filter((v) => !isOff(v));
-    if (!shown.length) continue;
     if (part.name) section.append(el("h3", "venue-hood", part.name));
     const list = el("div", "venue-list");
-    list.append(...shown.map((v) => venueItem(v, part.note(v))));
+    list.append(...part.venues.map((v) => venueItem(v, part.note(v))));
     section.append(list);
-  }
-  const tucked = parts.flatMap((p) => p.venues.filter(isOff).map((v) => venueItem(v, p.note(v))));
-  if (tucked.length) {
-    const fold = el("details", "venue-hidden"), list = el("div", "venue-list");
-    list.append(...tucked);
-    fold.open = state.openHidden.has(id);
-    fold.ontoggle = () => { fold.open ? state.openHidden.add(id) : state.openHidden.delete(id); };
-    fold.append(el("summary", "", `${tucked.length} hidden`), list);
-    section.append(fold);
   }
   return section;
 }
 
+// Upcoming events at the venues the search and Show leave. Hidden venues are
+// left out unless you ask for them.
+function venueEvents() {
+  const now = Date.now(), words = state.venueSearch.toLowerCase().split(/\s+/).filter(Boolean);
+  const show = signedIn() ? state.venueShow : "";
+  return state.events.filter((e) => {
+    const name = venueName(e);
+    if (!e.all_day && new Date(e.start).getTime() < now - 30 * 60e3) return false;
+    if (show === "favorites" ? !state.favVenues.has(name) : state.hiddenVenues.has(name) !== (show === "hidden")) return false;
+    const text = `${name} ${areaText(e)}`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+}
+const inVenueArea = (e) => {
+  if (!state.venueArea) return true;
+  const [kind, city, hood] = state.venueArea.split("|");
+  return e.city === city && (kind === "city" || e.neighborhood === hood);
+};
+
 // How many venues of each type each area has. Doubles as a filter: pick a
-// heading for just that type or area, or a number for both. It ignores the
-// Category and Where filters itself, so there's always a way back.
-function coverageGrid(types, cities) {
-  const venues = gatherVenues(state.events.filter((e) => passesFilters(e, { keepHidden: true, anyCategory: true, anyArea: true })), true)
-    .filter((v) => !state.hiddenVenues.has(v.name));
-  const only = (set, key) => (key ? set.size === 1 && set.has(key) : !set.size);
+// heading for just that type or area, or a number for both. It counts every
+// type and area whatever's picked, so there's always a way back.
+function coverageGrid(types, cities, events) {
+  const venues = gatherVenues(events, true);
   const button = (text, label, type, area) => {
     const b = el("button", "cov-pick", text);
-    const on = (!type || only(state.categories, type)) && (!area || only(state.areas, area));
+    const on = (!type || state.venueType === type) && (!area || state.venueArea === area);
     b.type = "button";
     b.dataset.cov = `${type || ""}/${area || ""}`;
     b.setAttribute("aria-label", label);
     b.setAttribute("aria-pressed", String(on));
     b.onclick = () => {
-      if (type) { state.categories = new Set(on ? [] : [type]); state.notCategories = new Set(); }
-      if (area) { state.areas = new Set(on ? [] : [area]); state.notAreas = new Set(); }
-      filtersChanged();
+      if (type) state.venueType = on ? "" : type;
+      if (area) state.venueArea = on ? "" : area;
+      render();
       [...document.querySelectorAll(".cov-pick")].find((x) => x.dataset.cov === b.dataset.cov)?.focus({ preventScroll: true });
     };
     return b;
@@ -1827,7 +1811,7 @@ function coverageGrid(types, cities) {
   const others = { name: "Other", has: (v) => !named.has(v.city) };
   // By area, a picked city opens up into its neighborhoods.
   const areaRows = cities.flatMap((c) => {
-    const open = state.areas.has(cityKey(c.city)) || [...state.areas].some((k) => k.startsWith(`hood|${c.city}|`));
+    const open = state.venueArea === cityKey(c.city) || state.venueArea.startsWith(`hood|${c.city}|`);
     return [cityLine(c), ...(open ? [...c.hoods].sort().map((h) => ({ area: hoodKey(c.city, h), name: h, sub: true,
       has: (v) => v.city === c.city && v.hood === h })) : [])];
   });
@@ -1857,14 +1841,109 @@ function coverageGrid(types, cities) {
   return grid;
 }
 
-function renderVenues(items) {
+// The tab itself: the venue list, and for the signed-in owner of these choices
+// what's been favorited and hidden. Visitors only get the venues.
+function renderPrefs() {
+  const section = signedIn() ? state.prefs : "venues";
+  const mark = (box, value) => {
+    for (const b of $(box).querySelectorAll("button")) {
+      const on = b.dataset.v === value;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", String(on));
+    }
+  };
+  mark("prefsSections", section); mark("venueShow", state.venueShow); mark("venuesBy", state.venuesBy);
+  $("venueTools").hidden = section !== "venues";
+  if (section === "venues") { renderVenues(); return; }
+  setStatus("");
+  $("list").replaceChildren(...(section === "hidden" ? hiddenLists() : favoriteLists()));
+}
+
+// A heading and a list of things with one way to undo each.
+function choiceList(title, none, rows) {
+  const box = el("section", "choices"), head = el("h2", "block-head", title);
+  if (rows.length) head.append(el("span", "block-count", String(rows.length)));
+  box.append(head);
+  if (!rows.length) { box.append(el("p", "block-empty", none)); return box; }
+  const list = el("ul", "choice-list");
+  list.append(...rows.map(({ name, facts, open, undo, undoWord }) => {
+    const li = el("li"), text = open ? el("button", "choice-open") : el("div", "choice-open");
+    if (open) { text.type = "button"; text.onclick = open; }
+    text.append(el("span", "choice-name", name), el("span", "choice-facts", facts));
+    const b = el("button", "venue-action", undoWord);
+    b.type = "button";
+    b.setAttribute("aria-label", `${undoWord} ${name}`);
+    b.onclick = undo;
+    li.append(text, b);
+    return li;
+  }));
+  box.append(list);
+  return box;
+}
+
+// Saved venue or series names, with how many events each has coming up.
+function nameRows(kind, names, undoWord, undo) {
+  const of = kind === "venue" ? venueName : seriesKey;
+  const found = new Map();
+  for (const e of state.events) {
+    const key = nameKey(of(e));
+    if (!found.has(key)) found.set(key, []);
+    found.get(key).push(e);
+  }
+  return [...names].sort((a, b) => a.localeCompare(b)).map((saved) => {
+    const events = found.get(nameKey(saved)) || [], [name, venue] = saved.split("|");
+    const search = events.length && (kind === "venue" ? venueName(events[0]) : `${events[0].title.trim()} ${venueName(events[0])}`);
+    return { name, undoWord, undo: () => undo(kind, saved),
+      facts: [venue, events.length ? countText(events.length, "upcoming event") : state.events.length ? "No upcoming events under this name" : ""].filter(Boolean).join(" · "),
+      open: events.length ? () => showVenue(search, events.some(isHidden)) : null };
+  });
+}
+
+function favoriteLists() {
+  return [
+    el("p", "venues-note", "Favorites are listed under Mine, and they shape For you."),
+    choiceList("Venues", "None yet. Use ♡ Favorite on a venue, or on one of its events.", nameRows("venue", state.favVenues, "Remove", toggleFavorite)),
+    choiceList("Shows", "None yet. Open an event and favorite the show to follow all its dates.", nameRows("series", state.favSeries, "Remove", toggleFavorite)),
+  ];
+}
+
+function hiddenLists() {
+  const single = state.events.filter((e) => state.flags[e.id]?.hide);
+  return [
+    el("p", "venues-note", "These stay out of every list and the map."),
+    choiceList("Venues", "None. Hide a venue from its row in Venues, or from one of its events.", nameRows("venue", state.hiddenVenues, "Unhide", toggleHidden)),
+    choiceList("Repeating shows", "None. Open a repeating event and hide the series.", nameRows("series", state.hiddenSeries, "Unhide", toggleHidden)),
+    choiceList("Single events", "None coming up. Open an event and use Hide for just that date.", single.map((e) => ({
+      name: e.title, undoWord: "Unhide", undo: () => setFlag(e.id, { hide: false }), open: () => openDetail([e.id], 0),
+      facts: `${shortDay(firstDay(e))}${e.all_day ? "" : `, ${timeText(e)}`} · ${venueName(e)}` }))),
+  ];
+}
+
+function renderVenues() {
   const types = Object.keys(state.categoryInfo);
   for (const e of state.events) if (!types.includes(e.category)) types.push(e.category);
   const cities = cityList(), byArea = state.venuesBy === "area";
   const scrolled = $("list").querySelector(".coverage-scroll")?.scrollLeft || 0;
   const intro = el("section", "venues-intro"), box = el("div", "coverage-scroll");
-  box.append(coverageGrid(types, cities));
-  intro.append(el("p", "venues-note", "How many venues have upcoming events. Pick a heading or a number to see just those; a dash is a possible gap. Hidden venues aren't counted."), box);
+  const possible = venueEvents();
+  const items = possible.filter((e) => (!state.venueType || e.category === state.venueType) && inVenueArea(e));
+  box.append(coverageGrid(types, cities, possible));
+  // What's picked, in words, with the way out.
+  const found = new Set(items.map(venueName)).size, picked = [state.venueType && categoryName(state.venueType), state.venueArea && areaName(state.venueArea)].filter(Boolean);
+  const line = el("p", "venue-found", `${countText(found, "venue")}${picked.length ? `: ${picked.join(", ")}` : ""} `);
+  line.setAttribute("role", "status");
+  if (state.venueSearch || state.venueType || state.venueArea || (signedIn() && state.venueShow)) {
+    const clear = el("button", "clear-link", "Clear");
+    clear.type = "button";
+    clear.onclick = () => {
+      Object.assign(state, { venueSearch: "", venueShow: "", venueType: "", venueArea: "" });
+      $("venueSearch").value = "";
+      render();
+      $("venueSearch").focus({ preventScroll: true });
+    };
+    line.append(clear);
+  }
+  intro.append(el("p", "venues-note", "How many venues have upcoming events. Pick a heading or a number to see just those; a dash is a possible gap."), box, line);
 
   const venues = gatherVenues(items, !byArea);
   let sections;
@@ -1875,17 +1954,18 @@ function renderVenues(items) {
       if (!here.length) return null;
       const hoods = [...new Set(here.map((v) => v.hood || ""))].sort((a, b) => !a - !b || a.localeCompare(b));
       const split = hoods.some(Boolean);
-      return venueGroup(`area:${city || ""}`, city || "Area not known", "venue-city", null, hoods.map((h) => ({
+      return venueGroup(city || "Area not known", "venue-city", null, hoods.map((h) => ({
         name: split ? h || "Elsewhere" : "", venues: here.filter((v) => (v.hood || "") === h), note: typeNote })));
     }).filter(Boolean);
   } else {
     const areaNote = (v) => [v.hood, v.city].filter(Boolean).join(", ");
     sections = types.map((key) => [key, venues.filter((v) => v.category === key)]).filter(([, here]) => here.length)
-      .map(([key, here]) => venueGroup(key, categoryName(key), "tag", colorOf(key), [{ name: "", venues: here, note: areaNote }]));
+      .map(([key, here]) => venueGroup(categoryName(key), "tag", colorOf(key), [{ name: "", venues: here, note: areaNote }]));
   }
   $("list").replaceChildren(intro, ...sections);
   box.scrollLeft = scrolled;
-  setStatus(items.length ? "" : "No venues match these filters.");
+  setStatus(items.length || !state.events.length ? "" : state.venueShow === "favorites" && !state.favVenues.size
+    ? "No favorite venues yet. Use ♡ Favorite on a venue." : "No venues match.");
 }
 
 

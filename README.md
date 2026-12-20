@@ -48,15 +48,21 @@ for 10 minutes, so they can be that far behind a sync.
   is only requested once Map is opened; MapLibre, which draws it, is in `site/vendor/`.
 - **Tabs**: All (every upcoming event, with a 2-week strip to jump to a day),
   For you (new this week, then suggestions), Mine (going, starred,
-  favorites, been to) and Venues.
+  favorites, been to) and Preferences (visitors see it as Venues).
 - **Filter bar**: Category, When (date and start time), Where (cities and
-  neighborhoods, plus distance from home) and More (price, hidden
-  things). Each button shows its current value. Every tab keeps its own
-  filters and search; picking a venue in Venues opens All with just that venue.
+  neighborhoods, plus distance from home) and Price.
+  Each button shows its current value. Every tab keeps its own filters and search.
 - **Include or exclude** (Category and Where): tap a name for only that, or
   Exclude for everything but that. A neighborhood's own choice beats its city's,
   so you can have Cambridge but not Inman Square.
-- **Hidden venues** fold into a "N hidden" line under each group in Venues.
+- **Preferences** has three sections. Venues: every venue, with its own search,
+  grouped by event type or by area (city, then neighborhood); the type × area grid
+  shows gaps and is also the filter (a picked city opens into its neighborhoods).
+  Picking a venue opens All with just that venue. Favorites and Hidden: everything
+  you've favorited or hidden (venues, shows, single events), each with a button to
+  undo it. Opening something there shows its events even if it's hidden.
+- **Hiding** an event, a series or a venue takes it out of every list and the map;
+  a message offers Undo for a few seconds.
 - **Repeating events**: a "Next date | Every date" switch above the list (All
   tab). Each repeating event's `↻ +N` button opens just that one.
 - **Event details**: tap an event for Going, Star, Add to calendar, Directions,
@@ -68,10 +74,7 @@ for 10 minutes, so they can be that far behind a sync.
   `config.toml` under `[neighborhoods]`. Rebuild the maps rarely with
   `scripts/build_areas.py`.
 - **Favorites**: open an event → Favorite for its show or venue, or ♡ a venue
-  in the Venues tab. They're listed under Mine, and in Settings to remove.
-- **Venues tab**: every venue, grouped by event type or by area (city, then
-  neighborhood). The type × area grid shows gaps and is also a filter: pick a
-  heading or a number; a picked city opens into its neighborhoods.
+  in Preferences. They're listed under Mine, and in Preferences to remove.
 - **Stays signed in** for 30 days after one Google sign-in. Settings → Sign out.
 - **Calendar feed** (Settings): subscribe once in Google Calendar; your starred
   and going events stay in sync, including time changes and cancellations.
@@ -94,7 +97,7 @@ Saved to your account, not the browser. On this computer they're in
 `.data/flags.json`, with a copy from each of the last 14 days it changed in
 `.data/backups/` (used automatically if the file is ever damaged). On AWS they're
 in the Flags table, with DynamoDB's point-in-time recovery. Names match even if a
-venue changes capitals, accents, punctuation or spacing; Settings points out any
+venue changes capitals, accents, punctuation or spacing; Preferences points out any
 favorite or hidden name that no upcoming event has.
 
 ## Free and cheap
