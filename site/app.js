@@ -415,6 +415,22 @@ async function load() {
   } catch (error) { if (turn === loads) setStatus(error.message); }
 }
 
+// Star, Going or Hide on one event: shown at once, undone if it can't be saved.
+async function setFlag(id, change) {
+  const before = state.flags[id];
+  state.flags[id] = { ...(before || {}), ...change };
+  render();
+  try {
+    const data = await api(`/api/flags/${id}`, { method: "PUT", body: JSON.stringify(change) });
+    state.flags[id] = data.flag;
+    if ("going" in change) state.historyLoaded = false;
+  } catch (error) {
+    state.flags[id] = before;
+    render();
+    setStatus(error.message);
+  }
+}
+
 // -------------------------------------------------------------- sign-in
 
 // Google's sign-in lasts an hour; it's swapped once for our own 30-day login.
