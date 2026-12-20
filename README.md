@@ -36,20 +36,21 @@ list (`/api/public/events`) that never reads personal data; CloudFront keeps a c
 for 10 minutes, so they can be that far behind a sync.
 
 ## What the site does for you
-- **Opens on the next 7 days.** The switch at the top of All picks Tonight (from
-  5 PM), This weekend, 7 days, 14 days or Later. Each day is split into daytime and
+- **Opens on Upcoming, the next 14 days.** The row at the top of All is the one place to
+  choose dates: Upcoming, Tonight (from 5 PM), This weekend, Later, or Pick dates
+  (tomorrow, weeknights, a from/to range and so on). Each day is split into daytime and
   evening, with films, trivia and other weekly events folded at the end. Goofs and anything
   you've starred or favorited are never folded. Later puts one-off shows first
   and leaves weekly events out until you ask. A search that finds nothing in these dates
   says how many matches there are on others.
 - **Map** (All → Map): the events your filters leave, one marker per place, with the
-  places listed beside it. It follows the same date switch. The background
+  places listed beside it. It follows the same dates. The background
   comes from [OpenFreeMap](https://openfreemap.org) (free, no key, OpenStreetMap data) and
   is only requested once Map is opened; MapLibre, which draws it, is in `site/vendor/`.
 - **Tabs**: All (every upcoming event, with a 2-week strip to jump to a day),
   For you (new this week, then suggestions), Mine (going, starred,
   favorites, been to) and Venues.
-- **Filter bar**: Category, When (date and start time), Where (cities and
+- **Filter bar**: Category, Time (when it starts), Where (cities and
   neighborhoods, plus distance from home) and More (price, hidden
   things). Each button shows its current value. Every tab keeps its own
   filters and search; picking a venue in Venues opens All with just that venue.

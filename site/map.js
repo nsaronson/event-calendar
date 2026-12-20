@@ -11,7 +11,7 @@ const SAME_PLACE = 0.012; // miles: rooms in one building share a marker
 const CROWDED = 38;       // pixels: markers closer than this are combined until you zoom in
 const NOWHERE = "nowhere";
 
-const mapUi = { gl: null, map: null, failed: false, loading: false, cameFrom: null, others: 0, markers: [], home: null, places: [], unplaced: [], selected: null, framed: false };
+const mapUi = { gl: null, map: null, failed: false, loading: false, cameFrom: null, markers: [], home: null, places: [], unplaced: [], selected: null, framed: false };
 const darkMode = window.matchMedia("(prefers-color-scheme: dark)");
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -63,11 +63,9 @@ function drawMap(shown) {
   Object.assign(mapUi, gatherPlaces(events));
   if (mapUi.selected !== NOWHERE && !selectedPlace()) mapUi.selected = null;
   if (mapUi.selected === NOWHERE && !mapUi.unplaced.length) mapUi.selected = null;
-  const when = state.date in RANGES ? ` ${RANGES[state.date]}` : "";
-  $("count").textContent = `${countText(showCount(events), "show")}${mapUi.places.length ? ` at ${countText(mapUi.places.length, "place")}` : ""}${when}`;
+  $("count").textContent = `${countText(showCount(events), "show")}${mapUi.places.length ? ` at ${countText(mapUi.places.length, "place")}` : ""} ${dateWords()}`;
   $("mapWords").hidden = events.length === shown.length;
   $("mapWords").textContent = `${countText(shown.length - events.length, "weekly date")} left out.`;
-  mapUi.others = events.length ? 0 : state.events.filter((e) => passesFilters(e, { anyDate: true })).length;
   drawPanel();
   startMap();
 }
@@ -95,9 +93,7 @@ function drawPanel() {
   const parts = [];
   if (mapUi.failed) parts.push(el("p", "map-note", "The map can't be drawn in this browser right now. Every place is listed here."));
   if (!mapUi.places.length && !mapUi.unplaced.length) {
-    parts.push(mapUi.others
-      ? note(`Nothing ${RANGES[state.date] || "on these dates"}, but ${countText(mapUi.others, "event")} on other dates.`, "Show all dates", () => setRange(""))
-      : el("p", "map-note", "No events match. Try removing a filter."));
+    parts.push((state.date && missNote()) || el("p", "map-note", "No events match. Try removing a filter."));
   } else {
     parts.push(el("h2", "map-title", state.home ? "Nearest first" : "Most shows first"));
   }

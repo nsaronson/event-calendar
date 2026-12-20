@@ -29,7 +29,7 @@ const state = {
   tab: "all", display: "list", search: "", categories: new Set(), notCategories: new Set(), showHidden: false,
   openHidden: new Set(), expanded: new Set(), detail: null, historyLoaded: false, mineShowsPast: false,
   home: null, maxMiles: 0,
-  date: "7", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260, // All opens on the next 7 days
+  date: "upcoming", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260, // All opens on the next 14 days
   openFolds: new Set(), laterWeekly: false,
   price: "", // "", "free" or "cheap"
   areas: new Set(), notAreas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
@@ -517,9 +517,21 @@ function daysOn(e, from, to) {
 }
 
 const EVENING = 17 * 60; // 5 PM
-// The switch at the top of All, and how each choice reads after a count.
-const RANGES = { tonight: "tonight", weekend: "this weekend", 7: "in the next 7 days", 14: "in the next 14 days", later: "after the next 14 days" };
-const nearDates = () => ["tonight", "today", "tomorrow", "weekend", "7", "14"].includes(state.date);
+// The row at the top of All is the only place to choose dates. Its own choices,
+// then the ones under Pick dates; each says how it reads after a count.
+const RANGES = { upcoming: "in the next 14 days", tonight: "tonight", weekend: "this weekend", later: "after the next 14 days" };
+const PICKED = { today: ["Today", "today"], tomorrow: ["Tomorrow", "tomorrow"], 30: ["Next 30 days", "in the next 30 days"],
+  weeknights: ["Weeknights", "on weeknights"], weekends: ["Fri–Sun", "on Fridays to Sundays"], "": ["Any date", "on any date"] };
+function pickedDates() {
+  const { dateFrom: from, dateTo: to } = state;
+  if (state.date !== "custom") return PICKED[state.date] || null;
+  if (from && to) return from === to ? [shortDate(from), `on ${shortDate(from)}`] : [`${shortDate(from)}–${from.slice(0, 7) === to.slice(0, 7) ? Number(to.slice(8)) : shortDate(to)}`, `from ${shortDate(from)} to ${shortDate(to)}`];
+  return from ? [`From ${shortDate(from)}`, `from ${shortDate(from)}`] : to ? [`Until ${shortDate(to)}`, `until ${shortDate(to)}`] : PICKED[""];
+}
+const dateWords = () => RANGES[state.date] || pickedDates()[1];
+// Up to two weeks: short enough to show every day in full.
+const nearDates = () => ["upcoming", "tonight", "weekend", "today", "tomorrow"].includes(state.date)
+  || (state.date === "custom" && Boolean(state.dateTo) && state.dateTo <= addDays(state.dateFrom > today() ? state.dateFrom : today(), 13));
 
 function dateMatches(e) {
   if (!state.date) return true;
@@ -527,11 +539,10 @@ function dateMatches(e) {
   let from = t, to = addDays(t, 400), days = null;
   switch (state.date) {
     case "tonight": if (!e.all_day && startMinutes(e) < EVENING) return false; to = t; break;
-    case "14": to = addDays(t, 13); break;
+    case "upcoming": to = addDays(t, 13); break;
     case "later": return firstDay(e) >= addDays(t, 14);
     case "today": to = t; break;
     case "tomorrow": from = to = addDays(t, 1); break;
-    case "7": to = addDays(t, 6); break;
     case "30": to = addDays(t, 29); break;
     case "weeknights": days = [1, 2, 3, 4]; break;
     case "weekends": days = [5, 6, 0]; break;
@@ -777,32 +788,26 @@ function collapse(items) {
 // What each filter button says: its current value, or null when it's off.
 function filterValues() {
   const few = (names) => (names.length ? names[0] + (names.length > 1 ? ` +${names.length - 1}` : "") : null);
-  const dateNames = { today: "Today", tomorrow: "Tomorrow", weekend: "This weekend", 7: "Next 7 days", 30: "Next 30 days",
-    weeknights: "Weeknights", weekends: "Fri–Sun" };
   const timeNames = { "0-1020": "Before 5 PM", "1020-1200": "5–8 PM", "1200-1440": "After 8 PM" };
   const hm = (m) => new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  const when = [];
-  if (state.date === "custom") when.push(`${state.dateFrom ? shortDate(state.dateFrom) : "…"} – ${state.dateTo ? shortDate(state.dateTo) : "…"}`);
-  else if (state.tab === "all" && state.date in RANGES) { /* the switch above shows it */ }
-  else if (state.date) when.push(dateNames[state.date]);
-  else if (state.tab === "all") when.push("Any date");
-  if (state.time) when.push(state.time === "custom" ? `${hm(state.timeFrom)}–${hm(state.timeTo)}` : timeNames[state.time]);
+  const time = state.time === "custom" ? `${hm(state.timeFrom)}–${hm(state.timeTo)}` : timeNames[state.time] || null;
   const where = [pickWords(areaWords()), state.maxMiles ? `within ${state.maxMiles} mi` : null].filter(Boolean).join(", ");
   const more = [];
   if (state.price) more.push(state.price === "free" ? "Free" : "Free or cheap");
   if (state.showHidden) more.push("Hidden shown");
-  return { Category: pickWords(categoryWords()), When: when.join(", ") || null, Where: where || null, More: few(more) };
+  return { Category: pickWords(categoryWords()), Time: time, Where: where || null, More: few(more) };
 }
 
 function showFilterBar() {
-  const off = { Category: "All", When: "Any time", Where: "Anywhere", More: "Any price" };
+  const off = { Category: "All", Time: "Any time", Where: "Anywhere", More: "Any price" };
   const values = filterValues();
   for (const [name, value] of Object.entries(values)) {
     $(`val${name}`).textContent = value || off[name];
     $(`val${name}`).title = value || "";
     $(`val${name}`).parentElement.classList.toggle("on", Boolean(value));
   }
-  $("clearFilters").hidden = !(state.search || Object.values(values).some(Boolean));
+  // A date from Pick dates counts too: clearing goes back to Upcoming.
+  $("clearFilters").hidden = !(state.search || Object.values(values).some(Boolean) || (state.tab === "all" && !(state.date in RANGES)));
   if (!$("popCategory").hidden) buildCategories();
   if (!$("popWhere").hidden) buildAreas();
 }
@@ -810,8 +815,8 @@ function showFilterBar() {
 const noFilters = () => ({ search: "", categories: new Set(), notCategories: new Set(), date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260,
   price: "", areas: new Set(), notAreas: new Set(), maxMiles: 0, showHidden: false });
 
-// All starts on the next 7 days; the other tabs on any date.
-const startFilters = (tab) => ({ ...noFilters(), date: tab === "all" ? "7" : "" });
+// All starts on Upcoming; the other tabs have no date choice and show any date.
+const startFilters = (tab) => ({ ...noFilters(), date: tab === "all" ? "upcoming" : "" });
 
 // Each tab keeps its own search and filters.
 const tabFilters = {};
@@ -1244,13 +1249,13 @@ document.addEventListener("click", (event) => {
 // ------------------------------------------------------------- week strip
 
 function buildWeek() {
-  const show = state.tab === "all" && state.display === "list" && !["tonight", "today", "tomorrow", "weekend", "later"].includes(state.date);
+  const show = state.tab === "all" && state.display === "list" && !["tonight", "today", "tomorrow", "weekend", "later", "custom"].includes(state.date);
   $("week").hidden = !show;
   if (!show) return;
   const present = new Set([...document.querySelectorAll("#list .day[data-day]")].map((s) => s.dataset.day));
   const t = today();
   const buttons = [];
-  for (let i = 0; i < (state.date === "7" ? 7 : 14); i++) {
+  for (let i = 0; i < 14; i++) {
     const day = addDays(t, i);
     const d = new Date(day + "T12:00:00Z");
     const b = el("button", "wk" + (present.has(day) ? "" : " empty"));
@@ -1331,6 +1336,16 @@ function setRange(date) {
   window.scrollTo(0, 0);
 }
 
+// Why nothing matches on the chosen dates, and the way out; null if no date would help.
+function missNote() {
+  const latest = state.time === "custom" ? state.timeTo + 1 : Number(state.time.split("-")[1]);
+  if (state.date === "tonight" && state.time && latest <= EVENING) {
+    return note("Tonight starts at 5 PM, so nothing is on at the time you picked.", "Show all of today", () => setRange("today"));
+  }
+  const others = state.events.filter((e) => passesFilters(e, { anyDate: true })).length;
+  return others ? note(`Nothing ${dateWords()}, but ${countText(others, "event")} on other dates.`, "Show all dates", () => setRange("")) : null;
+}
+
 // The All tab. Near dates: every day in full, regulars folded. Later: one-off
 // shows first, then runs, with weekly events left out until asked for.
 function allContent(shown) {
@@ -1355,13 +1370,13 @@ function allContent(shown) {
   const { items, more } = nearDates() ? { items: shown } : collapse(shown);
   const content = days(items, { more, anchor: true, fold: nearDates() && !state.search && !state.categories.size });
   if (state.date) {
+    if (!shown.length && missNote()) return [missNote()];
     const others = state.events.filter((e) => passesFilters(e, { anyDate: true })).length - shown.length;
-    const narrowed = !$("clearFilters").hidden;
+    const narrowed = state.search || Object.values(filterValues()).some(Boolean);
     if (others > 0) {
-      const what = shown.length ? `${countText(others, "more event")} on other dates.`
-        : `Nothing ${RANGES[state.date] || "on these dates"}, but ${countText(others, "event")} on other dates.`;
-      content.push(note(narrowed ? what.replace(/events? on/, (m) => m.replace(" on", " like this on")) : what,
-        "Show all dates", () => setRange("")));
+      const what = `${countText(others, "more event")}${narrowed ? " like this" : ""} on other dates.`;
+      content.push(!narrowed && state.date === "upcoming" ? note(what, "See later events", () => setRange("later"))
+        : note(what, "Show all dates", () => setRange("")));
     }
   }
   return content;
@@ -1372,11 +1387,14 @@ function render() {
   // Near dates show everything on each day, so there's nothing to fold by series.
   $("repeats").hidden = state.tab !== "all" || state.display === "map" || nearDates();
   $("ranges").hidden = state.tab !== "all";
-  for (const b of $("ranges").children) {
-    const on = b.dataset.v === state.date;
+  const picked = !(state.date in RANGES);
+  for (const b of $("ranges").querySelectorAll(":scope > button")) {
+    const on = b.id === "pickDates" ? picked : b.dataset.v === state.date;
     b.classList.toggle("on", on);
-    b.setAttribute("aria-pressed", String(on));
+    b.setAttribute(b.id === "pickDates" ? "aria-current" : "aria-pressed", String(on));
   }
+  $("pickedDates").textContent = picked ? pickedDates()[0] : "Pick dates";
+  $("pickDates").setAttribute("aria-label", picked ? `Dates: ${pickedDates()[0]}. Pick dates` : "Pick dates");
   for (const b of $("repeats").querySelectorAll("button")) {
     const on = (b.dataset.v === "next") === state.nextOnly;
     b.classList.toggle("on", on);
@@ -1412,7 +1430,7 @@ function render() {
     if ($("detail").open) renderDetail();
     return;
   }
-  $("count").textContent = state.tab === "all" && state.events.length ? `${countText(shown.length, "event")}${state.date in RANGES ? ` ${RANGES[state.date]}` : ""}` : "";
+  $("count").textContent = state.tab === "all" && state.events.length ? `${countText(shown.length, "event")} ${dateWords()}` : "";
   let content = [];
   if (state.tab === "all") {
     content = allContent(shown);
@@ -1475,6 +1493,8 @@ $("views").onclick = (event) => {
 
 // Filter menus: one open at a time, under its button (full width on phones).
 function closePops() {
+  $("popDates").hidden = true;
+  $("pickDates").setAttribute("aria-expanded", "false");
   for (const b of $("filterbar").querySelectorAll(".filter")) {
     b.setAttribute("aria-expanded", "false");
     $(b.dataset.pop).hidden = true;
@@ -1493,11 +1513,20 @@ for (const b of $("filterbar").querySelectorAll(".filter")) {
     pop.style.left = `${Math.max(0, Math.min(b.offsetLeft, $("filterbar").clientWidth - pop.offsetWidth))}px`;
   };
 }
+$("pickDates").onclick = () => {
+  const opening = $("popDates").hidden;
+  closePops(); closeMenus();
+  if (!opening) return;
+  syncFilters();
+  $("popDates").hidden = false;
+  $("pickDates").setAttribute("aria-expanded", "true");
+};
 // The menus redraw as you pick, so use the path from when the tap happened.
-document.addEventListener("click", (event) => { if (!event.composedPath().includes($("filterbar"))) closePops(); });
+document.addEventListener("click", (event) => { if (!event.composedPath().some((x) => x === $("filterbar") || x === $("ranges"))) closePops(); });
 document.addEventListener("keydown", (event) => {
   const open = event.key === "Escape" && $("filterbar").querySelector('.filter[aria-expanded="true"]');
   if (open) { closePops(); open.focus(); }
+  else if (event.key === "Escape" && !$("popDates").hidden) { closePops(); $("pickDates").focus(); }
 });
 $("categoryList").onclick = (event) => {
   const b = event.target.closest("button"); if (!b) return;
@@ -1510,11 +1539,10 @@ function syncFilters() {
   $("dateFrom").value = state.dateFrom; $("dateTo").value = state.dateTo;
   for (const b of $("dateSeg").children) {
     b.classList.toggle("on", b.dataset.v === state.date);
-    b.hidden = state.tab === "all" && "quick" in b.dataset; // they're in the switch above
+    b.setAttribute("aria-pressed", String(b.dataset.v === state.date));
   }
   for (const b of $("timeSeg").children) b.classList.toggle("on", b.dataset.v === state.time);
   for (const b of $("priceSeg").children) b.classList.toggle("on", b.dataset.v === state.price);
-  $("dateRange").hidden = state.date !== "custom";
   $("timeRange").hidden = state.time !== "custom";
   $("distance").value = state.maxMiles ? String(state.maxMiles) : "";
   $("distance").disabled = !state.home;
@@ -1522,15 +1550,13 @@ function syncFilters() {
   $("showHidden").checked = state.showHidden;
 }
 const filtersChanged = () => { syncFilters(); render(); };
-$("ranges").onclick = (event) => { const b = event.target.closest("button"); if (b) setRange(b.dataset.v); };
-$("dateSeg").onclick = (event) => {
-  const b = event.target.closest("button"); if (!b) return;
-  state.date = b.dataset.v;
-  if (state.date === "custom" && !state.dateFrom) {
-    $("dateFrom").value = state.dateFrom = today();
-    $("dateTo").value = state.dateTo = addDays(today(), 6);
-  }
-  filtersChanged();
+$("ranges").onclick = (event) => {
+  const b = event.target.closest("button[data-v]"); if (!b) return;
+  const fromMenu = $("popDates").contains(b);
+  Object.assign(state, { dateFrom: "", dateTo: "" });
+  closePops();
+  setRange(b.dataset.v);
+  if (fromMenu) $("pickDates").focus({ preventScroll: true });
 };
 $("priceSeg").onclick = (event) => {
   const b = event.target.closest("button"); if (!b) return;
@@ -1542,8 +1568,15 @@ $("timeSeg").onclick = (event) => {
   state.time = b.dataset.v;
   filtersChanged();
 };
-$("dateFrom").onchange = (event) => { state.dateFrom = event.target.value; filtersChanged(); };
-$("dateTo").onchange = (event) => { state.dateTo = event.target.value; filtersChanged(); };
+// A from/to range: the menu stays open for the second date. Dates the wrong way round swap.
+for (const id of ["dateFrom", "dateTo"]) {
+  $(id).onchange = (event) => {
+    state[id] = event.target.value;
+    if (state.dateFrom && state.dateTo && state.dateFrom > state.dateTo) [state.dateFrom, state.dateTo] = [state.dateTo, state.dateFrom];
+    state.date = state.dateFrom || state.dateTo ? "custom" : "upcoming";
+    filtersChanged();
+  };
+}
 const clock = (value) => { const [h, m] = value.split(":").map(Number); return h * 60 + m; };
 $("timeFrom").onchange = (event) => { if (event.target.value) { state.timeFrom = clock(event.target.value); filtersChanged(); } };
 $("timeTo").onchange = (event) => { if (event.target.value) { state.timeTo = clock(event.target.value); filtersChanged(); } };
