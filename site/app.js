@@ -1959,6 +1959,16 @@ $("openAdmin").onclick = async () => {
 $("signOutMenu").onclick = () => $("signOut").click();
 $("homeCancel").onclick = () => $("homeDialog").close();
 $("adminDone").onclick = () => $("adminDialog").close();
+// A click outside Settings or Admin closes it (but not a drag that only ends there).
+for (const dialog of [$("homeDialog"), $("adminDialog")]) {
+  const outside = (event) => {
+    const box = dialog.getBoundingClientRect();
+    return event.target === dialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom);
+  };
+  let pressed = false;
+  dialog.addEventListener("pointerdown", (event) => { pressed = outside(event); });
+  dialog.addEventListener("click", (event) => { if (pressed && outside(event)) dialog.close(); });
+}
 $("homeForm").onsubmit = (event) => { event.preventDefault(); const a = $("homeInput").value.trim(); if (a) saveHome(a); };
 $("homeClear").onclick = () => saveHome("");
 $("checkForm").onsubmit = checkPage;
