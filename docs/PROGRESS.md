@@ -69,6 +69,7 @@ and deploy it is in `README.md`.
 - Broadway In Boston, Boston Ballet and the Huntington have date ranges only, no
   showtimes.
 - Can't be read automatically: City Winery, Emerson Colonial, Crystal Ballroom,
-  Somerville Theatre, Symphony Hall, Royale, Scullers, several bookstores and the
-  libraries. Each is saved as a reminder (`./run.sh reminders --live`).
+  Somerville Theatre, Symphony Hall, Royale, Scullers, Porter Square Books and the
+  libraries. (Global Arts Live and Handel and Haydn cover part of the Somerville
+  Theatre, Crystal Ballroom and Symphony Hall.) Each is saved as a reminder (`./run.sh reminders --live`).
 - A venue that changes its name completely has to be favorited or hidden again.

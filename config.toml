@@ -81,6 +81,19 @@ color = "#8a8f98"
 keywords = ["yoga", "mahjong", "game night", "drag"]
 
 # Force a category when the keywords guess wrong (first match wins).
+# Dance companies whose listings don't say "dance".
+[[overrides]]
+match = "momix"
+category = "theater"
+
+[[overrides]]
+match = "rubberband"
+category = "theater"
+
+[[overrides]]
+match = "sole defined"
+category = "theater"
+
 [[overrides]]
 match = "jokers of magic"
 category = "other"
@@ -200,6 +213,46 @@ category = "theater"
 type = "lyric_stage"
 category = "theater"
 
+# Presenters that rent halls: some shows at the Somerville Theatre, Crystal
+# Ballroom and Symphony Hall, whose own sites can't be read.
+[sources.global-arts-live]
+type = "global_arts_live"
+category = "music"
+
+[sources.global-arts-live.venues]
+"Takeda Theater at The Platform" = "Takeda Theater at The Platform, 315 Kendall St, Cambridge, MA"
+"Tempo Stage at The Platform" = "Tempo Stage at The Platform, 315 Kendall St, Cambridge, MA"
+"Somerville Theatre" = "Somerville Theatre, 55 Davis Square, Somerville, MA"
+"Crystal Ballroom at Somerville Theatre" = "Crystal Ballroom, 55 Davis Square, Somerville, MA"
+"Sanders Theatre" = "Sanders Theatre, 45 Quincy St, Cambridge, MA"
+"Berklee Performance Center" = "Berklee Performance Center, 136 Massachusetts Ave, Boston, MA"
+"Emerson Cutler Majestic Theatre" = "Emerson Cutler Majestic Theatre, 219 Tremont St, Boston, MA"
+
+[sources.handel-haydn]
+type = "handel_haydn"
+category = "music"
+allow_empty = true                     # nothing between seasons
+
+[sources.handel-haydn.venues]
+"Symphony Hall" = "Symphony Hall, 301 Massachusetts Ave, Boston, MA"
+"NEC’s Jordan Hall" = "Jordan Hall, 30 Gainsborough St, Boston, MA"
+"NEC's Jordan Hall" = "Jordan Hall, 30 Gainsborough St, Boston, MA"
+
+# Harvard Book Store and Brookline Booksmith: the talks they ticket on Eventbrite.
+# Listed before the Brattle and Coolidge, so their shared talks count as Community.
+# Free in-store readings are only on their own sites, which refuse automated visits.
+[sources.harvard-book-store]
+type = "eventbrite"
+organizer_id = "74507930"
+category = "community"
+allow_empty = true
+
+[sources.brookline-booksmith]
+type = "eventbrite"
+organizer_id = "9828389483"
+category = "community"
+allow_empty = true
+
 # ---------------------------------------------------------------------- Film
 [sources.brattle]
 type = "jsonld"
@@ -288,6 +341,16 @@ url = "https://winterhillbrewing.com/"
 category = "trivia"
 horizon_days = 14
 
+[sources.winter-hill-run-club]
+type = "weekly"
+title = "Winter Hill Brewing Run Club"
+weekday = "wednesday"
+time = "18:30"
+venue = "Winter Hill Brewing, 328 Broadway, Somerville, MA"
+url = "https://winterhillbrewing.com/"
+category = "community"
+horizon_days = 14
+
 [sources.lilypad]
 type = "squarespace_events"
 url = "https://www.lilypadinman.com/events"
@@ -345,6 +408,66 @@ organizer_id = "12408758507"           # both taprooms
 category = "other"
 classify = true
 rename = { "Lamplighter Brewing Co. - Broadway" = "Lamplighter Broadway (Central Square)", "Lamplighter Brewing Co. - CX" = "Lamplighter Cambridge Crossing" }
+
+[sources.side-quest]
+type = "eventbrite"
+organizer_id = "73153292453"           # bookstore and game shop in Bow Market; also runs Bow Market's fairs
+category = "community"
+allow_empty = true
+
+[sources.mighty-squirrel]
+type = "eventbrite"
+organizer_id = "84256091793"           # ticketed parties only; its weekly nights aren't on Eventbrite
+cities = ["Boston"]                    # Fenway, not Waltham or Watertown
+category = "other"
+allow_empty = true
+
+# Remnant Brewing: the regular nights shown on its own calendar (checked 2026-12-20).
+# Its calendar is an Elfsight widget that needs a token, so one-off shows aren't here.
+# Tuesday trivia at Satellite already comes from TriviaNearMe.
+[sources.remnant-brewery-trivia]
+type = "weekly"
+title = "Brewery Trivia"
+weekday = "thursday"
+week_of_month = 1                      # first Thursdays
+time = "19:00"
+venue = "Remnant Brewing, 2 Bow Market Way, Somerville, MA"
+url = "https://www.remnantsomerville.com/events"
+category = "trivia"
+horizon_days = 45
+allow_empty = true
+
+[sources.remnant-bluegrass]
+type = "weekly"
+title = "Monday Bluegrass & BBQ"
+weekday = "monday"
+time = "20:00"
+venue = "Satellite, 877 Cambridge St, Cambridge, MA"
+url = "https://www.remnantsomerville.com/events"
+details = "Live bluegrass; the band changes each week"
+category = "music"
+horizon_days = 21
+
+[sources.remnant-karaoke]
+type = "weekly"
+title = "Sunday Karaoke"
+weekday = "sunday"
+time = "20:00"
+venue = "Satellite, 877 Cambridge St, Cambridge, MA"
+url = "https://www.remnantsomerville.com/events"
+category = "music"
+horizon_days = 21
+
+[sources.remnant-run-club]
+type = "weekly"
+title = "Remnant Run Club"
+weekday = "wednesday"
+time = "18:15"
+venue = "Remnant Brewing, 2 Bow Market Way, Somerville, MA"
+url = "https://www.remnantsomerville.com/events"
+details = "Meet at 6:15 PM, run leaves at 6:30"
+category = "community"
+horizon_days = 14
 
 [sources.druid]
 type = "weekly"

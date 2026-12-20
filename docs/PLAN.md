@@ -121,6 +121,10 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-19 | Eventbrite area search not used | The public search API was removed in 2020; the site's internal search endpoint isn't for outside use |
 | 2026-12-19 | Free/cheap tags only from what listings say; dollar amounts only from a source's price field (descriptions mention prizes and drink specials) | Keeps the tags trustworthy |
 | 2026-12-19 | Sync saves source by source; Goofs remembers show titles between runs | The polite pace made a full sync take 12 minutes; now about 1, and the site fills in as sources finish |
+| 2026-12-20 | Not added: Elfsight calendars (Remnant) | The widget's data address answers "No widget token provided"; the token is issued to the page, so it isn't reused. Remnant's regular nights are weekly sources instead |
+| 2026-12-20 | Not added: eventscalendar.co calendars (Mighty Squirrel, Bow Market) | Readable without a token, but its terms ban bots and scripts. Their ticketed events come through Eventbrite |
+| 2026-12-20 | Added Harvard Book Store, Brookline Booksmith, Side Quest and Mighty Squirrel through Eventbrite's API; Global Arts Live and Handel and Haydn from their own sites; Remnant and Winter Hill weekly nights | Official publishers of events at places whose own sites can't be read |
+| 2026-12-20 | Not used: Bowery Presents, Vivo Performing Arts, Live Nation (terms ban automated access); the Celtics' calendar file (robots.txt); TheSportsDB (free tier is for development and testing) | Respect site rules |
 | 2026-12-20 | All opens on the next 7 days; regulars folded; Later leads with one-off shows | The site is for choosing something in the next week or two. No new-show alerts or weekend emails |
 | 2026-12-19 | Events are public; anything personal needs a sign-in. Replaces "whole site behind sign-in" | Asked for. A separate public list that never reads the flags table, cached 10 minutes |
 | 2026-12-19 | Hosted at nathancalendar.com; www and the CloudFront address redirect there | Google sign-in and the saved login belong to one address |

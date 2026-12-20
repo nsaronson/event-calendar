@@ -13,6 +13,7 @@ from .collect import Deduper, collect, collect_each, is_listing_site, load_confi
 from .flags import get_flags
 from .events import get_store, is_upcoming, save
 from .geo import get_places, locate
+from .model import TZ
 from .store import read_keys
 
 
@@ -164,7 +165,7 @@ def preview(names: list[str]) -> None:
     results = collect(config, datetime.now(timezone.utc))
     events = sorted((e for r in results for e in r.events), key=lambda e: (e.day, str(e.start)))
     for e in events:
-        time = e.start.strftime("%-I:%M%p").lower() if e.timed else "all day"
+        time = e.start.astimezone(TZ).strftime("%-I:%M%p").lower() if e.timed else "all day"
         star = "*" if e.favorite else " "
         print(f"{e.day:%a %b %d %Y}  {time:>8} {star} {e.category:<8} {e.title[:60]:<60}  {e.venue.split(',')[0]}")
     print("\n" + summarise(results))

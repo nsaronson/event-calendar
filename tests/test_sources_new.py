@@ -4,8 +4,8 @@ import unittest
 from datetime import date, datetime, timezone
 from unittest.mock import patch
 
-from social_calendar import http, prices, sources
-from social_calendar.model import TZ, Event
+from social_calendar import http, main, prices, sources
+from social_calendar.model import TZ, Event, SourceResult
 from social_calendar.sources import Window
 
 NOW = datetime(2027, 1, 10, 12, tzinfo=timezone.utc)
@@ -266,6 +266,74 @@ class SiteConfigTest(unittest.TestCase):
                     collect.load_config(path)  # the sync still refuses
                 path.write_text(good + "[sources.b")
                 self.assertEqual(list(api.load_config()["sources"]), ["a"])
+
+
+class PresentersTest(unittest.TestCase):
+    """Global Arts Live, Handel and Haydn, Eventbrite cities, monthly nights."""
+
+    @staticmethod
+    def times(*values):
+        return "".join(f'<span class="date-display-single" property="dc:date" content="{v}">x</span>' for v in values)
+
+    def row(self, number, title, venue, *times, body="Songs from afar... "):
+        return f"""<li class="views-row views-row-1"><a class="event-links" href="/content/event_page/{number}/">{title}</a>
+          {self.times(*times)}<a href="/content/venue/hall">{venue}</a>
+          <div class="views-field views-field-body"> <span class="field-content">{body}<a href="/x">MORE</a></span></div></li>"""
+
+    def test_global_arts_live_reads_runs_once(self):
+        first, middle, last = "2027-01-21T20:00:00-05:00", "2027-01-22T20:00:00-05:00", "2027-01-23T15:00:00-05:00"
+        page = (self.row(1, "THE BAND OF GOLD", "Old Hall", "2027-01-20T19:30:00-05:00")
+                + self.row(2, "LEAPERS", "New Hall", first, last, body="A dance company ")
+                + self.row(3, "GONE", "Old Hall", "2027-01-20T19:30:00-05:00", body="CANCELLED "))
+        settings = {"_memory": {}, "venues": {"Old Hall": "Old Hall, 1 Main St, Somerville, MA"}}
+        with patch.object(sources, "fetch", side_effect=[page, self.times(first, middle, last)]):
+            band, *run = sources.global_arts_live("g", settings, WINDOW)
+        self.assertEqual((band.title, band.start.hour, band.start.minute, band.venue, band.details, band.category),
+                         ("The Band of Gold", 19, 30, "Old Hall, 1 Main St, Somerville, MA", "Songs from afar...", ""))
+        self.assertEqual([(e.day.day, e.start.hour, e.category) for e in run], [(21, 20, "theater"), (22, 20, "theater"), (23, 15, "theater")])
+        with patch.object(sources, "fetch", side_effect=[page]) as again:
+            self.assertEqual(len(sources.global_arts_live("g", settings, WINDOW)), 4)
+        self.assertEqual(again.call_count, 1)
+
+    def test_global_arts_live_unreadable_run_and_redesign(self):
+        page = self.row(2, "Leapers", "New Hall", "2027-01-21T20:00:00-05:00", "2027-01-23T15:00:00-05:00")
+        with patch.object(sources, "fetch", side_effect=[page, OSError("down")]):
+            self.assertEqual(len(sources.global_arts_live("g", {}, WINDOW)), 2)  # the two listed dates
+        with self.assertRaises(ValueError):
+            sources.parse_global_arts_live("<html>redesigned</html>")
+
+    def test_calm_title(self):
+        for before, after in (("ANA PERA ’S GARDEN", "Ana Pera’s Garden"), ("JOY : A NIGHT AT THE FAIR", "Joy: A Night at the Fair"),
+                              ("ZETA: The Drummers", "ZETA: The Drummers")):
+            self.assertEqual(sources.calm_title(before), after)
+
+    def test_handel_haydn(self):
+        page = """<h1 class="entry-title"><strong>SPRING&#8217;S RETURN</strong></h1><h6>Location</h6> <p>Big Hall</p>
+          <h6>Dates</h6><p>Friday, March 19, 2027 at 7:30pm<br />Saturday, March 20, 2027 at 3pm<br/>Sunday, March 21, 2026 at 3:00pm</p><h6>Program</h6>"""
+        found = sources.parse_handel_haydn("h", "https://h.test/concerts/26-27/spring/", page, {"venues": {"Big Hall": "Big Hall, 2 Main St"}}, WINDOW)
+        self.assertEqual([(e.title, e.day.day, e.start.hour, e.start.minute, e.venue) for e in found],
+                         [("Spring’s Return", 19, 19, 30, "Big Hall, 2 Main St"), ("Spring’s Return", 20, 15, 0, "Big Hall, 2 Main St")])
+        self.assertEqual(sources.parse_handel_haydn("h", "u", "<h1>Choir</h1>", {}, WINDOW), [])
+
+    def test_eventbrite_cities(self):
+        def item(i, city):
+            return {"id": i, "name": {"text": "Party"}, "url": "https://e.test/1?x=1", "is_free": True,
+                    "start": {"utc": "2027-01-20T01:00:00Z"}, "end": {"utc": "2027-01-20T03:00:00Z"},
+                    "venue": {"name": "Taproom", "address": {"address_1": "1 Main St", "city": city}}}
+        data = {"events": [item("1", "Boston"), item("2", "Waltham")], "pagination": {}}
+        with patch.dict("os.environ", {"EVENTBRITE_API_KEY": "k"}), patch.object(sources, "fetch_json", return_value=data):
+            self.assertEqual([e.uid for e in sources.eventbrite("e", {"organizer_id": "9", "cities": ["Boston"]}, WINDOW)], ["1"])
+
+    def test_first_thursday_of_the_month(self):
+        settings = {"title": "Quiz", "weekday": "thursday", "time": "19:00", "venue": "Pub", "url": "u", "week_of_month": 1}
+        self.assertEqual([e.day for e in sources.weekly("q", settings, WINDOW)], [date(2027, 2, 4), date(2027, 3, 4), date(2027, 4, 1)])
+
+    def test_preview_shows_local_times(self):
+        show = Event("e", "1", "Talk", datetime(2027, 1, 20, 23, tzinfo=timezone.utc), "Hall", "u")
+        with (patch.object(main, "full_config", return_value={"sources": {}}), patch.object(main, "load_keys"),
+              patch.object(main, "collect", return_value=[SourceResult("e", [show])]), patch("builtins.print") as out):
+            main.preview([])
+        self.assertIn("6:00pm", out.call_args_list[0].args[0])
 
 
 if __name__ == "__main__":

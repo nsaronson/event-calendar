@@ -118,11 +118,15 @@ between runs (Goofs re-reads only new shows and the next two days), which keeps
 a full sync to about a minute.
 
 ## Eventbrite venues
-The Jungle, Aeronaut and Lamplighter come from Eventbrite's API using your
+The Jungle, Aeronaut, Lamplighter, Harvard Book Store, Brookline Booksmith, Side Quest
+(Bow Market) and Mighty Squirrel come from Eventbrite's API using your
 own key in `.secrets/keys.json` (`{"eventbrite": "..."}`; uploaded to AWS by the
 deploy). To add another Eventbrite venue, copy one of their `[sources.*]`
 blocks in `config.toml` with the venue's organizer ID (from the organizer link
-on any of its Eventbrite event pages).
+on any of its Eventbrite event pages). `cities = ["Boston"]` keeps only some of an
+organizer's locations.
+
+For a monthly night, add `week_of_month = 1` (first such weekday) to a `weekly` source.
 
 ## Adding sources from the website
 Account menu → **Admin**

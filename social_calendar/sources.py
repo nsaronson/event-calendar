@@ -387,14 +387,17 @@ def weekly(name: str, settings: dict, window: Window) -> list[Event]:
     """Something on the same night(s) every week, typed into config.toml.
 
     Either weekday + time, or days = { monday = "20:00", saturday = "16:00" }.
+    week_of_month = 1 keeps only the first such day of each month.
     """
     days = settings.get("days") or {settings["weekday"]: settings.get("time")}
     first = date.fromisoformat(settings["from"]) if settings.get("from") else None
     last = date.fromisoformat(settings["until"]) if settings.get("until") else None
     skipped = {date.fromisoformat(d) for d in settings.get("skip_dates", [])}
 
+    nth = settings.get("week_of_month")
+
     def on(day):
-        return (not first or day >= first) and (not last or day <= last) and day not in skipped
+        return (not nth or (day.day - 1) // 7 + 1 == nth) and (not first or day >= first) and (not last or day <= last) and day not in skipped
 
     return [
         Event(
@@ -824,12 +827,12 @@ def eventbrite(name: str, settings: dict, window: Window) -> list[Event]:
     """A venue's own events on Eventbrite, through Eventbrite's API with your key.
 
     Settings: organizer_id (from any of their event pages), optional
-    venue_names to keep only some of the organizer's venues.
+    venue_names or cities to keep only some of the organizer's venues.
     """
     key = os.environ.get("EVENTBRITE_API_KEY")
     if not key:
         raise Skip("no Eventbrite key yet")
-    wanted = set(settings.get("venue_names", []))
+    wanted, cities = set(settings.get("venue_names", [])), set(settings.get("cities", []))
     events, token = [], ""
     for _ in range(10):  # 50 per page
         query = {"status": "live", "order_by": "start_asc", "expand": "venue,ticket_availability",
@@ -841,6 +844,8 @@ def eventbrite(name: str, settings: dict, window: Window) -> list[Event]:
         for item in data.get("events", []):
             venue = item.get("venue") or {}
             if wanted and venue.get("name") not in wanted:
+                continue
+            if cities and (venue.get("address") or {}).get("city") not in cities:
                 continue
             if item.get("online_event") or item.get("listed") is False:
                 continue
@@ -1299,7 +1304,115 @@ def parse_lyric(name: str, show_id: str, url: str, page: str, window: Window) ->
     return events
 
 
+SMALL_WORDS = {"a", "an", "and", "at", "by", "for", "in", "of", "on", "the", "to", "with"}
+
+
+def calm_title(title: str) -> str:
+    """"THE BAND OF GOLD" -> "The Band of Gold"; titles with any lower case stay."""
+    title = re.sub(r"\s+([:,;!?]|['’]S\b)", r"\1", title)
+    if title != title.upper():
+        return title
+    title = re.sub(r"[^\W\d_]+(?:['’][^\W\d_]+)*", lambda m: m.group(0).capitalize(), title)
+    return re.sub(r"(?<=[^\W\d_,] )[^\W\d_]+", lambda m: m.group(0).lower() if m.group(0).lower() in SMALL_WORDS else m.group(0), title)
+
+
+DANCE = re.compile(r"\b(dance (?:theat(?:er|re)|company|troupe)|american modern dance|screendance|choreograph\w*|cirque|circus|step afrika|body percussion)\b", re.I)
+
+
+def global_arts_live(name: str, settings: dict, window: Window) -> list[Event]:
+    """Global Arts Live: one page lists the season, with start times.
+
+    A run of shows is listed as its first and last performance only, so those
+    shows' own pages are read for the dates between. The site asks for 10
+    seconds between requests, so a few are read per sync, soonest first, and
+    remembered; until then the first and last performances are shown.
+
+    Settings: venues = full venue line for each hall name the site uses.
+    """
+    shows = parse_global_arts_live(fetch("https://www.globalartslive.org/"))
+    memory = settings.get("_memory")
+    known = memory.setdefault("runs", {}) if memory is not None else {}
+    runs = {s["url"]: s for s in shows if len(s["times"]) > 1 and any(window.has(parse_time(t).date()) for t in s["times"])}
+    unread = [u for u, s in runs.items() if known.get(u, {}).get("listed") != s["times"]][:3]
+    for url, page in zip(unread, fetch_all(unread, tolerant=True)):
+        times = performance_times(page)
+        if set(runs[url]["times"]) <= set(times):
+            known[url] = {"listed": runs[url]["times"], "times": times}
+    for url in [u for u in known if u not in runs]:
+        del known[url]
+    events = []
+    for show in shows:
+        saved = known.get(show["url"], {})
+        times = saved["times"] if saved.get("listed") == show["times"] else show["times"]
+        for start in map(parse_time, times):
+            if window.has(start.date()):
+                events.append(Event(
+                    source=name, uid=f"{show['url'].rsplit('/', 1)[1]}-{start:%Y%m%d%H%M}", title=show["title"],
+                    start=start, venue=settings.get("venues", {}).get(show["venue"], show["venue"]),
+                    url=show["url"], details=show["blurb"],
+                    category="theater" if DANCE.search(f"{show['title']} {show['blurb']}") else "",
+                ))
+    return events
+
+
+def performance_times(markup: str) -> list[str]:
+    found = re.findall(r'class="date-display-single"[^>]*content="(\d{4}-\d\d-\d\dT[^"]+)"', markup)
+    return list(dict.fromkeys(found))
+
+
+def parse_global_arts_live(page: str) -> list[dict]:
+    shows = []
+    for row in re.split(r'<li class="views-row', page)[1:]:
+        title = re.search(r'class="event-links" href="(/content/event_page/\d+)/?">(.*?)</a>', row, re.S)
+        venue = re.search(r'href="(?:/content)?/venue/[^"]+">(.*?)</a>', row, re.S)
+        times = performance_times(row)
+        if not (title and venue and times) or re.search(r"\b(cancell?ed|postponed)\b", clean(row), re.I):
+            continue
+        blurb = re.search(r'views-field-body">(.*?)(?:<a |</span>)', row, re.S)
+        shows.append({"url": "https://www.globalartslive.org" + title.group(1), "title": calm_title(clean(title.group(2))),
+                      "venue": clean(venue.group(1)), "times": times, "blurb": clean(blurb.group(1)) if blurb else ""})
+    if not shows:
+        raise ValueError("no shows found on Global Arts Live's page; the site may have changed")
+    return shows
+
+
+def handel_haydn(name: str, settings: dict, window: Window) -> list[Event]:
+    """Handel and Haydn Society: a page per program, each with its dates and hall."""
+    listing = fetch("https://handelandhaydn.org/concerts-tickets/")
+    links = list(dict.fromkeys(re.findall(r'href="(https://handelandhaydn\.org/concerts/[^"#?]+)"', listing)))
+    if not links:
+        raise ValueError("no concerts linked from H+H's page; the site may have changed")
+    pages = fetch_all(links, tolerant=True)
+    if not any(pages):
+        raise ValueError("none of H+H's concert pages could be read")
+    return [e for url, page in zip(links, pages) for e in parse_handel_haydn(name, url, page, settings, window)]
+
+
+def parse_handel_haydn(name: str, url: str, page: str, settings: dict, window: Window) -> list[Event]:
+    title = re.search(r'<h1 class="entry-title">(.*?)</h1>', page, re.S)
+    hall = re.search(r"<h6>Location</h6>\s*<p>(.*?)</p>", page, re.S)
+    dates = re.search(r"<h6>Dates</h6>(.*?)<h6>", page, re.S)
+    if not (title and hall and dates):
+        return []
+    events = []
+    for day, clock in re.findall(r"(\w+ \d{1,2}, \d{4}) at (\d{1,2}(?::\d\d)? ?[ap]m)", clean(dates.group(1)), re.I):
+        clock = clock.replace(" ", "").upper()
+        try:
+            start = datetime.strptime(f"{day} {clock}", "%B %d, %Y %I:%M%p" if ":" in clock else "%B %d, %Y %I%p").replace(tzinfo=TZ)
+        except ValueError:
+            continue
+        if window.has(start.date()):
+            events.append(Event(
+                source=name, uid=f"{url.rstrip('/').rsplit('/', 1)[1]}-{start:%Y%m%d%H%M}", title=calm_title(clean(title.group(1))),
+                start=start, venue=settings.get("venues", {}).get(clean(hall.group(1)), clean(hall.group(1))),
+                url=url, details="Handel and Haydn Society",
+            ))
+    return events
+
+
 SOURCE_TYPES.update(
+    global_arts_live=global_arts_live,
+    handel_haydn=handel_haydn,
     tribe=tribe,
     passim=passim,
     sinclair=sinclair,
