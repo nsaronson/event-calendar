@@ -135,11 +135,11 @@ function toast(name, undo, text = name && `Hidden: ${name}`) {
 const toggleFavorite = (kind, name) =>
   (kind === "venue" ? toggleName("favVenues", "fav_venues", name) : toggleName("favSeries", "fav_series", name));
 
-// Favorites: your favorite venues and series, plus venues marked favorite in config.toml.
+// Favorites: only the venues and series you favorited yourself.
 function favoriteWhy(e) {
   if (state.favSeries.has(seriesKey(e))) return "series";
   if (state.favVenues.has(venueName(e))) return "venue";
-  return e.favorite ? "config" : "";
+  return "";
 }
 const isFavorite = (e) => Boolean(favoriteWhy(e));
 

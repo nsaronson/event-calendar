@@ -16,9 +16,6 @@ category_groups = { Play = "#2f80ed", Listen = "#8b5cf6", Watch = "#e0483e", Exp
 # Titles containing any of these are dropped, from every source.
 exclude = ["parking", "suite rental", "gift card", "vip upgrade", "private event"]
 
-# Titles containing any of these get a star and #favorite.
-favorites = ["Aeronaut", "Satellite", "Winter Hill"]
-
 # Fixed map positions for venues whose listings have no street address,
 # matched on the venue name (the part before the first comma).
 [places]
@@ -137,7 +134,6 @@ category = "community"
 # ------------------------------------------------------------------- Sources
 # category       category for everything here (or the fallback, with classify)
 # classify       true = pick a category per event using the keywords above
-# favorite       true = star everything from this source
 # exclude        extra title words to drop, for this source only
 # backup         true = when another venue source lists the same event, keep that one
 # allow_empty    true = zero events is normal (off-season), so don't alert
