@@ -30,7 +30,7 @@ const state = {
   expanded: new Set(), detail: null, historyLoaded: false, mineShowsPast: false,
   home: null, maxMiles: 0,
   date: "upcoming", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260, // All opens on the next 14 days
-  openFolds: new Set(), laterWeekly: false,
+  openFolds: new Set(), closedParts: new Set(), laterWeekly: false,
   areas: new Set(), notAreas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
   venuesBy: localStorage.getItem("venuesBy") === "area" ? "area" : "type", openCities: new Set(),
   prefs: "venues", venueSearch: "", venueType: "", venueArea: "", // the Sources tab, apart from the filters
@@ -1231,16 +1231,33 @@ function dayParts(day, groups, fold, more) {
   return [...byGroup].filter(([, list]) => list.length).map(([name, list]) => {
     const part = el("section", "day-part"), folds = { film: [], weekly: [] }, main = [];
     part.style.setProperty("--cat", colorOf(list[0][0].category));
-    if (name) part.append(el("h4", "part-head", name));
     for (const group of list) {
       const kind = fold && group.every((e) => regular(e)) && regular(group[0]);
       (kind ? folds[kind] : main).push(group);
     }
     for (const kind of ["film", "weekly"]) if (folds[kind].length < 3) main.push(...folds[kind].splice(0)); // too few to fold
     main.sort((a, b) => list.indexOf(a) - list.indexOf(b));
-    part.append(...main.map((group) => row(group, more)), ...foldedRegulars(`${day}|${name}`, folds, groups.length));
+    const body = el("div");
+    body.append(...main.map((group) => row(group, more)), ...foldedRegulars(`${day}|${name}`, folds, groups.length));
+    if (name) part.append(partHead(`${day}|${name}`, name, list.length, body));
+    part.append(body);
     return part;
   });
+}
+
+// "▾ Listen 9": tap to fold that part of the day away.
+function partHead(key, name, count, body) {
+  const head = el("h4", "part-head"), b = el("button", "part-fold");
+  b.type = "button";
+  b.append(el("span", "part-name", name), el("span", "part-count", String(count)));
+  const show = () => {
+    body.hidden = state.closedParts.has(key);
+    b.setAttribute("aria-expanded", String(!body.hidden));
+  };
+  b.onclick = () => { body.hidden ? state.closedParts.delete(key) : state.closedParts.add(key); show(); };
+  show();
+  head.append(b);
+  return head;
 }
 
 function foldedRegulars(where, folds, total) {

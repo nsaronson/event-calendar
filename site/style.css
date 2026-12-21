@@ -570,11 +570,15 @@ body:not(.admin) .admin-only { display: none !important; }
   .wide-word { display: none; } .cap { display: inline-block; } .cap::first-letter { text-transform: uppercase; }
   .ranges > button { flex: 1 1 auto; font-size: 13.5px; }
 }
-.part-head { display: flex; align-items: center; gap: 7px; margin: 14px 0 4px; font-size: 14px; font-weight: 700; color: color-mix(in srgb, var(--cat, var(--muted)) 75%, var(--ink)); }
-.part-head::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--cat, var(--muted)); }
-.day-part > .regulars { border-left: 4px solid var(--cat, var(--line)); padding-left: 10px; }
-.day-part > .regulars[open] { border-left: 0; padding-left: 0; }
-.day-part > .regulars[open] > summary { padding-left: 18px; }
+.part-head { margin: 10px 0 2px; font-size: 14px; }
+.part-fold { display: flex; align-items: center; gap: 7px; width: 100%; padding: 6px 0; border: 0; background: none; font: inherit; font-weight: 700; text-align: left; cursor: pointer; color: color-mix(in srgb, var(--cat, var(--muted)) 75%, var(--ink)); }
+.part-fold::before { content: "▾"; width: 11px; font-size: 13px; line-height: 1; }
+.part-fold[aria-expanded="false"]::before { content: "▸"; }
+.part-fold:hover .part-name { text-decoration: underline; }
+.part-count { color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.day-part .regulars { border-left: 4px solid var(--cat, var(--line)); padding-left: 10px; }
+.day-part .regulars[open] { border-left: 0; padding-left: 0; }
+.day-part .regulars[open] > summary { padding-left: 18px; }
 .day + .day { margin-top: 26px; }
 .regulars { border-bottom: 1px solid var(--line); }
 .regulars > summary { display: flex; gap: 10px; align-items: baseline; padding: 11px 4px; cursor: pointer; font-size: 14px; list-style: none; }
