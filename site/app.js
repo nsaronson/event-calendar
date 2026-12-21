@@ -31,7 +31,6 @@ const state = {
   home: null, maxMiles: 0,
   date: "upcoming", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260, // All opens on the next 14 days
   openFolds: new Set(), laterWeekly: false,
-  price: "", // "", "free" or "cheap"
   areas: new Set(), notAreas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
   venuesBy: localStorage.getItem("venuesBy") === "area" ? "area" : "type", openCities: new Set(),
   prefs: "venues", venueSearch: "", venueType: "", venueArea: "", // the Sources tab, apart from the filters
@@ -184,7 +183,12 @@ async function loadSources() {
   if (state.tab === "venues" && state.prefs === "hand") render();
   for (const select of document.querySelectorAll(".category-select")) {
     const keep = select.value;
-    select.replaceChildren(...data.categories.map((c) => { const o = el("option", "", c.name); o.value = c.key; return o; }));
+    select.replaceChildren(...[...new Set(data.categories.map((c) => c.group))].map((name) => {
+      const group = el("optgroup");
+      group.label = name;
+      group.append(...data.categories.filter((c) => c.group === name).map((c) => { const o = el("option", "", c.name); o.value = c.key; return o; }));
+      return group;
+    }));
     select.value = keep || (data.categories.some((c) => c.key === "other") ? "other" : data.categories[0]?.key);
   }
   dash.added = data.sources;
@@ -915,7 +919,7 @@ const categoryName = (key) => state.categoryInfo[key]?.name || state.events.find
 
 // One option in the Category and Where menus. Its name includes it (or puts
 // it back if it's excluded); the button at the end excludes it.
-function pickRow({ key, name, count, on, off, color, within, gone }) {
+function pickRow({ key, name, count, on, off, color, within, gone, some }) {
   const row = el("div", "pick" + (on ? " on" : "") + (off || gone ? " off" : "") + (within && !off ? " within" : ""));
   if (color) row.style.setProperty("--cat", color);
   const main = el("button", "pick-main");
@@ -923,7 +927,7 @@ function pickRow({ key, name, count, on, off, color, within, gone }) {
   main.dataset.key = key; main.dataset.act = "include";
   main.setAttribute("aria-pressed", String(on));
   main.setAttribute("aria-label", `${off ? `Put back ${name}` : `Only ${name}`}, ${countText(count, "event")}`);
-  main.append(el("span", "pick-box", off || gone ? "✕" : on || within ? "✓" : ""), el("span", "pick-name", name),
+  main.append(el("span", "pick-box", off || gone ? "✕" : on || within ? "✓" : some ? "–" : ""), el("span", "pick-name", name),
     el("span", "pick-count", count.toLocaleString("en-US")));
   const not = el("button", "pick-not", off ? "Excluded" : "Exclude");
   not.type = "button";
@@ -952,13 +956,32 @@ function pick(included, excluded, key, act) {
   else included.has(key) ? included.delete(key) : included.add(key);
 }
 
+// A heading picks or clears everything under it.
+function pickGroup(keys, act) {
+  const { categories, notCategories } = state;
+  const wasOn = keys.every((k) => categories.has(k)), wasOff = keys.every((k) => notCategories.has(k));
+  for (const k of keys) { categories.delete(k); notCategories.delete(k); }
+  if (act === "exclude" ? !wasOff : !wasOn && !wasOff) for (const k of keys) (act === "exclude" ? notCategories : categories).add(k);
+}
+
 const listWords = (names, most = 2) => names.slice(0, most).join(", ") + (names.length > most ? ` +${names.length - most}` : "");
 
 // What's picked, as {only: [...], not: [...]}. Once something is included, only
 // exclusions that take something away from it are worth mentioning.
+// Listen, Watch, Play, Explore: each with its categories.
+const groupOf = (key) => state.categoryInfo[key]?.group || "";
+function categoryGroups() {
+  const keys = Object.keys(state.categoryInfo), groups = new Map();
+  for (const e of state.events) if (!keys.includes(e.category)) keys.push(e.category);
+  for (const key of keys) groups.set(groupOf(key), [...(groups.get(groupOf(key)) || []), key]);
+  return groups;
+}
+// A whole group goes by its own name.
+const groupedNames = (picked) => [...categoryGroups()].flatMap(([name, keys]) =>
+  name && keys.every((k) => picked.has(k)) ? [name] : keys.filter((k) => picked.has(k)).map(categoryName));
 const categoryWords = () => state.categories.size
-  ? { only: [...state.categories].map(categoryName), not: [] }
-  : { only: [], not: [...state.notCategories].map(categoryName) };
+  ? { only: groupedNames(state.categories), not: [] }
+  : { only: [], not: groupedNames(state.notCategories) };
 const areaWords = () => ({
   only: [...state.areas].map(areaName),
   not: [...state.notAreas].filter((k) => !state.areas.size || state.areas.has(cityKey(k.split("|")[1]))).map(areaName),
@@ -974,15 +997,22 @@ const pickSentence = (words) => {
 
 // The Category menu: every category, with how many events the other filters leave it.
 function buildCategories() {
-  const order = Object.keys(state.categoryInfo);
-  for (const e of state.events) if (!order.includes(e.category)) order.push(e.category);
   const counts = new Map();
   for (const e of state.events) {
     if (passesFilters(e, { anyCategory: true })) counts.set(e.category, (counts.get(e.category) || 0) + 1);
   }
-  redrawPicks($("categoryList"), order.map((key) => pickRow({ key, name: categoryName(key), color: colorOf(key),
-    count: counts.get(key) || 0, on: state.categories.has(key), off: state.notCategories.has(key),
-    within: !state.categories.size && state.notCategories.size > 0 })));
+  const within = !state.categories.size && state.notCategories.size > 0;
+  redrawPicks($("categoryList"), [...categoryGroups()].flatMap(([name, keys]) => {
+    const box = el("div", "hoods");
+    box.append(...keys.map((key) => pickRow({ key, name: categoryName(key), color: colorOf(key),
+      count: counts.get(key) || 0, on: state.categories.has(key), off: state.notCategories.has(key), within })));
+    if (!name) return [box];
+    const head = pickRow({ key: `group|${name}`, name, count: keys.reduce((n, k) => n + (counts.get(k) || 0), 0),
+      on: keys.every((k) => state.categories.has(k)), off: keys.every((k) => state.notCategories.has(k)),
+      within: within && !keys.some((k) => state.notCategories.has(k)), some: keys.some((k) => state.categories.has(k) || state.notCategories.has(k)) });
+    head.classList.add("pick-group");
+    return [head, box];
+  }));
   $("categorySummary").textContent = pickSentence(categoryWords());
 }
 
@@ -997,8 +1027,6 @@ function passesFilters(e, { history = false, anyCategory = false, anyArea = fals
     if ((!anyDate && !dateMatches(e)) || !timeMatches(e)) return false;
   }
   if (!anyCategory && (state.categories.size ? !state.categories.has(e.category) : state.notCategories.has(e.category))) return false;
-  if (state.price === "free" && e.deal !== "Free") return false;
-  if (state.price === "cheap" && !e.deal) return false;
   if (state.maxMiles && !(distance(e) <= state.maxMiles)) return false;
   if (!anyArea && !areaMatches(e)) return false;
   const words = state.search.toLowerCase().split(/\s+/).filter(Boolean);
@@ -1029,18 +1057,15 @@ function collapse(items) {
 
 // What each filter button says: its current value, or null when it's off.
 function filterValues() {
-  const few = (names) => (names.length ? names[0] + (names.length > 1 ? ` +${names.length - 1}` : "") : null);
   const timeNames = { "0-1020": "Before 5 PM", "1020-1200": "5–8 PM", "1200-1440": "After 8 PM" };
   const hm = (m) => new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   const time = state.time === "custom" ? `${hm(state.timeFrom)}–${hm(state.timeTo)}` : timeNames[state.time] || null;
   const where = [pickWords(areaWords()), state.maxMiles ? `within ${state.maxMiles} mi` : null].filter(Boolean).join(", ");
-  const more = [];
-  if (state.price) more.push(state.price === "free" ? "Free" : "Free or cheap");
-  return { Category: pickWords(categoryWords()), Time: time, Where: where || null, More: few(more) };
+  return { Category: pickWords(categoryWords()), Time: time, Where: where || null };
 }
 
 function showFilterBar() {
-  const off = { Category: "All", Time: "Any time", Where: "Anywhere", More: "Any price" };
+  const off = { Category: "All", Time: "Any time", Where: "Anywhere" };
   const values = filterValues();
   for (const [name, value] of Object.entries(values)) {
     $(`val${name}`).textContent = value || off[name];
@@ -1054,7 +1079,7 @@ function showFilterBar() {
 }
 
 const noFilters = () => ({ search: "", categories: new Set(), notCategories: new Set(), date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260,
-  price: "", areas: new Set(), notAreas: new Set(), maxMiles: 0, showHidden: false });
+  areas: new Set(), notAreas: new Set(), maxMiles: 0, showHidden: false });
 
 // All starts on Upcoming; the other tabs have no date choice and show any date.
 const startFilters = (tab) => ({ ...noFilters(), date: tab === "all" ? "upcoming" : "" });
@@ -1291,7 +1316,7 @@ function renderDetail() {
   body.style.setProperty("--cat", colorOf(e.category));
 
   const top = el("div", "sheet-head");
-  const tag = el("span", "tag", e.category_name);
+  const tag = el("span", "tag", [groupOf(e.category), e.category_name].filter(Boolean).join(" › "));
   const close = el("button", "close", "✕");
   close.type = "button"; close.setAttribute("aria-label", "Close");
   close.onclick = () => $("detail").close();
@@ -1792,7 +1817,9 @@ document.addEventListener("keydown", (event) => {
 });
 $("categoryList").onclick = (event) => {
   const b = event.target.closest("button"); if (!b) return;
-  pick(state.categories, state.notCategories, b.dataset.key, b.dataset.act);
+  const { key, act } = b.dataset;
+  if (key.startsWith("group|")) pickGroup(categoryGroups().get(key.slice(6)) || [], act);
+  else pick(state.categories, state.notCategories, key, act);
   filtersChanged();
 };
 
@@ -1804,7 +1831,6 @@ function syncFilters() {
     b.setAttribute("aria-pressed", String(b.dataset.v === state.date));
   }
   for (const b of $("timeSeg").children) b.classList.toggle("on", b.dataset.v === state.time);
-  for (const b of $("priceSeg").children) b.classList.toggle("on", b.dataset.v === state.price);
   $("timeRange").hidden = state.time !== "custom";
   $("distance").value = state.maxMiles ? String(state.maxMiles) : "";
   $("distance").disabled = !state.home;
@@ -1818,11 +1844,6 @@ $("ranges").onclick = (event) => {
   closePops();
   setRange(b.dataset.v);
   if (fromMenu) $("pickDates").focus({ preventScroll: true });
-};
-$("priceSeg").onclick = (event) => {
-  const b = event.target.closest("button"); if (!b) return;
-  state.price = b.dataset.v;
-  filtersChanged();
 };
 $("timeSeg").onclick = (event) => {
   const b = event.target.closest("button"); if (!b) return;
@@ -2182,7 +2203,17 @@ function coverageGrid(types, cities, events) {
   const grid = el("table", "coverage"), head = el("tr", "");
   head.append(el("th", "", byArea ? "Area" : "Type"), ...cols.map((c) => heading(c, "")), el("th", "", "Total"));
   grid.append(head);
+  let group = "";
   for (const line of rows) {
+    if (line.type && groupOf(line.type) !== group) { // Listen, Watch, Play...
+      group = groupOf(line.type);
+      const tr = el("tr", "cov-group"), th = el("th", "", group);
+      th.scope = "rowgroup";
+      const rest = el("td");
+      rest.colSpan = cols.length + 1;
+      tr.append(th, rest);
+      grid.append(tr);
+    }
     const here = venues.filter(line.has), tr = el("tr", line.sub ? "cov-subrow" : "");
     tr.append(heading(line, line.type ? "cov-cat" : "cov-area"));
     for (const col of cols) {
@@ -2278,8 +2309,7 @@ function hiddenLists() {
 }
 
 function renderVenues() {
-  const types = Object.keys(state.categoryInfo);
-  for (const e of state.events) if (!types.includes(e.category)) types.push(e.category);
+  const types = [...categoryGroups().values()].flat();
   const cities = cityList(), byArea = state.venuesBy === "area";
   const scrolled = $("list").querySelector(".coverage-scroll")?.scrollLeft || 0;
   const intro = el("section", "venues-intro"), box = el("div", "coverage-scroll");
@@ -2318,8 +2348,11 @@ function renderVenues() {
     }).filter(Boolean);
   } else {
     const areaNote = (v) => [v.hood, v.city].filter(Boolean).join(", ");
-    sections = types.map((key) => [key, venues.filter((v) => v.category === key)]).filter(([, here]) => here.length)
-      .map(([key, here]) => venueGroup(categoryName(key), "tag", colorOf(key), [{ name: "", venues: here, note: areaNote }]));
+    sections = [...categoryGroups()].flatMap(([name, keys]) => {
+      const here = keys.map((key) => [key, venues.filter((v) => v.category === key)]).filter(([, list]) => list.length)
+        .map(([key, list]) => venueGroup(categoryName(key), "tag", colorOf(key), [{ name: "", venues: list, note: areaNote }]));
+      return here.length && name ? [el("p", "venue-verb", name), ...here] : here;
+    });
   }
   $("list").replaceChildren(intro, ...sections);
   labelFoldAll();

@@ -51,7 +51,7 @@ for 10 minutes, so they can be that far behind a sync.
   For you (new this week, then suggestions) and Sources. Saved (going,
   starred, favorites, been to) is in the profile menu.
 - **Filter bar**: Category, Time (when it starts), Where (cities and
-  neighborhoods, plus distance from home) and Price.
+  neighborhoods, plus distance from home).
   Each button shows its current value. Every tab keeps its own filters and search.
 - **Include or exclude** (Category and Where): tap a name for only that, or
   Exclude for everything but that. A neighborhood's own choice beats its city's,
@@ -111,7 +111,7 @@ Events get a green deal tag ("Free", "Pay what you can", "No cover", "$10")
 only when the listing itself says so: a price from the source (Eventbrite,
 Boch Center, Brattle, the Middle East...) or plain wording in the title or
 description. Cheap means $12 or less (`CHEAP_AT` in `social_calendar/prices.py`).
-Use More > Price to see only those.
+They show as tags on the event.
 
 ## Polite collecting
 Every request goes through `social_calendar/http.py`, which names the tool in

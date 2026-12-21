@@ -30,6 +30,18 @@ class CategoryTest(unittest.TestCase):
         self.check("other", "An Evening with Jane Doe")
         self.check("other", "A Rocket Scientist")  # "rock" must match whole words
 
+    def test_joining_in(self):
+        for title in ("Drag Bingo", "Emo Night Karaoke", "Board Game Night", "Wednesday Tile Club: Mahjong", "Singles Mixer", "Collage Night"):
+            self.check("games", title)
+        self.check("theater", "2027 Drag Nights")
+        self.check("trivia", "Drag Trivia")
+        self.check("music", "Open Mic & Karaoke Wednesdays")
+        self.check("community", "Astronomy on Tap")
+
+    def test_groups(self):
+        from social_calendar.collect import category_list
+        self.assertEqual([c["group"] for c in category_list(self.config).values()], ["Listen"] * 2 + ["Watch"] * 3 + ["Play"] * 2 + ["Explore"] * 2)
+
     def test_override(self):
         self.check("other", "The Jokers of Magic", "comedy comedy comedy")
 

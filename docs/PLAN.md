@@ -147,6 +147,8 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-18 | Not added: Remnant's calendar (Elfsight requires a widget token); the Jungle's full calendar waited for an Eventbrite key (added 12-19) | Don't get around access controls; Eventbrite's terms forbid scraping |
 | 2026-12-20 | Aeronaut's Somerville calendar added (`aeronaut-calendar`), read from the public JSON file its page loads. The Eventbrite source stays and wins shared events (`backup = true`) | The page now answers our normal requests and robots.txt allows it; no terms page, key or token. The sync used to keep whichever duplicate arrived first, which could change daily and lose stars |
 | 2026-12-20 | Category and Where options can be included or excluded (closest rule wins between a city and its neighborhoods); Venues can be grouped by area, and its grid filters | Asked for |
+| 2026-12-20 | Categories sit under Listen, Watch, Play and Explore; new Games & Socials category; Price filter removed (price tags stay) | Asked for |
+| 2026-12-20 | Instagram: captions are pasted in and read with plain rules, then checked in a form; nothing signs in to or reads Instagram | Its terms bar automated collection |
 
 ## Open questions
 

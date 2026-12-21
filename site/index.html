@@ -57,7 +57,6 @@
     <button type="button" class="filter" data-pop="popCategory" aria-expanded="false"><small>Category</small><b id="valCategory">All</b></button>
     <button type="button" class="filter" data-pop="popTime" aria-expanded="false"><small>Time</small><b id="valTime">Any time</b></button>
     <button type="button" class="filter" data-pop="popWhere" aria-expanded="false"><small>Where</small><b id="valWhere">Anywhere</b></button>
-    <button type="button" class="filter" data-pop="popMore" aria-expanded="false"><small>Price</small><b id="valMore">Any price</b></button>
 
     <div class="pop" id="popCategory" role="dialog" aria-label="Category" hidden>
       <p class="pick-summary" id="categorySummary" role="status"></p>
@@ -85,12 +84,6 @@
         </select>
       </div>
       <p class="hint mine-only" id="distanceHint" hidden>Set a home address in your Profile to filter by distance.</p>
-    </div>
-    <div class="pop" id="popMore" role="dialog" aria-label="Price" hidden>
-      <div class="seg" id="priceSeg">
-        <button data-v="">Any price</button><button data-v="free">Free</button><button data-v="cheap">Free or cheap</button>
-      </div>
-      <p class="hint">Cheap: $12 or less, pay-what-you-can, or no cover. Only where the listing says so.</p>
     </div>
   </div>
   <div class="week" id="week" aria-label="Jump to a day"></div>

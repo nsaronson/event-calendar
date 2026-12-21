@@ -42,7 +42,7 @@ from datetime import datetime, timedelta, timezone
 from . import auth, health, http, ics, posts
 from .auth import AuthError
 from . import added
-from .collect import categorise, load_config as read_config, run_source
+from .collect import categorise, category_list, load_config as read_config, run_source
 from .events import get_store, is_upcoming, save
 from .geo import get_places, locate
 from .model import TZ, Event, SourceResult
@@ -145,8 +145,7 @@ def listing(events, mine: dict) -> dict:
         if e.get("first_seen") and e.get("source"):
             started[e["source"]] = min(started.get(e["source"], "9999"), e["first_seen"])
     listed.sort(key=lambda e: e["start"])
-    categories = {k: {"name": c["name"], "color": c.get("color", "#8a8f98")}
-                  for k, c in load_config()["categories"].items()}
+    categories = category_list(load_config())
     for e in listed:  # saved under a category since removed from config.toml
         if e["category"] not in categories and "other" in categories:
             e["category"], e["category_name"] = "other", categories["other"]["name"]
@@ -337,7 +336,7 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
         return reply(400, {"error": "expected a JSON object"})
 
     if method == "GET" and path == "/api/sources":
-        categories = [{"key": k, "name": c["name"]} for k, c in config["categories"].items()]
+        categories = [{"key": k, "name": c["name"], "group": c["group"]} for k, c in category_list(config).items()]
         return reply(200, {**added.listing(flags), "hand": added.hand_events(flags, config),
                            "once": posts.listing(flags), "categories": categories})
 

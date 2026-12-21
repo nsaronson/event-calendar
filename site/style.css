@@ -122,6 +122,11 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
 }
 .hood-toggle:disabled { cursor: default; }
 .hoods { display: grid; gap: 1px; margin: 0 0 8px 26px; border-left: 2px solid var(--line); padding-left: 4px; }
+.pick-group .pick-name { font-weight: 650; }
+.pick-group .pick-box { border-color: var(--muted); }
+#categoryList .hoods { margin-bottom: 4px; }
+.venue-verb { margin: 18px 0 2px; font-size: 18px; font-weight: 700; }
+.coverage .cov-group th { padding-top: 12px; color: var(--ink); font-size: 13px; font-weight: 700; }
 .week { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-top: 8px; }
 .week::-webkit-scrollbar { display: none; }
 .week { padding-bottom: 8px; }

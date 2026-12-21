@@ -33,6 +33,9 @@ def load_config(path: Path = CONFIG, *, strict: bool = True) -> dict:
     for rule in config.get("overrides", []):
         if rule["category"] not in categories:
             problems.append(f"override '{rule['match']}' uses unknown category '{rule['category']}'")
+    for key, category in categories.items():
+        if category.get("group") not in config.get("category_groups", []):
+            problems.append(f"category '{key}' needs a group from category_groups")
     if problems and not strict:
         config["sources"] = {k: s for k, s in config["sources"].items()
                              if s.get("type") in SOURCE_TYPES and s.get("category") in categories}
@@ -41,6 +44,14 @@ def load_config(path: Path = CONFIG, *, strict: bool = True) -> dict:
     if problems:
         raise ValueError("config.toml: " + "; ".join(problems))
     return config
+
+
+def category_list(config: dict) -> dict[str, dict]:
+    """{key: name, color, group} in the order to show them: by group, then as in config.toml."""
+    groups = config.get("category_groups", [])
+    place = lambda c: groups.index(c["group"]) if c.get("group") in groups else len(groups)
+    return {k: {"name": c["name"], "color": c.get("color", "#8a8f98"), "group": c.get("group", "")}
+            for k, c in sorted(config["categories"].items(), key=lambda kc: place(kc[1]))}
 
 
 def mentions(text: str, phrases: list[str]) -> int:
