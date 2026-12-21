@@ -66,11 +66,21 @@ def record_run(flags, now: datetime, found: dict) -> None:
 
 def last_run(flags) -> dict | None:
     item = flags.for_user(SITE).get(LAST_RUN)
-    return {"at": item["at"], **json.loads(item["found"])} if item else None
+    if not item:
+        return None
+    found = {"at": item["at"], **json.loads(item["found"])}
+    return {**found, "new": [], "new_more": 0} if item.get("new_cleared") else found
+
+
+def clear_new(flags, at: str) -> None:
+    """Empty the list of new shows until the next sync. `at` is the update being
+    looked at, so one that has just finished isn't cleared unseen."""
+    flags.change(SITE, LAST_RUN, lambda item: {**item, "new_cleared": True} if item and item["at"] == at else item)
 
 
 def overview(flags, config: dict) -> list[dict]:
     from .added import all_sources
+    from .digest import explain, label
 
     known = load(flags)
     names = all_sources(flags, config)
@@ -79,7 +89,7 @@ def overview(flags, config: dict) -> list[dict]:
         item = known.get(name, {})
         status = ("never run" if not item else "skipped" if item.get("skipped")
                   else "failing" if item.get("error") else "ok")
-        rows.append({"name": name, "status": status, "count": int(item.get("count", 0)),
+        rows.append({"name": name, "label": label(name), "status": status, "count": int(item.get("count", 0)),
                      "last_ok": item.get("last_ok"), "last_run": item.get("last_run"),
-                     "problem": item.get("error") or item.get("skipped") or ""})
+                     "problem": explain(item["error"]) if item.get("error") else item.get("skipped") or ""})
     return rows
