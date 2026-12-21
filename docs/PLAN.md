@@ -175,6 +175,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-21 | The welcome is a note from Nathan, "Curated with love" | Worded together |
 | 2026-12-21 | Dates: just Upcoming and Pick dates (Tonight and This weekend are at the top of its menu); the day strip shows a week, then Later | The strip already covers most shortcuts |
 | 2026-12-21 | For you set aside, code kept; Saved uses the same folding day cards; How this works moves to the header; a green Go icon | Asked for |
+| 2026-12-21 | Header: the green Go icon, then Do Smth, Say Smth (was Suggest), Somewhere (was Sources) and Saved; browser title Go Do Smth. Addresses #somewhere and #say-smth, old ones still work. The welcome note reworded together | The icon and first tab read "Go Do Smth", like the address |
 
 ## Open questions
 

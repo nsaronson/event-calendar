@@ -1,5 +1,5 @@
 "use strict";
-// Go Do Something: browse events, keep stars/hides/going, add events to your calendar.
+// Go Do Smth: browse events, keep stars/hides/going, add events to your calendar.
 
 const TZ = "America/New_York";
 // New: found in the past week, but not in the batch that came when its source was added.
@@ -33,7 +33,7 @@ const state = {
   openParts: new Set(), closedParts: new Set(), closedDays: new Set(), closedBlocks: new Set(), longWeek: false, laterWeekly: false,
   areas: new Set(), notAreas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
   venuesBy: localStorage.getItem("venuesBy") === "area" ? "area" : "type", openCities: new Set(),
-  prefs: "venues", venueSearch: "", venueType: "", venueArea: "", // the Sources tab, apart from the filters
+  prefs: "venues", venueSearch: "", venueType: "", venueArea: "", // the Somewhere tab, apart from the filters
   hiddenVenues: new NameSet(), hiddenSeries: new NameSet(), series: new Map(),
   favVenues: new NameSet(), favSeries: new NameSet(),
   categoryInfo: {}, reasons: new Map(), feed: "", emails: true, dev: false,
@@ -1939,7 +1939,7 @@ function render() {
     content = [
       block("Going", "Open an event and tap Going.", going, { cards: true }),
       block("Starred", "Tap ☆ on an event to keep it here.", starred, { cards: true }),
-      block("Favorites", "Open an event and use Favorite for a show or venue, or ♡ a venue in Sources.", favs, { collapse: true, cards: true }),
+      block("Favorites", "Open an event and use Favorite for a show or venue, or ♡ a venue under Somewhere.", favs, { collapse: true, cards: true }),
     ];
     state.mineShowsPast = true;
     content.push(block("Been to", "Events you marked Going show up here afterwards.", past, { reverse: true, cards: true }));
@@ -3002,7 +3002,8 @@ function firstVisit() {
 function showWelcome() {
   try { localStorage.setItem("welcomed", "1"); } catch { /* shown again next time */ }
   $("welcome").showModal();
-  $("welcomeTonight").focus();
+  $("welcomeTonight").focus({ preventScroll: true });
+  $("welcome").scrollTop = 0; // on a small phone, start at the top of the note
 }
 $("welcomeSuggest").onclick = async () => { $("welcome").close(); await setTab("suggest"); window.scrollTo(0, 0); };
 $("howItWorks").onclick = $("howMenu").onclick = showWelcome;
@@ -3016,7 +3017,7 @@ $("welcomeTonight").onclick = async () => {
 
 // ------------------------------------------------- addresses and Back
 //
-// Each tab has an address (#foryou, #saved, #sources/favorites), and so does an
+// Each tab has an address (#foryou, #saved, #somewhere/favorites), and so does an
 // event (#event/<id>), which works as a link for anyone. An open event or
 // window counts as one step on top of its tab, so Back closes it first.
 
@@ -3024,7 +3025,7 @@ const typedIn = { handDialog: handChanged, onceDialog: onceChanged, postDialog: 
 
 // For you ("foryou": new this week, then suggestions) is set aside for now. To bring
 // it back: its button in index.html, and foryou: "foryou" here.
-const PLACES = { all: "", mine: "saved", venues: "sources", suggest: "suggest" };
+const PLACES = { all: "", mine: "saved", venues: "somewhere", suggest: "say-smth" };
 const address = { timer: 0, returning: false, scroll: {}, open: [], asked: null };
 history.scrollRestoration = "manual";
 
@@ -3038,8 +3039,8 @@ const eventLink = (id) => `${location.origin}/#event/${id}`;
 function placeIn(hash) {
   const event = hash.match(/^#event\/([0-9a-f]{40})$/);
   if (event) return { route: "", overlay: true, event: event[1] };
-  const [name, sub] = hash.slice(1).split("/"), known = Object.values(PLACES).includes(name);
-  return { route: known ? name + (name === "sources" && ["favorites", "hidden"].includes(sub) ? `/${sub}` : "") : "", overlay: false, event: "" };
+  const [name, sub] = hash.slice(1).replace(/^sources/, "somewhere").replace(/^suggest$/, "say-smth").split("/"), known = Object.values(PLACES).includes(name);
+  return { route: known ? name + (name === "somewhere" && ["favorites", "hidden"].includes(sub) ? `/${sub}` : "") : "", overlay: false, event: "" };
 }
 
 // Bring the address in line with the screen. It waits a moment, so that one

@@ -48,9 +48,9 @@ for 10 minutes, so they can be that far behind a sync.
   places listed beside it. It follows the same dates. The background
   comes from [OpenFreeMap](https://openfreemap.org) (free, no key, OpenStreetMap data) and
   is only requested once Map is opened; MapLibre, which draws it, is in `site/vendor/`.
-- **Tabs**: All (every upcoming event, with a 2-week strip to jump to a day),
+- **Tabs**: Do Smth (every upcoming event, with a 2-week strip to jump to a day),
   Saved (going, starred, favorites,
-  been to), Sources and Suggest (anyone can leave a suggestion or a note; the owner
+  been to), Somewhere (every venue) and Say Smth (anyone can leave a suggestion or a note; the owner
   reads them in the Dashboard).
 - **Filter bar**: Category, Time (when it starts), Where (cities and
   neighborhoods, plus distance from home).
@@ -58,7 +58,7 @@ for 10 minutes, so they can be that far behind a sync.
 - **Include or exclude** (Category and Where): tap a name for only that, or
   Exclude for everything but that. A neighborhood's own choice beats its city's,
   so you can have Cambridge but not Inman Square.
-- **Sources** has sections whose groups fold away (this browser remembers
+- **Somewhere** has sections whose groups fold away (this browser remembers
   which; Collapse all does every group at once). Venues: every venue, with its own search,
   grouped by event type or by area (city, then neighborhood); the type × area grid
   shows gaps and is also the filter (a picked city opens into its neighborhoods).
@@ -82,7 +82,7 @@ for 10 minutes, so they can be that far behind a sync.
   `config.toml` under `[neighborhoods]`. Rebuild the maps rarely with
   `scripts/build_areas.py`.
 - **Favorites**: open an event → Favorite for its show or venue, or ♡ a venue
-  in Sources. They're listed in Saved, and in Sources to remove.
+  under Somewhere. They're listed in Saved, and under Somewhere to remove.
 - **Stays signed in** for 30 days after one Google sign-in. Profile menu → Sign out.
 - **Calendar feed** (Profile): subscribe once in Google Calendar; your starred
   and going events stay in sync, including time changes and cancellations.
@@ -105,7 +105,7 @@ Saved to your account, not the browser. On this computer they're in
 `.data/flags.json`, with a copy from each of the last 14 days it changed in
 `.data/backups/` (used automatically if the file is ever damaged). On AWS they're
 in the Flags table, with DynamoDB's point-in-time recovery. Names match even if a
-venue changes capitals, accents, punctuation or spacing; Sources points out any
+venue changes capitals, accents, punctuation or spacing; Somewhere points out any
 favorite or hidden name that no upcoming event has.
 
 ## Polite collecting
