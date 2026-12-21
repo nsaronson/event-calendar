@@ -70,10 +70,10 @@ def last_run(flags) -> dict | None:
 
 
 def overview(flags, config: dict) -> list[dict]:
-    from .added import web_sources
+    from .added import all_sources
 
     known = load(flags)
-    names = list(config["sources"]) + [n for n in web_sources(flags, config) if n not in config["sources"]]
+    names = all_sources(flags, config)
     rows = []
     for name in names:
         item = known.get(name, {})

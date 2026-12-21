@@ -394,7 +394,7 @@ def weekly(name: str, settings: dict, window: Window) -> list[Event]:
     last = date.fromisoformat(settings["until"]) if settings.get("until") else None
     skipped = {date.fromisoformat(d) for d in settings.get("skip_dates", [])}
 
-    nth = settings.get("week_of_month")
+    nth = int(settings.get("week_of_month") or 0)
 
     def on(day):
         return (not nth or (day.day - 1) // 7 + 1 == nth) and (not first or day >= first) and (not last or day <= last) and day not in skipped
@@ -408,7 +408,7 @@ def weekly(name: str, settings: dict, window: Window) -> list[Event]:
             venue=settings["venue"],
             url=settings["url"],
             details=settings.get("details", ""),
-            price=settings.get("price"),
+            price=float(settings["price"]) if settings.get("price") is not None else None,
         )
         for weekday, clock in days.items()
         for day in weekly_dates(weekday, window)

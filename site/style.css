@@ -48,6 +48,7 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
   font-weight: 600; font-size: 14px; color: var(--muted); cursor: pointer;
 }
 .tabs button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
+.view-title { margin: 10px auto 0; font-size: 18px; }
 #search {
   display: block; width: 100%; margin-top: 8px; font: inherit; padding: 8px 12px; border-radius: 10px;
   border: 1px solid var(--line); background: var(--card); color: var(--ink);
@@ -324,6 +325,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
 .menu-list button {
   border: 0; background: transparent; text-align: left; padding: 9px 10px; border-radius: 8px; cursor: pointer; font-size: 14px;
 }
+.menu-list button.on { color: var(--accent); }
 .menu-list button:hover { background: var(--chip); }
 
 /* ------------------------------------------------------------ dialogs (settings, sources) */
@@ -360,6 +362,19 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
 .fields { display: flex; flex-direction: column; gap: 8px; }
 .fields label, .check-result > label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }
 .fields input, .fields select { color: var(--ink); }
+.fields > h2 { margin-bottom: 0; }
+.prefs-sections button { white-space: nowrap; }
+@media (max-width: 480px) { #prefsSections button { flex: 1 1 auto; padding-left: 6px; padding-right: 6px; } }
+#handForm > .buttons { position: sticky; bottom: 0; margin: 0 -4px; padding: 10px 4px; background: var(--bg); border-top: 1px solid var(--line); }
+#handForm > #handMessage { margin: 0; min-height: 0; }
+.hand-days { margin: 0; padding: 0; border: 0; min-width: 0; font-size: 13px; }
+.hand-days legend { padding: 0; margin-bottom: 3px; color: var(--muted); }
+.hand-day { display: grid; grid-template-columns: 1fr 1fr 36px; gap: 8px; margin-bottom: 6px; }
+.hand-day button, .hand-skips button { border: 1px solid var(--line); border-radius: 9px; background: var(--card); color: var(--ink); font: inherit; cursor: pointer; }
+.hand-skips { display: flex; flex-wrap: wrap; gap: 6px; }
+.hand-skips:not(:empty) { margin-bottom: 6px; }
+.hand-skips button { padding: 5px 9px; }
+.hand-add { margin: 0 0 14px; }
 .fields .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .check-result { margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
 .check-result p { margin: 0 0 6px; font-size: 14px; }

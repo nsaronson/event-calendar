@@ -34,7 +34,7 @@ const state = {
   price: "", // "", "free" or "cheap"
   areas: new Set(), notAreas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
   venuesBy: localStorage.getItem("venuesBy") === "area" ? "area" : "type", openCities: new Set(),
-  prefs: "venues", venueSearch: "", venueType: "", venueArea: "", // the Venues/Preferences tab, apart from the filters
+  prefs: "venues", venueSearch: "", venueType: "", venueArea: "", // the Sources tab, apart from the filters
   hiddenVenues: new NameSet(), hiddenSeries: new NameSet(), series: new Map(),
   favVenues: new NameSet(), favSeries: new NameSet(),
   categoryInfo: {}, reasons: new Map(), feed: "", emails: true, dev: false,
@@ -120,12 +120,14 @@ function toggleHidden(kind, name) {
 
 // "Hidden: …" with Undo, for a few seconds. With no name, it goes away.
 let toastTimer = 0;
-function toast(name, undo) {
+const tell = (text) => toast("", null, text); // the same box, for anything else
+function toast(name, undo, text = name && `Hidden: ${name}`) {
   const box = $("toast");
   clearTimeout(toastTimer);
-  box.hidden = !name;
-  if (!name) return;
-  $("toastText").textContent = `Hidden: ${name}`;
+  box.hidden = !text;
+  if (!text) return;
+  $("toastText").textContent = text;
+  $("toastUndo").hidden = !undo;
   $("toastUndo").onclick = () => { toast(); undo(); };
   // While details are open, only what's inside them can be seen and tapped.
   ($("detail").open ? $("detail") : document.body).append(box);
@@ -160,7 +162,7 @@ async function saveHome(address) {
 
 // -------------------------------------------------------------- sources
 
-const sourcesState = { checked: null, categories: [] };
+const sourcesState = { checked: null, categories: [], hand: null };
 
 async function send(path, method, body) {
   const response = await fetch(path, {
@@ -177,15 +179,17 @@ const say = (text) => { $("sourcesMessage").textContent = text; };
 async function loadSources() {
   const data = await send("/api/sources", "GET");
   sourcesState.categories = data.categories;
+  sourcesState.hand = data.hand;
+  if (state.tab === "venues" && state.prefs === "hand") render();
   for (const select of document.querySelectorAll(".category-select")) {
     const keep = select.value;
     select.replaceChildren(...data.categories.map((c) => { const o = el("option", "", c.name); o.value = c.key; return o; }));
     select.value = keep || (data.categories.some((c) => c.key === "other") ? "other" : data.categories[0]?.key);
   }
-  const kinds = { jsonld: "event page", squarespace_events: "Squarespace events page", tribe: "WordPress calendar", ical: "calendar feed", weekly: "weekly" };
+  const kinds = { jsonld: "event page", squarespace_events: "Squarespace events page", tribe: "WordPress calendar", ical: "calendar feed" };
   $("addedList").replaceChildren(...data.sources.map((src) => {
     const li = el("li");
-    const text = el("span", "", `${src.name} · ${kinds[src.type] || src.type}${src.type === "weekly" ? ` (${src.weekday}${src.time ? " " + src.time : ""})` : ""}`);
+    const text = el("span", "", `${src.name} · ${kinds[src.type] || src.type}`);
     li.append(text, removeButton(src.id, `Remove ${src.name}? Its upcoming events will disappear.`));
     return li;
   }));
@@ -268,18 +272,136 @@ async function saveReminder(body) {
   } catch (error) { say(error.message); return false; }
 }
 
-async function addWeekly(event) {
-  event.preventDefault();
-  say("Adding…");
+// Weekly events typed in by hand, here or in config.toml (owner only).
+const DAY_NAMES = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+const capital = (word) => word[0].toUpperCase() + word.slice(1);
+const clockText = (clock) => new Date(`2000-01-01T${clock}`).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+const hand = { key: "", skips: [], before: "" };
+
+function handWhen(h) {
+  const nth = ["", "First ", "Second ", "Third ", "Fourth "][h.week_of_month || 0];
+  return DAY_NAMES.filter((d) => d in h.days).map((d) =>
+    `${nth}${nth ? capital(d) : `${capital(d)}s`}${h.days[d] ? ` ${clockText(h.days[d])}` : ""}`).join(", ");
+}
+
+function handRow(h) {
+  const untimed = Object.values(h.days).some((clock) => !clock);
+  return { name: h.title, undoWord: h.off ? "Put back" : "Edit",
+    undo: h.off ? () => putBack(h) : () => openHand(h),
+    open: h.off ? null : () => openHand(h),
+    facts: [handWhen(h), h.venue.split(",")[0], untimed && !h.off ? "No time set, so it isn't shown" : "",
+      h.until && h.until < today() ? `Ended ${shortDate(h.until)}` : "", h.edited && h.built_in ? "Edited" : ""].filter(Boolean).join(" · ") };
+}
+
+function handLists() {
+  const add = el("button", "small-button", "+ Add a weekly event");
+  add.type = "button";
+  add.onclick = () => openHand(null);
+  const line = el("p", "hand-add");
+  line.append(add);
+  const all = sourcesState.hand;
+  if (!all) return [line, el("p", "block-empty", "Loading…")];
+  const off = all.filter((h) => h.off);
+  return [
+    el("p", "venues-note", "Weekly events entered by hand. They don't update themselves, so correct them here when something changes."),
+    line,
+    choiceList("Weekly events", "None yet.", all.filter((h) => !h.off).map(handRow), "hand|events"),
+    ...(off.length ? [choiceList("Removed", "", off.map(handRow), "hand|removed")] : []),
+  ];
+}
+
+function dayRow(day, clock) {
+  const row = el("div", "hand-day"), pick = el("select"), time = el("input"), drop = el("button", "", "×");
+  pick.append(...DAY_NAMES.map((d) => { const o = el("option", "", capital(d)); o.value = d; return o; }));
+  pick.value = day; pick.setAttribute("aria-label", "Day");
+  time.type = "time"; time.value = clock; time.setAttribute("aria-label", "Start time");
+  drop.type = "button"; drop.setAttribute("aria-label", "Remove this day");
+  drop.onclick = () => { row.remove(); showDayButtons(); };
+  row.append(pick, time, drop);
+  return row;
+}
+function showDayButtons() {
+  const rows = [...$("hdDays").children];
+  for (const row of rows) row.querySelector("button").hidden = rows.length < 2;
+  $("hdAddDay").hidden = rows.length > 6;
+}
+function showSkips() {
+  $("hdSkips").replaceChildren(...hand.skips.map((day) => {
+    const b = el("button", "", `${shortDay(day)} ×`);
+    b.type = "button";
+    b.setAttribute("aria-label", `${shortDay(day)}: it is happening after all`);
+    b.onclick = () => { hand.skips = hand.skips.filter((d) => d !== day); showSkips(); };
+    return b;
+  }));
+}
+
+function handValues() {
+  return { type: "weekly", name: $("hdName").value.trim(), venue: $("hdVenue").value.trim(), url: $("hdUrl").value.trim(),
+    category: $("hdCategory").value, details: $("hdDetails").value.trim(), price: $("hdPrice").value.trim().replace(/^\$/, ""),
+    week_of_month: $("hdWeeks").value, from: $("hdFrom").value, until: $("hdUntil").value, skip_dates: hand.skips,
+    days: Object.fromEntries([...$("hdDays").children].map((row) => [row.querySelector("select").value, row.querySelector("input").value])) };
+}
+const handChanged = () => JSON.stringify(handValues()) !== hand.before;
+
+// The form for one of them, or an empty one to add another.
+function openHand(h) {
+  hand.key = h ? h.key : "";
+  hand.skips = [...((h && h.skip_dates) || [])];
+  $("handTitle").textContent = h ? "Edit weekly event" : "Add a weekly event";
+  $("hdName").value = h ? h.title : "";
+  $("hdDays").replaceChildren(...(h ? DAY_NAMES.filter((d) => d in h.days).map((d) => dayRow(d, h.days[d])) : [dayRow("monday", "")]));
+  $("hdWeeks").value = (h && h.week_of_month) || "";
+  $("hdVenue").value = h ? h.venue : "";
+  $("hdUrl").value = h ? h.url : "";
+  $("hdCategory").value = h ? h.category : "other";
+  $("hdPrice").value = (h && h.price) || "";
+  $("hdDetails").value = (h && h.details) || "";
+  $("hdFrom").value = (h && h.from) || "";
+  $("hdUntil").value = (h && h.until) || "";
+  $("hdSkip").value = "";
+  $("handSave").textContent = h ? "Save" : "Add";
+  $("handReset").hidden = !(h && h.edited && h.built_in);
+  $("handRemove").hidden = !h;
+  $("handMessage").textContent = "";
+  showDayButtons(); showSkips();
+  hand.before = JSON.stringify(handValues());
+  $("handDialog").showModal();
+}
+
+async function editByKey(key) {
   try {
-    const data = await send("/api/sources", "POST", {
-      type: "weekly", name: $("wkName").value, weekday: $("wkDay").value, time: $("wkTime").value,
-      venue: $("wkVenue").value, url: $("wkUrl").value, category: $("wkCategory").value,
-    });
-    say(`Added. The next ${data.collected} dates are in your list.`);
-    $("weeklyForm").reset();
-    await loadSources(); load();
-  } catch (error) { say(error.message); }
+    await loadSources();
+    const h = sourcesState.hand.find((x) => x.key === key);
+    if (h) { $("detail").close(); openHand(h); }
+  } catch (error) { setStatus(error.message); }
+}
+
+// Save, remove or reset; then show the lists as they are now.
+async function changeHand(path, method, body, done) {
+  const buttons = $("handForm").querySelectorAll(".buttons button");
+  for (const b of buttons) b.disabled = true;
+  $("handMessage").textContent = "Saving…";
+  try {
+    const data = await send(path, method, body);
+    $("handDialog").close();
+    await Promise.all([loadSources(), load()]);
+    tell(data.error ? `Saved, but its dates couldn't be updated (${data.error}). The next daily update will try again.` : done(data));
+  } catch (error) {
+    if ($("handDialog").open) $("handMessage").textContent = error.message; else tell(error.message);
+  }
+  for (const b of buttons) b.disabled = false;
+}
+const datesNow = (data) => (data.collected ? `${countText(data.collected, "date")} coming up` : "no dates coming up");
+const putBack = (h) => changeHand(`/api/hand/${h.key}`, "PUT", { ...h, name: h.title }, (data) => `${h.title} is back: ${datesNow(data)}`);
+
+function saveHand(event) {
+  event.preventDefault();
+  const values = handValues(), rows = $("hdDays").children.length;
+  if (Object.keys(values.days).length < rows) { $("handMessage").textContent = "The same day is listed twice."; return; }
+  if (Object.values(values.days).some((clock) => !clock)
+    && !confirm("Without a start time it won't be shown on the site. Save it anyway?")) return;
+  if (hand.key) changeHand(`/api/hand/${hand.key}`, "PUT", values, (data) => `Saved: ${datesNow(data)}`);
+  else changeHand("/api/sources", "POST", values, (data) => `Added: ${datesNow(data)}`);
 }
 
 // ---------------------------------------------------------------- dates
@@ -374,6 +496,7 @@ async function load() {
     if (turn !== loads) return; // signed in or out meanwhile; the newer load wins
     document.body.classList.toggle("guest", !mine);
     document.body.classList.toggle("admin", Boolean(data.admin));
+    state.handKeys = new Set(data.hand || []);
     if (!mine && !["all", "venues"].includes(state.tab)) await setTab("all");
     state.events = data.events; state.flags = data.flags || {};
     state.categoryInfo = data.categories || {};
@@ -1111,6 +1234,12 @@ function renderDetail() {
   if (signedIn()) more.append(favMenu(e, series), hideMenu(e, flag, series));
   const link = el("a", "link", "Event page ↗");
   link.href = e.url; link.target = "_blank"; link.rel = "noopener";
+  if (state.handKeys?.has(e.source)) {
+    const change = el("button", "small-button", "Edit");
+    change.type = "button";
+    change.onclick = () => editByKey(e.source);
+    more.append(change);
+  }
   more.append(link);
   parts.push(more);
   const dates = datesSection(e);
@@ -1301,7 +1430,7 @@ function shortDay(day) {
   return new Date(day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 }
 
-// From Venues/Preferences: All, showing just that venue (or show), hidden or not.
+// From Sources: All, showing just that venue (or show), hidden or not.
 // That tab's own search and choices stay put.
 function showVenue(name, showHidden = state.hiddenVenues.has(name)) {
   if (state.tab !== "all") swapFilters(state.tab, "all");
@@ -1401,10 +1530,11 @@ function render() {
   }
   const asMap = state.tab === "all" && state.display === "map";
   $("mapView").hidden = !asMap;
-  // Venues/Preferences has its own search and choices, so the shared ones go.
+  // Sources has its own search and choices, so the shared ones go.
   const prefs = state.tab === "venues";
   $("search").hidden = $("filterbar").hidden = prefs;
   $("prefs").hidden = !prefs;
+  $("mineTitle").hidden = state.tab !== "mine";
   $("hiddenShown").hidden = !state.showHidden || prefs;
   const list = $("list");
   if (state.tab === "venues") {
@@ -1448,7 +1578,7 @@ function render() {
     content = [
       block("Going", "Open an event and tap Going.", going),
       block("Starred", "Tap ☆ on an event to keep it here.", starred),
-      block("Favorites", "Open an event and use Favorite for a show or venue, or ♡ a venue in Preferences.", favs, { collapse: true }),
+      block("Favorites", "Open an event and use Favorite for a show or venue, or ♡ a venue in Sources.", favs, { collapse: true }),
     ];
     state.mineShowsPast = true;
     content.push(block("Been to", "Events you marked Going show up here afterwards.", past, { reverse: true }));
@@ -1474,6 +1604,7 @@ async function setTab(tab) {
   if (tab !== state.tab) swapFilters(state.tab, tab);
   state.tab = tab;
   for (const b of $("views").children) b.classList.toggle("on", b.dataset.view === tab);
+  $("openMine").classList.toggle("on", tab === "mine");
   if (tab === "mine" && !state.historyLoaded) {
     try { state.history = (await api("/api/history")).events; state.historyLoaded = true; }
     catch (error) { setStatus(error.message); }
@@ -1594,8 +1725,9 @@ $("repeats").onclick = (event) => {
   localStorage.setItem("nextOnly", state.nextOnly ? "1" : "0");
   render();
 };
-// Venues/Preferences: which section, and the venue list's own choices.
-$("prefsSections").onclick = (event) => { const b = event.target.closest("button"); if (b) { state.prefs = b.dataset.v; render(); window.scrollTo(0, 0); } };
+// Sources: which section, and the venue list's own choices.
+$("prefsSections").onclick = (event) => { const b = event.target.closest("button"); if (!b) return; state.prefs = b.dataset.v; render(); window.scrollTo(0, 0);
+  if (b.dataset.v === "hand") loadSources().catch((error) => setStatus(error.message)); };
 $("venueSearch").oninput = (event) => { state.venueSearch = event.target.value; render(); };
 $("venuesBy").onclick = (event) => {
   const b = event.target.closest("button"); if (!b) return;
@@ -1782,7 +1914,7 @@ function venueItem(v, note) {
 }
 
 // A group's venues, under neighborhood headings if given.
-// Groups in Preferences fold away, and this browser remembers which. While
+// Groups in Sources fold away, and this browser remembers which. While
 // venues are being searched or filtered every match starts out showing, and
 // folding then lasts only until the search or filter changes.
 const folded = new Set((() => { try { return JSON.parse(localStorage.getItem("folded")) || []; } catch { return []; } })());
@@ -1931,7 +2063,7 @@ function coverageGrid(types, cities, events) {
 // The tab itself: the venue list, and for the signed-in owner of these choices
 // what's been favorited and hidden. Visitors only get the venues.
 function renderPrefs() {
-  const section = signedIn() ? state.prefs : "venues";
+  const section = !signedIn() || (state.prefs === "hand" && !state.handKeys?.size && !document.body.classList.contains("admin")) ? "venues" : state.prefs;
   const mark = (box, value) => {
     for (const b of $(box).querySelectorAll("button")) {
       const on = b.dataset.v === value;
@@ -1943,7 +2075,7 @@ function renderPrefs() {
   $("venueTools").hidden = section !== "venues";
   if (section === "venues") { renderVenues(); return; }
   setStatus("");
-  $("list").replaceChildren(...(section === "hidden" ? hiddenLists() : favoriteLists()));
+  $("list").replaceChildren(...(section === "hand" ? handLists() : section === "hidden" ? hiddenLists() : favoriteLists()));
   labelFoldAll();
 }
 
@@ -1990,7 +2122,7 @@ function withFoldAll(line) { line.append(foldAllButton()); return line; }
 
 function favoriteLists() {
   return [
-    withFoldAll(el("p", "venues-note", "Favorites are listed under Mine, and they shape For you. ")),
+    withFoldAll(el("p", "venues-note", "Favorites are listed in My events (in your profile menu), and they shape For you. ")),
     choiceList("Venues", "None yet. Use ♡ Favorite on a venue, or on one of its events.", nameRows("venue", state.favVenues, "Remove", toggleFavorite), "favorites|venues"),
     choiceList("Shows", "None yet. Open an event and favorite the show to follow all its dates.", nameRows("series", state.favSeries, "Remove", toggleFavorite), "favorites|shows"),
   ];
@@ -2137,6 +2269,7 @@ $("homeButton").onclick = () => {
   $("homeClear").hidden = !state.home;
   $("homeDialog").showModal();
 };
+$("openMine").onclick = () => { setTab("mine"); window.scrollTo(0, 0); };
 $("openAdmin").onclick = async () => {
   say("");
   $("adminDialog").showModal();
@@ -2145,15 +2278,16 @@ $("openAdmin").onclick = async () => {
 $("signOutMenu").onclick = () => $("signOut").click();
 $("homeCancel").onclick = () => $("homeDialog").close();
 $("adminDone").onclick = () => $("adminDialog").close();
-// A click outside Settings or Admin closes it (but not a drag that only ends there).
-for (const dialog of [$("homeDialog"), $("adminDialog")]) {
+// A click outside one of these closes it (but not a drag that only ends there),
+// unless that would lose what you've typed.
+for (const dialog of [$("homeDialog"), $("adminDialog"), $("handDialog")]) {
   const outside = (event) => {
     const box = dialog.getBoundingClientRect();
     return event.target === dialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom);
   };
   let pressed = false;
   dialog.addEventListener("pointerdown", (event) => { pressed = outside(event); });
-  dialog.addEventListener("click", (event) => { if (pressed && outside(event)) dialog.close(); });
+  dialog.addEventListener("click", (event) => { if (pressed && outside(event) && !(dialog.id === "handDialog" && handChanged())) dialog.close(); });
 }
 $("homeForm").onsubmit = (event) => { event.preventDefault(); const a = $("homeInput").value.trim(); if (a) saveHome(a); };
 $("homeClear").onclick = () => saveHome("");
@@ -2165,7 +2299,30 @@ $("saveReminder").onclick = async () => {
     $("checkResult").hidden = true; $("checkUrl").value = "";
   }
 };
-$("weeklyForm").onsubmit = addWeekly;
+$("handForm").onsubmit = saveHand;
+$("handCancel").onclick = () => $("handDialog").close();
+$("hdAddDay").onclick = () => {
+  const used = [...$("hdDays").querySelectorAll("select")].map((x) => x.value);
+  $("hdDays").append(dayRow(DAY_NAMES.find((d) => !used.includes(d)), $("hdDays").querySelector("input").value));
+  showDayButtons();
+};
+$("hdAddSkip").onclick = () => {
+  const day = $("hdSkip").value;
+  if (day && !hand.skips.includes(day)) hand.skips = [...hand.skips, day].sort();
+  $("hdSkip").value = "";
+  showSkips();
+};
+$("handRemove").onclick = () => {
+  const name = $("hdName").value, again = sourcesState.hand.find((h) => h.key === hand.key)?.built_in;
+  if (confirm(`Remove ${name}? Its upcoming dates will disappear.${again ? " You can put it back later." : ""}`)) {
+    changeHand(`/api/hand/${hand.key}`, "DELETE", undefined, () => `Removed: ${name}`);
+  }
+};
+$("handReset").onclick = () => {
+  if (confirm("Undo your edits, and go back to the original details?")) {
+    changeHand(`/api/hand/${hand.key}/reset`, "POST", undefined, (data) => `Back to the original: ${datesNow(data)}`);
+  }
+};
 $("reminderForm").onsubmit = async (event) => {
   event.preventDefault();
   const text = $("reminderText").value.trim();

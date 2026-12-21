@@ -10,6 +10,10 @@ no site-specific code:
 - ical                a calendar feed (.ics), linked from the page or pasted
 - weekly              something on the same night every week
 
+Weekly events, whether added here or typed into config.toml, can be edited on
+the website. An edit is stored as "edit:<source>" and replaces those details
+from then on, so later changes to them in config.toml need the edit reset.
+
 Anything else is saved as a reminder to add by hand later.
 
 A check reads only a few pages, one at a time, within Visit's time limit.
@@ -28,7 +32,7 @@ import time
 import urllib.error
 import urllib.request
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from http.client import HTTPException
 from urllib.parse import urlencode, urljoin, urlparse, urlsplit
 
@@ -427,7 +431,7 @@ def slug(text: str) -> str:
 
 def listing(flags) -> dict:
     items = flags.for_user(SITE)
-    sources = [{"id": k, **v} for k, v in items.items() if k.startswith("source:")]
+    sources = [{"id": k, **v} for k, v in items.items() if k.startswith("source:") and v.get("type") != "weekly"]
     reminders = [{"id": k, **v} for k, v in items.items() if k.startswith("reminder:")]
     sources.sort(key=lambda x: x.get("name", ""))
     reminders.sort(key=lambda x: x.get("added_at", ""))
@@ -451,13 +455,7 @@ def add_source(flags, config: dict, data: dict, user: str, now: datetime) -> tup
     item = {"type": kind, "name": name, "venue": venue, "url": url, "category": category,
             "added_by": user, "added_at": now.isoformat(timespec="seconds")}
     if kind == "weekly":
-        weekday = str(data.get("weekday", "")).lower()
-        clock = str(data.get("time") or "")
-        if weekday not in WEEKDAYS:
-            raise ValueError("pick a day of the week")
-        if clock and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", clock):
-            raise ValueError("time should look like 19:30")
-        item.update(weekday=weekday, time=clock, title=name)
+        item.update(weekly_details(data, config))
     else:
         item["classify"] = bool(data.get("classify", True))
         if needs := {"tribe": "site", "ical": "feed"}.get(kind):  # from our own check, never the browser
@@ -488,14 +486,122 @@ def add_reminder(flags, data: dict, user: str, now: datetime) -> dict:
 def settings_for(item: dict) -> dict:
     settings = {k: item[k] for k in ("type", "url", "site", "feed", "venue", "category") if item.get(k)}
     if item["type"] == "weekly":
-        settings.update(title=item["title"], weekday=item["weekday"], horizon_days=28)
-        if item.get("time"):
-            settings["time"] = item["time"]
+        settings.update({k: item[k] for k in WEEKLY_DETAILS if k in item}, horizon_days=28)
+        if not item.get("days"):  # added before a weekly event could have several days
+            settings["days"] = {item["weekday"]: item.get("time") or ""}
+        if item.get("week_of_month"):
+            settings.update(horizon_days=MONTHLY_DAYS, allow_empty=True)
     else:
         settings["classify"] = bool(item.get("classify", True))
     if item["type"] == "tribe":
         settings["per_page"] = TRIBE_PAGE
     return settings
+
+
+# ------------------------------------------------------- events typed by hand
+
+WEEKLY_DETAILS = ("title", "days", "week_of_month", "venue", "url", "category", "details", "price",
+                  "from", "until", "skip_dates")
+MONTHLY_DAYS = 45  # far enough ahead to always include the next one
+
+
+def weekly_details(data: dict, config: dict, known_url: str = "") -> dict:
+    """A weekly event's details from the website's form, checked."""
+    def text(key, limit):
+        return clean(str(data.get(key) or ""))[:limit]
+
+    def day(value, what):
+        try:
+            return date.fromisoformat(str(value)).isoformat()
+        except ValueError:
+            raise ValueError(f"{what} isn't a date") from None
+
+    title, venue = text("name", 80), text("venue", 200)
+    if not (title and venue):
+        raise ValueError("a name and a venue (with its address) are needed")
+    if data.get("category") not in config["categories"]:
+        raise ValueError("pick a category")
+    days = data.get("days") or {data.get("weekday"): data.get("time")}
+    if not isinstance(days, dict):
+        raise ValueError("pick a day of the week")
+    days = {str(d).lower(): str(clock or "") for d, clock in days.items()}
+    if not set(days) <= set(WEEKDAYS):
+        raise ValueError("pick a day of the week")
+    if not all(c == "" or re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", c) for c in days.values()):
+        raise ValueError("time should look like 19:30")
+    url = str(data.get("url") or "").strip()[:500]
+    if url != known_url:
+        check_address(url)
+    found = {"title": title, "venue": venue, "url": url, "category": data["category"],
+             "days": {d: days[d] for d in WEEKDAYS if d in days}}
+    if details := text("details", 500):
+        found["details"] = details
+    if data.get("week_of_month"):
+        if str(data["week_of_month"]) not in "1234" or len(str(data["week_of_month"])) != 1:
+            raise ValueError("pick which week of the month")
+        found["week_of_month"] = int(data["week_of_month"])
+    if (price := str(data.get("price") if data.get("price") is not None else "").strip()):
+        if not re.fullmatch(r"\d{1,4}(\.\d{1,2})?", price):
+            raise ValueError("price should be a number, or 0 for free")
+        found["price"] = price  # text: DynamoDB doesn't take floats
+    for key, what in (("from", "the first date"), ("until", "the last date")):
+        if data.get(key):
+            found[key] = day(data[key], what)
+    if found.get("from", "") > found.get("until", "9999"):
+        raise ValueError("the last date is before the first")
+    skipped = data.get("skip_dates") or []
+    if not isinstance(skipped, list) or len(skipped) > 100:
+        raise ValueError("too many skipped dates")
+    if skipped:
+        found["skip_dates"] = sorted({day(d, "a skipped date") for d in skipped})
+    return found
+
+
+def edited(settings: dict, change: dict, config: dict) -> dict:
+    """A weekly source's settings with the website's edit in place of its details."""
+    kept = {k: v for k, v in settings.items() if k not in (*WEEKLY_DETAILS, "weekday", "time")}
+    new = {k: v for k, v in change.items() if k in WEEKLY_DETAILS}
+    if new.get("category") not in config["categories"]:
+        new["category"] = settings["category"]  # its category was removed from config.toml
+    if new.get("week_of_month"):
+        kept["horizon_days"] = max(MONTHLY_DAYS, kept.get("horizon_days", 0))
+    # allow_empty: fewer dates than before is what was asked for, not a fault.
+    return {**kept, **new, "allow_empty": True}
+
+
+def all_sources(flags, config: dict) -> dict:
+    """config.toml's sources and the website's, with weekly events as edited
+    there and the ones removed there left out."""
+    items = flags.for_user(SITE)
+    found = {**web_sources(flags, config), **config["sources"]}
+    for name, settings in list(found.items()):
+        change = items.get(f"edit:{name}")
+        if not change or settings.get("type") != "weekly":
+            continue
+        if change.get("off"):
+            del found[name]
+        elif change.get("title"):
+            found[name] = edited(settings, change, config)
+    return found
+
+
+def hand_events(flags, config: dict) -> list[dict]:
+    """Every weekly event, for the website's list and its form."""
+    items, rows = flags.for_user(SITE), []
+    for name, original in {**web_sources(flags, config), **config["sources"]}.items():
+        if original.get("type") != "weekly":
+            continue
+        change = items.get(f"edit:{name}") or {}
+        now = edited(original, change, config) if change.get("title") else original
+        row = {k: now[k] for k in WEEKLY_DETAILS if k in now}
+        row["days"] = {d: c or "" for d, c in (now.get("days") or {now["weekday"]: now.get("time")}).items()}
+        if row.get("price") is not None:
+            row["price"] = f"{float(row['price']):g}"
+        if row.get("week_of_month"):
+            row["week_of_month"] = int(row["week_of_month"])
+        rows.append({"key": name, **row, "off": bool(change.get("off")), "edited": bool(change.get("title")),
+                     "built_in": name in config["sources"]})
+    return sorted(rows, key=lambda r: r["title"].lower())
 
 
 def web_sources(flags, config: dict) -> dict:

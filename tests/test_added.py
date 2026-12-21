@@ -96,6 +96,50 @@ class WebSourcesTest(unittest.TestCase):
         self.assertEqual(self.call("GET", "/api/events")[1]["events"], [])  # its events are gone
         self.assertEqual(added.web_sources(self.flags, load_config()), {})
 
+    def test_edit_weekly_from_config(self):
+        flags, places = self.flags, type("P", (), {"load": lambda s: {}, "save": lambda s, p: None})
+        def mine():
+            return [e for e in self.call("GET", "/api/events")[1]["events"] if e["source"] == "remnant-karaoke"]
+        with patch.object(api, "get_places", places), patch.object(added, "check_address", lambda url: None):
+            row = next(h for h in self.call("GET", "/api/sources")[1]["hand"] if h["key"] == "remnant-karaoke")
+            self.assertEqual((row["days"], row["edited"], row["built_in"]), ({"sunday": "20:00"}, False, True))
+            change = {**row, "name": "Karaoke", "days": {"friday": "21:30", "sunday": "19:00"}, "price": "0"}
+            status, data = self.call("PUT", "/api/hand/remnant-karaoke", change)
+            self.assertEqual((status, data["error"], data["collected"] >= 4), (200, "", True))
+            self.assertEqual({(e["title"], e["price"]) for e in mine()}, {("Karaoke", "0")})
+            first = mine()[0]["start"][:10]
+            self.call("PUT", "/api/hand/remnant-karaoke", {**change, "skip_dates": [first]})
+            self.assertNotIn(first, [e["start"][:10] for e in mine()])
+            # The daily update uses the edit too.
+            source = added.all_sources(flags, load_config())["remnant-karaoke"]
+            self.assertEqual((source["title"], source["type"], source["horizon_days"], "weekday" in source),
+                             ("Karaoke", "weekly", 21, False))
+            for wrong in ({"name": ""}, {"days": {"someday": "20:00"}}, {"days": {}}, {"days": {"monday": "25:00"}}, {"price": "lots"},
+                          {"from": "2027-02-01", "until": "2027-01-01"}, {"skip_dates": ["soon"]}, {"category": "nope"}):
+                self.assertEqual(self.call("PUT", "/api/hand/remnant-karaoke", {**change, **wrong})[0], 400, wrong)
+            # Removed, put back as edited, then as it was in config.toml.
+            self.assertEqual(self.call("DELETE", "/api/hand/remnant-karaoke")[0], 200)
+            self.assertEqual(mine(), [])
+            self.assertNotIn("remnant-karaoke", added.all_sources(flags, load_config()))
+            self.assertTrue(next(h for h in added.hand_events(flags, load_config()) if h["key"] == "remnant-karaoke")["off"])
+            self.call("PUT", "/api/hand/remnant-karaoke", change)
+            self.assertEqual(mine()[0]["title"], "Karaoke")
+            self.assertEqual(self.call("POST", "/api/hand/remnant-karaoke/reset")[0], 200)
+            self.assertEqual({e["title"] for e in mine()}, {"Sunday Karaoke"})
+            self.assertEqual(self.call("PUT", "/api/hand/ica", change)[0], 404)  # not a weekly event
+
+    def test_edit_weekly_added_on_the_site(self):
+        with patch.object(api, "get_places", type("P", (), {"load": lambda s: {}, "save": lambda s, p: None})), \
+                patch.object(added, "check_address", lambda url: None):
+            new = {"type": "weekly", "name": "Jazz", "days": {"monday": "20:00"}, "week_of_month": "2",
+                   "venue": "The Pub, 2 Elm St, Cambridge, MA", "url": "https://pub.example/", "category": "music"}
+            self.assertGreaterEqual(self.call("POST", "/api/sources", new)[1]["collected"], 1)
+            self.assertEqual(self.call("PUT", "/api/hand/web-jazz", {**new, "week_of_month": "", "name": "Jazz Night"})[0], 200)
+            self.assertEqual({e["title"] for e in self.call("GET", "/api/events")[1]["events"]}, {"Jazz Night"})
+            self.assertEqual(self.call("DELETE", "/api/hand/web-jazz")[0], 200)
+        self.assertEqual(self.call("GET", "/api/events")[1]["events"], [])
+        self.assertNotIn("web-jazz", [h["key"] for h in added.hand_events(self.flags, load_config())])
+
     def test_weekly_and_reminders(self):
         with patch.object(added, "check_address", lambda url: None), \
                 patch.object(api, "get_places", lambda: type("P", (), {"load": lambda s: {}, "save": lambda s, p: None})()):

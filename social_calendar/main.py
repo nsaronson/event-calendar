@@ -7,7 +7,7 @@ import sys
 from collections import Counter
 from datetime import datetime, timezone
 
-from .added import SITE, web_sources
+from .added import SITE, all_sources
 from . import digest, health, notify
 from .collect import Deduper, collect, collect_each, is_listing_site, load_config
 from .flags import get_flags
@@ -38,9 +38,9 @@ def summarise(results) -> str:
 
 
 def full_config() -> dict:
-    """config.toml plus the sources added on the website (config.toml wins on a clash)."""
+    """config.toml plus what was added or edited on the website (config.toml wins on a clash)."""
     config = load_config()
-    config["sources"] = {**web_sources(get_flags(), config), **config["sources"]}
+    config["sources"] = all_sources(get_flags(), config)
     return config
 
 

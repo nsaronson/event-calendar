@@ -22,6 +22,7 @@
     <button type="button" class="avatar menu-toggle" id="accountButton" aria-haspopup="menu" aria-expanded="false" aria-label="Account and settings"></button>
     <div class="menu-list right" role="menu" hidden>
       <div class="menu-who" id="who"></div>
+      <button type="button" role="menuitem" id="openMine">My events</button>
       <button type="button" role="menuitem" id="homeButton">Settings</button>
       <button type="button" role="menuitem" id="openAdmin" class="admin-only">Admin</button>
       <button type="button" role="menuitem" id="signOutMenu">Sign out</button>
@@ -33,9 +34,9 @@
   <nav class="tabs" id="views" aria-label="Views">
     <button data-view="all" class="on">All</button>
     <button data-view="foryou" class="mine-only">For you</button>
-    <button data-view="mine" class="mine-only">Mine</button>
-    <button data-view="venues"><span class="guest-only">Venues</span><span class="mine-only">Preferences</span></button>
+    <button data-view="venues">Sources</button>
   </nav>
+  <h2 id="mineTitle" class="view-title" hidden>My events</h2>
   <div class="ranges" id="ranges" role="group" aria-label="Dates to show">
     <button type="button" data-v="upcoming" title="The next 14 days">Upcoming</button><button type="button" data-v="tonight">Tonight</button>
     <button type="button" data-v="weekend"><span class="wide-word">This </span><span class="cap">weekend</span></button><button type="button" data-v="later">Later</button>
@@ -107,9 +108,9 @@
     <div class="mini-seg"><button type="button" data-v="next">Next date</button><button type="button" data-v="all">Every date</button></div>
   </div>
   </div>
-  <section id="prefs" class="prefs" aria-label="Venues and preferences" hidden>
-    <div id="prefsSections" class="prefs-sections mine-only" role="group" aria-label="Preferences">
-      <button type="button" data-v="venues">Venues</button><button type="button" data-v="favorites">Favorites</button><button type="button" data-v="hidden">Hidden</button>
+  <section id="prefs" class="prefs" aria-label="Sources" hidden>
+    <div id="prefsSections" class="prefs-sections mine-only" role="group" aria-label="Sources">
+      <button type="button" data-v="venues">Venues</button><button type="button" data-v="favorites">Favorites</button><button type="button" data-v="hidden">Hidden</button><button type="button" data-v="hand" class="admin-only">Added by hand</button>
     </div>
     <div id="venueTools" class="venue-tools">
       <input id="venueSearch" type="search" placeholder="Find a venue…" aria-label="Find a venue" autocomplete="off">
@@ -165,6 +166,42 @@
   </form>
 </dialog>
 
+<dialog id="handDialog" class="home-dialog" aria-labelledby="handTitle">
+  <form id="handForm" class="fields">
+    <h2 id="handTitle">Edit weekly event</h2>
+    <label>What <input id="hdName" type="text" required maxlength="80" placeholder="Trivia at The Pub"></label>
+    <fieldset class="hand-days">
+      <legend>When</legend>
+      <div id="hdDays"></div>
+      <button type="button" id="hdAddDay" class="clear-link">+ Another day</button>
+    </fieldset>
+    <label>How often <select id="hdWeeks"><option value="">Every week</option><option value="1">First of the month</option><option value="2">Second of the month</option><option value="3">Third of the month</option><option value="4">Fourth of the month</option></select></label>
+    <label>Venue and address <input id="hdVenue" type="text" required placeholder="The Pub, 2 Elm St, Somerville, MA"></label>
+    <label>Link <input id="hdUrl" type="url" required placeholder="https://thepub.example"></label>
+    <div class="two">
+      <label>Category <select id="hdCategory" class="category-select"></select></label>
+      <label>Price in dollars <input id="hdPrice" type="text" inputmode="decimal" placeholder="0 if it's free"></label>
+    </div>
+    <label>Details <textarea id="hdDetails" rows="2" maxlength="500"></textarea></label>
+    <div class="two">
+      <label>First date, if it has one <input id="hdFrom" type="date"></label>
+      <label>Last date, if it has one <input id="hdUntil" type="date"></label>
+    </div>
+    <fieldset class="hand-days">
+      <legend>Dates it's not happening</legend>
+      <div id="hdSkips" class="hand-skips"></div>
+      <div class="inline-form"><input id="hdSkip" type="date" aria-label="A date it's not happening"><button type="button" id="hdAddSkip">Add</button></div>
+    </fieldset>
+    <p id="handMessage" class="hint" role="status"></p>
+    <div class="buttons">
+      <button type="submit" id="handSave" class="primary">Save</button>
+      <button type="button" id="handCancel">Cancel</button>
+      <button type="button" id="handReset">Undo my edits</button>
+      <button type="button" id="handRemove">Remove from the site</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="adminDialog" class="home-dialog sources-dialog" aria-labelledby="adminTitle">
   <div class="admin-head"><h2 id="adminTitle">Admin</h2><button type="button" id="adminDone">Done</button></div>
   <section id="lastRun" class="last-run" aria-label="Last update"></section>
@@ -205,27 +242,9 @@
   </div>
   </details>
   <details class="fold">
-  <summary>Add a weekly event</summary>
-  <form id="weeklyForm" class="fields">
-    <label>What <input id="wkName" type="text" required placeholder="Trivia at The Pub"></label>
-    <div class="two">
-      <label>Day <select id="wkDay" required>
-        <option value="monday">Monday</option><option value="tuesday">Tuesday</option>
-        <option value="wednesday">Wednesday</option><option value="thursday">Thursday</option>
-        <option value="friday">Friday</option><option value="saturday">Saturday</option>
-        <option value="sunday">Sunday</option></select></label>
-      <label>Time <input id="wkTime" type="time"></label>
-    </div>
-    <label>Venue and address <input id="wkVenue" type="text" required placeholder="The Pub, 2 Elm St, Somerville, MA"></label>
-    <label>Link <input id="wkUrl" type="url" required placeholder="https://thepub.example"></label>
-    <label>Category <select id="wkCategory" class="category-select"></select></label>
-    <div class="buttons"><button type="submit" class="primary">Add weekly event</button></div>
-  </form>
-  </details>
-  <details class="fold">
-  <summary>Sources added here <span class="fold-count" id="addedCount"></span></summary>
+  <summary>Web pages added here <span class="fold-count" id="addedCount"></span></summary>
   <ul id="addedList" class="hidden-list"></ul>
-  <p id="addedNone" class="hint">Nothing added here yet. Sources in config.toml aren't listed.</p>
+  <p id="addedNone" class="hint">Nothing added here yet. Sources in config.toml aren't listed; weekly events are in Sources, under Added by hand.</p>
   </details>
   <p id="sourcesMessage" class="hint" role="status"></p>
 </dialog>

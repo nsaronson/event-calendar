@@ -20,6 +20,9 @@ POST /api/sources         add one ({"url": ...} for a page, or {"type": "weekly"
                           its events are collected straight away
 POST /api/reminders       {"name", "url", "note"}: a source to add by hand later
 DELETE /api/sources/<id>  remove a source (its events go) or a reminder
+PUT  /api/hand/<name>     edit a weekly event, wherever it was added
+DELETE /api/hand/<name>   take a weekly event off the site
+POST /api/hand/<name>/reset  put one from config.toml back as it was there
 """
 from __future__ import annotations
 
@@ -195,9 +198,10 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
 
     if method == "GET" and path == "/api/events":
         profile, mine = split_profile(flags.for_user(user))
-        return reply(200, {"user": user, "admin": is_admin(user), "flags": mine, **settings(profile, user), **listing(events, mine)})
+        return reply(200, {"user": user, "admin": is_admin(user), "flags": mine, **settings(profile, user), **listing(events, mine),
+                           **({"hand": [h["key"] for h in added.hand_events(flags, load_config())]} if is_admin(user) else {})})
 
-    if path in ("/api/admin", "/api/sources") or path.startswith(("/api/sources/", "/api/reminders")):
+    if path in ("/api/admin", "/api/sources") or path.startswith(("/api/sources/", "/api/reminders", "/api/hand/")):
         if not is_admin(user):
             return reply(403, {"error": "only the calendar's owner can do this"})
         if path != "/api/admin":
@@ -323,7 +327,7 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
 
     if method == "GET" and path == "/api/sources":
         categories = [{"key": k, "name": c["name"]} for k, c in config["categories"].items()]
-        return reply(200, {**added.listing(flags), "categories": categories})
+        return reply(200, {**added.listing(flags), "hand": added.hand_events(flags, config), "categories": categories})
 
     def already(*urls) -> str | None:
         """The source that already reads one of these addresses, if any."""
@@ -383,6 +387,36 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
             return reply(200, added.add_reminder(flags, data, user, now))
         except ValueError as error:
             return reply(400, {"error": str(error)})
+
+    found = re.fullmatch(r"/api/hand/([A-Za-z0-9_-]+)(/reset)?", path)
+    if found and (method, found.group(2)) in (("PUT", None), ("DELETE", None), ("POST", "/reset")):
+        key, item = found.group(1), f"edit:{found.group(1)}"
+        current = next((h for h in added.hand_events(flags, config) if h["key"] == key), None)
+        if current is None:
+            return reply(404, {"error": "no such weekly event"})
+        if method == "PUT":
+            try:
+                change = added.weekly_details(data, config, known_url=current["url"])
+            except (ValueError, added.Unsafe) as error:
+                return reply(400, {"error": str(error)})
+            flags.put(added.SITE, item, {**change, "edited_by": user, "edited_at": now.isoformat(timespec="seconds")})
+        elif method == "POST":
+            flags.put(added.SITE, item, None)
+        elif current["built_in"]:  # it's in config.toml, so remember that it's off
+            flags.change(added.SITE, item, lambda old: {**(old or {}), "off": True})
+        else:
+            flags.put(added.SITE, f"source:{key}", None)
+            flags.put(added.SITE, item, None)
+        config["sources"] = added.all_sources(flags, config)
+        if key in config["sources"]:
+            result = run_source(key, config, Window(now, config.get("horizon_days", 270)))
+            if not result.ok:
+                return reply(200, {"collected": 0, "error": result.error})
+            locate(result.events, config, get_places())
+        else:
+            result = SourceResult(key, events=[])
+        save(events, config, [result], now, only={key})
+        return reply(200, {"collected": sum(e.timed for e in result.events), "error": ""})
 
     found = re.fullmatch(r"/api/sources/((?:source|reminder):[a-z0-9-]+)", path)
     if method == "DELETE" and found:

@@ -32,10 +32,10 @@ and deploy it is in `README.md`.
 **The site**
 - Admin page for the owner: last update, source health, reminders, adding sources.
 - Anyone can browse events; personal features appear after signing in.
-- Four tabs (All, For you, Mine, Preferences; visitors see All and Venues), each with its own search and filters.
+- Three tabs (All, For you, Sources; visitors see All and Sources), plus My events in the profile menu, each with its own search and filters.
 - Filter bar: Category, When, Where, Price. Categories and
   areas can each be included or excluded.
-- Preferences: venues (own search), favorites, and everything hidden. Venues grouped by event type or by area, with a grid that doubles as a filter.
+- Sources: weekly events typed in by hand (editable by the owner), venues (own search), favorites, and everything hidden. Venues grouped by event type or by area, with a grid that doubles as a filter.
 - Eight categories: Comedy, Sports, Live Music, Theater, Trivia, Film, Community, Other.
 - Star, Going, Favorite and Hide, for an event, a series or a venue. Hiding
   offers Undo.

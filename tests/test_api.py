@@ -89,9 +89,11 @@ class ApiTest(unittest.TestCase):
         from social_calendar import health
         health.record_run(self.flags, datetime.now(timezone.utc), {"problems": [], "updated": "1 source"})
         everything = (("GET", "/api/admin"), ("GET", "/api/sources"), ("POST", "/api/sources"), ("POST", "/api/sources/check"),
-                      ("POST", "/api/reminders"), ("DELETE", "/api/sources/reminder:x"))
+                      ("POST", "/api/reminders"), ("DELETE", "/api/sources/reminder:x"),
+                      ("PUT", "/api/hand/druid"), ("DELETE", "/api/hand/druid"), ("POST", "/api/hand/druid/reset"))
         with patch.dict("os.environ", {"ADMIN_EMAILS": "owner@example.com"}):
             self.assertFalse(self.call("GET", "/api/events")[1]["admin"])
+            self.assertNotIn("hand", self.call("GET", "/api/events")[1])
             for method, path in everything:
                 self.assertEqual(self.call(method, path, {"note": "x"})[0], 403, path)
         with patch.dict("os.environ", {"ADMIN_EMAILS": "Me@Example.com"}):
