@@ -2230,7 +2230,7 @@ function showDashTab(tab) {
 
 function dashCard(title, extra, ...inside) {
   const card = el("section", "dash-card"), head = el("h3", "", title);
-  if (extra) head.append(el("span", "", extra));
+  if (extra) head.append(typeof extra === "string" ? el("span", "", extra) : extra);
   card.append(head, ...inside);
   return card;
 }
@@ -2280,7 +2280,16 @@ function showLastRun(run) {
       li.append(text, el("span", "dash-side", day));
       return li;
     }));
-    content.push(dashCard("New shows", run.new_more ? `${run.new.length} of ${run.new.length + run.new_more}` : "", list));
+    const side = el("span"), clear = el("button", "dash-clear", "Clear");
+    clear.type = "button";
+    clear.setAttribute("aria-label", "Clear new shows");
+    clear.onclick = async () => {
+      clear.disabled = true;
+      try { await send("/api/admin/clear-new", "POST", { at: run.at }); say(""); await loadAdmin(); $("adminDone").focus(); }
+      catch (error) { clear.disabled = false; say(error.message); }
+    };
+    side.append(run.new_more ? `${run.new.length} of ${run.new.length + run.new_more}` : "", clear);
+    content.push(dashCard("New shows", side, list));
   }
   if (run) {
     const rest = el("div", "dash-text");

@@ -587,6 +587,8 @@ body:not(.admin) .admin-only { display: none !important; }
 .dash-body > section > .dash-card:first-child { margin-top: 0; }
 .dash-card h3 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; font-size: 14px; }
 .dash-card h3 span { color: var(--muted); font-size: 13px; font-weight: 400; }
+.dash-clear { margin-left: 12px; padding: 0; border: 0; background: none; color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; }
+.dash-clear:hover { text-decoration: underline; }
 .dash-list, .dash-text { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
 .dash-list:empty { display: none; }
 .dash-list li { display: flex; align-items: flex-start; gap: 12px; padding: 11px 14px; font-size: 14px; }

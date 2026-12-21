@@ -7,6 +7,7 @@ GET  /api/public/events   upcoming events, for anyone (no sign-in needed)
 GET  /api/events          upcoming events, my flags and settings
 GET  /api/admin           the last sync's summary, and how each source did (owner only,
                           like everything under /api/sources and /api/reminders)
+POST /api/admin/clear-new  {"at": ...}: empty that update's list of new shows
 PUT  /api/flags/<id>      change my flags on one event: {"star": true} etc.
 GET  /api/history         events I marked "going", including past ones
 PUT  /api/profile         change my settings; send only what changes:
@@ -201,9 +202,16 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
         return reply(200, {"user": user, "admin": is_admin(user), "flags": mine, **settings(profile, user), **listing(events, mine),
                            **({"hand": [h["key"] for h in added.hand_events(flags, load_config())]} if is_admin(user) else {})})
 
-    if path in ("/api/admin", "/api/sources") or path.startswith(("/api/sources/", "/api/reminders", "/api/hand/")):
+    if path in ("/api/admin", "/api/admin/clear-new", "/api/sources") or path.startswith(("/api/sources/", "/api/reminders", "/api/hand/")):
         if not is_admin(user):
             return reply(403, {"error": "only the calendar's owner can do this"})
+        if method == "POST" and path == "/api/admin/clear-new":
+            try:
+                at = json.loads(body or "{}")["at"]
+            except (ValueError, KeyError, TypeError):
+                return reply(400, {"error": "say which update"})
+            health.clear_new(flags, at)
+            return reply(200, {"cleared": at})
         if path != "/api/admin":
             return sources_route(method, path, body, user, events, flags)
         if method == "GET":

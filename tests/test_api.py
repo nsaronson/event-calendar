@@ -80,7 +80,7 @@ class ApiTest(unittest.TestCase):
             self.assertNotIn("Secret", response["body"])
             self.assertIn("s-maxage=600", response["headers"]["Cache-Control"])
             # Everything else still needs a sign-in.
-            for method, path in (("GET", "/api/events"), ("GET", "/api/history"), ("GET", "/api/admin"), ("GET", "/api/sources"),
+            for method, path in (("GET", "/api/events"), ("GET", "/api/history"), ("GET", "/api/admin"), ("POST", "/api/admin/clear-new"), ("GET", "/api/sources"),
                                  ("PUT", f"/api/flags/{event_id}"), ("PUT", "/api/profile"), ("POST", "/api/sources"),
                                  ("POST", "/api/public/events"), ("DELETE", "/api/sources/x")):
                 self.assertEqual(api.route(method, path, {}, "{}", events=self.events, flags=self.flags)["statusCode"], 401, path)
@@ -88,7 +88,7 @@ class ApiTest(unittest.TestCase):
     def test_admin_is_the_owners_alone(self):
         from social_calendar import health
         health.record_run(self.flags, datetime.now(timezone.utc), {"problems": [], "updated": "1 source"})
-        everything = (("GET", "/api/admin"), ("GET", "/api/sources"), ("POST", "/api/sources"), ("POST", "/api/sources/check"),
+        everything = (("GET", "/api/admin"), ("POST", "/api/admin/clear-new"), ("GET", "/api/sources"), ("POST", "/api/sources"), ("POST", "/api/sources/check"),
                       ("POST", "/api/reminders"), ("DELETE", "/api/sources/reminder:x"),
                       ("PUT", "/api/hand/druid"), ("DELETE", "/api/hand/druid"), ("POST", "/api/hand/druid/reset"))
         with patch.dict("os.environ", {"ADMIN_EMAILS": "owner@example.com"}):
@@ -103,6 +103,20 @@ class ApiTest(unittest.TestCase):
         # On AWS, nobody is the owner unless it says who.
         with patch.dict("os.environ", {"AWS_LAMBDA_FUNCTION_NAME": "x"}):
             self.assertFalse(api.is_admin("me@example.com"))
+
+    def test_clear_new_shows_until_the_next_update(self):
+        from social_calendar import health
+        now, new = datetime.now(timezone.utc), {"new": ["Show, Club, Fri, Jan 1"], "new_more": 3, "updated": "1 source"}
+
+        def shown():
+            return self.call("GET", "/api/admin")[1]["run"]
+        health.record_run(self.flags, now, new)
+        self.call("POST", "/api/admin/clear-new", {"at": "an older update"})
+        self.assertEqual(len(shown()["new"]), 1)
+        self.assertEqual(self.call("POST", "/api/admin/clear-new", {"at": shown()["at"]})[0], 200)
+        self.assertEqual((shown()["new"], shown()["new_more"], shown()["updated"]), ([], 0, "1 source"))
+        health.record_run(self.flags, now, new)
+        self.assertEqual(len(shown()["new"]), 1)
 
     def test_lambda_event_shape(self):
         event = {"requestContext": {"http": {"method": "GET"}}, "rawPath": "/api/config", "headers": {}}
