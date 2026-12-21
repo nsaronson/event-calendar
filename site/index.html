@@ -203,51 +203,51 @@
   </form>
 </dialog>
 
-<dialog id="adminDialog" class="home-dialog sources-dialog" aria-labelledby="adminTitle">
-  <div class="admin-head"><h2 id="adminTitle">Dashboard</h2><button type="button" id="adminDone">Done</button></div>
-  <section id="lastRun" class="last-run" aria-label="Last update"></section>
-  <details class="fold">
-  <summary>Source health <span class="fold-count" id="healthCount"></span></summary>
-  <ul id="healthList" class="hidden-list health"></ul>
-  </details>
-  <details class="fold">
-  <summary>Reminders for later <span class="fold-count" id="reminderCount"></span></summary>
-  <form id="reminderForm" class="inline-form">
-    <input id="reminderText" type="text" placeholder="e.g. Remnant Brewing: live music calendar">
-    <button type="submit">Save</button>
-  </form>
-  <ul id="reminderList" class="hidden-list"></ul>
-  <p id="reminderNone" class="hint">No reminders.</p>
-  </details>
-  <details class="fold">
-  <summary>Add a source from a web page</summary>
-  <p class="hint">Paste a venue's events page, its home page or a calendar feed link. It's checked to see whether its events can be read automatically.</p>
-  <form id="checkForm" class="inline-form">
-    <input id="checkUrl" type="url" required placeholder="https://venue.example/events">
-    <button type="submit" class="primary" id="checkButton">Check</button>
-  </form>
-  <div id="checkResult" class="check-result" hidden>
-    <p id="checkSummary"></p>
-    <ul id="checkSample" class="sample"></ul>
-    <p id="checkWarning" class="hint" hidden></p>
-    <div id="checkAddFields" class="fields">
-      <label>Name <input id="addName" type="text"></label>
-      <label>Venue and address <input id="addVenue" type="text" placeholder="The Club, 1 Main St, Cambridge, MA"></label>
-      <label>Category, when an event doesn't make it clear <select id="addCategory" class="category-select"></select></label>
-    </div>
-    <label id="checkNoteLabel">Note for later <textarea id="checkNote" rows="2" placeholder="What's there, e.g. calendar is an Eventbrite widget"></textarea></label>
-    <div class="buttons">
-      <button type="button" id="addSource" class="primary">Add source</button>
-      <button type="button" id="saveReminder">Save as a reminder</button>
-    </div>
+<dialog id="adminDialog" class="home-dialog dash" aria-labelledby="adminTitle">
+  <header class="dash-head">
+    <div><h2 id="adminTitle">Dashboard</h2><p id="runWhen"></p></div>
+    <button type="button" id="adminDone" class="dash-close" aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
+  </header>
+  <nav id="dashTabs" class="dash-tabs" aria-label="Dashboard sections">
+    <button type="button" data-v="overview">Overview</button><button type="button" data-v="health">Sources</button><button type="button" data-v="reminders">Reminders <span class="fold-count" id="reminderCount"></span></button><button type="button" data-v="add" aria-label="Add a source">Add<span class="wide-word"> a source</span></button>
+  </nav>
+  <div class="dash-body" id="dashBody">
+    <section id="lastRun" data-panel="overview" aria-label="Overview"></section>
+    <section id="healthList" data-panel="health" aria-label="Sources" hidden></section>
+    <section data-panel="reminders" aria-label="Reminders" hidden>
+      <p class="dash-lead">Places to look into later. Nothing here is collected yet.</p>
+      <form id="reminderForm" class="inline-form">
+        <input id="reminderText" type="text" placeholder="e.g. Remnant Brewing: live music calendar" aria-label="New reminder">
+        <button type="submit" class="primary">Add</button>
+      </form>
+      <ul id="reminderList" class="dash-list"></ul>
+      <p id="reminderNone" class="dash-empty">No reminders.</p>
+    </section>
+    <section data-panel="add" aria-label="Add a source" hidden>
+      <p class="dash-lead">Paste a venue's events page, its home page or a calendar feed link to see whether its events can be read automatically.</p>
+      <form id="checkForm" class="inline-form">
+        <input id="checkUrl" type="url" required placeholder="https://venue.example/events" aria-label="Web address">
+        <button type="submit" class="primary" id="checkButton">Check</button>
+      </form>
+      <div id="checkResult" class="check-result" hidden>
+        <p id="checkSummary"></p>
+        <ul id="checkSample" class="sample"></ul>
+        <p id="checkWarning" class="hint" hidden></p>
+        <div id="checkAddFields" class="fields">
+          <label>Name <input id="addName" type="text"></label>
+          <label>Venue and address <input id="addVenue" type="text" placeholder="The Club, 1 Main St, Cambridge, MA"></label>
+          <label>Category, when an event doesn't make it clear <select id="addCategory" class="category-select"></select></label>
+        </div>
+        <label id="checkNoteLabel">Note for later <textarea id="checkNote" rows="2" placeholder="What's there, e.g. calendar is an Eventbrite widget"></textarea></label>
+        <div class="buttons">
+          <button type="button" id="addSource" class="primary">Add source</button>
+          <button type="button" id="saveReminder">Save as a reminder</button>
+        </div>
+      </div>
+      <p class="dash-note">For something on the same night every week, use Sources → Added by hand instead.</p>
+    </section>
   </div>
-  </details>
-  <details class="fold">
-  <summary>Web pages added here <span class="fold-count" id="addedCount"></span></summary>
-  <ul id="addedList" class="hidden-list"></ul>
-  <p id="addedNone" class="hint">Nothing added here yet. Sources in config.toml aren't listed; weekly events are in Sources, under Added by hand.</p>
-  </details>
-  <p id="sourcesMessage" class="hint" role="status"></p>
+  <p id="sourcesMessage" class="dash-message" role="status"></p>
 </dialog>
 
 <script src="app.js"></script>

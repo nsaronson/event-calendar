@@ -186,22 +186,23 @@ async function loadSources() {
     select.replaceChildren(...data.categories.map((c) => { const o = el("option", "", c.name); o.value = c.key; return o; }));
     select.value = keep || (data.categories.some((c) => c.key === "other") ? "other" : data.categories[0]?.key);
   }
-  const kinds = { jsonld: "event page", squarespace_events: "Squarespace events page", tribe: "WordPress calendar", ical: "calendar feed" };
-  $("addedList").replaceChildren(...data.sources.map((src) => {
-    const li = el("li");
-    const text = el("span", "", `${src.name} · ${kinds[src.type] || src.type}`);
-    li.append(text, removeButton(src.id, `Remove ${src.name}? Its upcoming events will disappear.`));
-    return li;
-  }));
-  $("addedNone").hidden = data.sources.length > 0;
-  $("addedCount").textContent = data.sources.length || "";
+  dash.added = data.sources;
+  if (dash.sources.length) showHealth();
   $("reminderCount").textContent = data.reminders.length || "";
-  $("reminderList").replaceChildren(...data.reminders.map((r) => {
-    const li = el("li");
-    const text = el("span", "reminder");
-    if (r.name) text.append(el("strong", "", r.name + " "));
-    if (/^https?:/.test(r.url)) { const a = el("a", "", r.url.replace(/^https?:\/\//, "")); a.href = r.url; a.target = "_blank"; a.rel = "noopener"; text.append(a, " "); }
-    if (r.note) text.append(el("span", "muted", r.note));
+  // Ones waiting on you come first.
+  const needsYou = (r) => /needs you/i.test(r.note || "");
+  $("reminderList").replaceChildren(...[...data.reminders].sort((a, b) => needsYou(b) - needsYou(a)).map((r) => {
+    const li = el("li"), text = el("div", "dash-main");
+    const title = el("strong", "", r.name || (r.url ? "" : r.note));
+    if (needsYou(r)) title.append(el("span", "dash-tag", "Needs you"));
+    if (title.childNodes.length) text.append(title);
+    if (r.note && r.name) text.append(el("span", "muted", r.note));
+    else if (r.note && r.url) text.append(el("span", "muted", r.note));
+    if (/^https?:/.test(r.url)) {
+      const a = el("a", "", r.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""));
+      a.href = r.url; a.target = "_blank"; a.rel = "noopener";
+      text.append(a);
+    }
     li.append(text, removeButton(r.id));
     return li;
   }));
@@ -209,11 +210,11 @@ async function loadSources() {
 }
 
 function removeButton(id, question) {
-  const b = el("button", "", "Remove");
+  const b = el("button", "dash-remove", "Remove");
   b.type = "button";
   b.onclick = async () => {
     if (question && !confirm(question)) return;
-    try { await send(`/api/sources/${id}`, "DELETE"); await loadSources(); if (id.startsWith("source:")) load(); }
+    try { await send(`/api/sources/${id}`, "DELETE"); await loadSources(); if (id.startsWith("source:")) await Promise.all([load(), loadAdmin()]); }
     catch (error) { say(error.message); }
   };
   return b;
@@ -259,7 +260,7 @@ async function addChecked() {
       : data.later ? "Added. The site is slow to read, so its events will appear after tomorrow morning's update."
       : `Added. ${data.collected} event${data.collected === 1 ? " is" : "s are"} now in your list.`);
     $("checkResult").hidden = true; $("checkUrl").value = "";
-    await loadSources(); load();
+    await Promise.all([loadSources(), load()]); await loadAdmin();
   } catch (error) { say(error.message); }
 }
 
@@ -2215,51 +2216,111 @@ $("signOut").onclick = () => {
 
 // ---------------------------------------------------------------- admin
 
-// The last update: problems first, then the rest in brief (as in the email).
+const dash = { tab: "overview", sources: [], added: [] };
+
+function showDashTab(tab) {
+  dash.tab = tab;
+  for (const b of $("dashTabs").children) {
+    b.classList.toggle("on", b.dataset.v === tab);
+    if (b.dataset.v === tab) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+  }
+  for (const panel of $("dashBody").children) panel.hidden = panel.dataset.panel !== tab;
+  $("dashBody").scrollTop = 0;
+}
+
+function dashCard(title, extra, ...inside) {
+  const card = el("section", "dash-card"), head = el("h3", "", title);
+  if (extra) head.append(el("span", "", extra));
+  card.append(head, ...inside);
+  return card;
+}
+
+// The last update: problems first, then what's new, then the rest in brief.
 function showLastRun(run) {
-  const box = $("lastRun");
-  if (!run) {
-    box.replaceChildren(el("p", "hint", "The summary of each update shows here after the next one (every morning at 6)."));
-    return;
+  const failing = dash.sources.filter((x) => x.status === "failing");
+  const working = dash.sources.filter((x) => x.status === "ok").length;
+  const upcoming = state.events.filter((e) => e.status !== "gone").length;
+  const problems = run ? run.problems : failing.map((x) => ({ name: x.label, what: x.problem, more: "" }));
+  const at = run && new Date(run.at);
+  $("runWhen").textContent = at
+    ? `Updated ${at.toLocaleString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`
+    : "Updates every morning at 6";
+
+  const tiles = el("div", "dash-tiles");
+  const tile = (number, words, tone = "") => {
+    const t = el("div", `dash-tile ${tone}`);
+    t.append(el("strong", "", number.toLocaleString("en-US")), el("span", "", words));
+    tiles.append(t);
+  };
+  tile(upcoming, "upcoming events");
+  tile(working, "sources working");
+  if (run) tile(run.new.length + run.new_more, "new shows");
+  tile(problems.length, problems.length === 1 ? "needs a look" : "need a look", problems.length ? "bad" : "good");
+  const content = [tiles];
+
+  if (at && Date.now() - at > 30 * 3600e3) content.push(el("p", "dash-alert", "The daily update hasn't finished since then."));
+  if (problems.length) {
+    const list = el("ul", "dash-list");
+    list.append(...problems.map((p) => {
+      const li = el("li"), text = el("div", "dash-main");
+      text.append(el("strong", "", p.name), el("span", "", p.what));
+      if (p.more) text.append(el("span", "muted", p.more));
+      li.append(el("i", "dot failing"), text);
+      return li;
+    }));
+    content.push(dashCard("Needs a look", "", list));
   }
-  const at = new Date(run.at), bad = run.problems.length;
-  const head = el("div", "run-head");
-  head.append(el("span", "run-badge" + (bad ? " bad" : ""), bad ? `${bad} need${bad === 1 ? "s" : ""} a look` : "✓ All good"),
-    el("span", "muted", `Last update ${at.toLocaleString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`));
-  const parts = [head];
-  if (Date.now() - at > 30 * 3600e3) parts.push(el("p", "run-late", "The daily update hasn't finished since then."));
-  for (const p of run.problems) {
-    const item = el("div", "run-problem");
-    item.append(el("strong", "", p.name), el("span", "", p.what), el("span", "muted", p.more));
-    parts.push(item);
+  if (run && run.new.length) {
+    const list = el("ul", "dash-list");
+    list.append(...run.new.map((line) => {
+      // "Show, Venue, Fri, Jan 5 (+2 more dates)", as in the email.
+      const [, title, venue, day, more] = line.match(/^(.*), ([^,]+), (\w{3}, \w{3} \d+)(?: \((.*)\))?$/) || [null, line, "", "", ""];
+      const li = el("li"), text = el("div", "dash-main");
+      text.append(el("strong", "", title), el("span", "muted", [venue, more].filter(Boolean).join(" · ")));
+      li.append(text, el("span", "dash-side", day));
+      return li;
+    }));
+    content.push(dashCard("New shows", run.new_more ? `${run.new.length} of ${run.new.length + run.new_more}` : "", list));
   }
-  parts.push(el("p", "", run.updated), el("p", "", run.changes));
-  if (run.new.length) {
-    const list = el("ul", "run-new");
-    list.append(...run.new.map((text) => el("li", "", text)));
-    if (run.new_more) list.append(el("li", "muted", `and ${run.new_more} more`));
-    parts.push(el("h3", "", "New events"), list);
+  if (run) {
+    const rest = el("div", "dash-text");
+    rest.append(el("p", "", run.changes));
+    if (run.quiet.length) rest.append(el("p", "", `Nothing listed right now: ${run.quiet.join(", ")}.`));
+    rest.append(...run.skipped.map((text) => el("p", "", text)));
+    content.push(dashCard("Also in this update", "", rest));
   }
-  if (run.quiet.length) parts.push(el("p", "muted", `Nothing listed right now: ${run.quiet.join(", ")}.`));
-  parts.push(...run.skipped.map((text) => el("p", "muted", text)));
-  box.replaceChildren(...parts);
+  $("lastRun").replaceChildren(...content);
+}
+
+// Every source, the ones needing attention first.
+function showHealth() {
+  const groups = [["failing", "Needs a look"], ["never run", "Waiting for its first update"], ["ok", "Working"], ["skipped", "Not set up"]];
+  const day = (at) => new Date(at).toLocaleDateString("en-US", { timeZone: TZ, month: "short", day: "numeric" });
+  const kinds = { jsonld: "Event page", squarespace_events: "Squarespace page", tribe: "WordPress calendar", ical: "Calendar feed" };
+  $("healthList").replaceChildren(...groups.map(([status, title]) => {
+    const here = dash.sources.filter((x) => x.status === status).sort((a, b) => a.label.localeCompare(b.label));
+    if (!here.length) return null;
+    const list = el("ul", "dash-list");
+    list.append(...here.map((src) => {
+      const mine = dash.added.find((x) => x.id === `source:${src.name}`);
+      const li = el("li"), text = el("div", "dash-main");
+      text.append(el("strong", "", mine ? mine.name : src.label));
+      const about = [src.problem, status === "failing" && src.last_ok ? `Last worked ${day(src.last_ok)}.` : "", mine ? `${kinds[mine.type] || mine.type}, added here` : ""];
+      if (about.some(Boolean)) text.append(el("span", "muted", about.filter(Boolean).join(" ")));
+      li.append(el("i", `dot ${status.replace(" ", "-")}`), text);
+      if (status === "ok") li.append(el("span", "dash-side", src.count ? countText(src.count, "event") : "None right now"));
+      if (mine) li.append(removeButton(mine.id, `Remove ${mine.name}? Its upcoming events will disappear.`));
+      return li;
+    }));
+    return dashCard(title, String(here.length), list);
+  }).filter(Boolean));
 }
 
 async function loadAdmin() {
   const { run, sources } = await send("/api/admin", "GET");
+  dash.sources = sources;
   showLastRun(run);
-  const failing = sources.filter((x) => x.status === "failing").length;
-  $("healthCount").textContent = failing ? `${failing} failing` : sources.length;
-  const rank = { failing: 0, "never run": 1, ok: 2, skipped: 3 };
-  $("healthList").replaceChildren(...sources.sort((a, b) => rank[a.status] - rank[b.status]).map((src) => {
-    const li = el("li", "health-" + src.status.replace(" ", "-"));
-    const last = src.last_ok ? new Date(src.last_ok).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "never";
-    const left = el("span", "");
-    left.append(el("strong", "", src.name), el("span", "muted",
-      src.status === "ok" ? ` · ${src.count} events · ${last}${src.count ? "" : " (none right now)"}` : ` · ${src.status}${src.problem ? ": " + src.problem : ""}`));
-    li.append(left);
-    return li;
-  }));
+  showHealth();
 }
 
 $("homeButton").onclick = () => {
@@ -2272,11 +2333,13 @@ $("homeButton").onclick = () => {
 $("openMine").onclick = () => { setTab("mine"); window.scrollTo(0, 0); };
 $("openAdmin").onclick = async () => {
   say("");
+  showDashTab("overview");
   $("adminDialog").showModal();
   try { await Promise.all([loadAdmin(), loadSources()]); } catch (error) { say(error.message); }
 };
 $("signOutMenu").onclick = () => $("signOut").click();
 $("homeCancel").onclick = () => $("homeDialog").close();
+$("dashTabs").onclick = (event) => { const b = event.target.closest("button"); if (b) { say(""); showDashTab(b.dataset.v); } };
 $("adminDone").onclick = () => $("adminDialog").close();
 // A click outside one of these closes it (but not a drag that only ends there),
 // unless that would lose what you've typed.

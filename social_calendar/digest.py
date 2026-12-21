@@ -8,7 +8,9 @@ from datetime import date, datetime
 from .model import TZ
 
 LIST_NEW = 8   # new events named before "and N more"
-NAMES = {"ica": "ICA", "mgm-music-hall": "MGM Music Hall", "trivia": "TriviaNearMe"}
+NAMES = {"ica": "ICA", "mgm-music-hall": "MGM Music Hall", "trivia": "TriviaNearMe",
+         "american-rep": "American Repertory Theater", "handel-haydn": "Handel and Haydn", "somerville-city": "City of Somerville",
+         "bruins-ticketmaster": "Bruins (Ticketmaster)"}
 
 
 def label(source: str) -> str:

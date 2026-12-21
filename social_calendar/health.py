@@ -71,6 +71,7 @@ def last_run(flags) -> dict | None:
 
 def overview(flags, config: dict) -> list[dict]:
     from .added import all_sources
+    from .digest import explain, label
 
     known = load(flags)
     names = all_sources(flags, config)
@@ -79,7 +80,7 @@ def overview(flags, config: dict) -> list[dict]:
         item = known.get(name, {})
         status = ("never run" if not item else "skipped" if item.get("skipped")
                   else "failing" if item.get("error") else "ok")
-        rows.append({"name": name, "status": status, "count": int(item.get("count", 0)),
+        rows.append({"name": name, "label": label(name), "status": status, "count": int(item.get("count", 0)),
                      "last_ok": item.get("last_ok"), "last_run": item.get("last_run"),
-                     "problem": item.get("error") or item.get("skipped") or ""})
+                     "problem": explain(item["error"]) if item.get("error") else item.get("skipped") or ""})
     return rows
