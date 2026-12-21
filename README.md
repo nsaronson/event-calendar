@@ -81,6 +81,8 @@ for 10 minutes, so they can be that far behind a sync.
   neighborhood maps; the Census town elsewhere). Fix an odd one in
   `config.toml` under `[neighborhoods]`. Rebuild the maps rarely with
   `scripts/build_areas.py`.
+- **Star and hide from the list**: ☆ and ✕ on each row, or swipe a row left to hide
+  it. The message that follows has Undo, and "Hide every date" for repeating events.
 - **Favorites**: open an event → Favorite for its show or venue, or ♡ a venue
   under Somewhere. They're listed in Saved, and under Somewhere to remove.
 - **Stays signed in** for 30 days after one Google sign-in. Profile menu → Sign out.

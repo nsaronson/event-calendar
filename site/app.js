@@ -120,7 +120,7 @@ function toggleHidden(kind, name) {
 // "Hidden: …" with Undo, for a few seconds. With no name, it goes away.
 let toastTimer = 0;
 const tell = (text) => toast("", null, text); // the same box, for anything else
-function toast(name, undo, text = name && `Hidden: ${name}`) {
+function toast(name, undo, text = name && `Hidden: ${name}`, everyDate = null) {
   const box = $("toast");
   clearTimeout(toastTimer);
   box.hidden = !text;
@@ -128,6 +128,8 @@ function toast(name, undo, text = name && `Hidden: ${name}`) {
   $("toastText").textContent = text;
   $("toastUndo").hidden = !undo;
   $("toastUndo").onclick = () => { toast(); undo(); };
+  $("toastAll").hidden = !everyDate;
+  $("toastAll").onclick = () => { toast(); everyDate(); };
   // While details are open, only what's inside them can be seen and tapped.
   ($("detail").open ? $("detail") : document.body).append(box);
   toastTimer = setTimeout(() => toast(), 8000);
@@ -694,6 +696,59 @@ async function setFlag(id, change) {
   }
 }
 
+// Hide one row (all its times that day) from the list, by × or by swiping. For
+// something that repeats, the message also offers to hide every date.
+function hideRow(group) {
+  const e = group[0], key = seriesKey(e), ids = group.map((x) => x.id).filter((id) => !state.flags[id]?.hide);
+  const back = () => { for (const id of ids) setFlag(id, { hide: false }); };
+  for (const id of ids) setFlag(id, { hide: true });
+  const repeats = (state.series.get(key)?.count || 0) > group.length;
+  toast(e.title, back, undefined, repeats ? () => { back(); toggleHidden("series", key); } : null);
+}
+
+// Swipe a row left to hide it. Up and down still scrolls (touch-action in
+// style.css), and the screen's edges are left to the browser's own Back swipe.
+function swipeToHide(r, group) {
+  let from = null, moved = 0, swiping = false;
+  const label = el("span", "swipe-hide", "Hide");
+  label.setAttribute("aria-hidden", "true");
+  r.classList.add("can-swipe");
+  r.append(label);
+  const far = () => Math.min(130, r.offsetWidth * 0.33);
+  const settle = () => {
+    from = null; swiping = false;
+    r.classList.remove("swiping", "far");
+    r.style.translate = "";
+  };
+  r.addEventListener("pointerdown", (event) => {
+    moved = 0;
+    if (event.pointerType !== "touch" || !event.isPrimary || event.clientX < 24 || event.clientX > innerWidth - 24) return;
+    from = { x: event.clientX, y: event.clientY };
+  });
+  r.addEventListener("pointermove", (event) => {
+    if (!from || !event.isPrimary) return;
+    const x = event.clientX - from.x, y = event.clientY - from.y;
+    if (!swiping) {
+      if (Math.abs(x) < 10 && Math.abs(y) < 10) return;
+      if (x > 0 || Math.abs(y) > Math.abs(x)) { from = null; return; }
+      swiping = true;
+      r.setPointerCapture(event.pointerId);
+      r.classList.add("swiping");
+    }
+    moved = Math.max(0, -x);
+    r.style.translate = `${-moved}px`;
+    r.classList.toggle("far", moved >= far());
+  });
+  r.addEventListener("pointercancel", settle);
+  r.addEventListener("pointerup", () => {
+    const hide = swiping && moved >= far();
+    settle();
+    if (hide) hideRow(group);
+  });
+  // A swipe isn't a tap.
+  r.addEventListener("click", (event) => { if (moved) { moved = 0; event.stopPropagation(); event.preventDefault(); } }, true);
+}
+
 // -------------------------------------------------------------- sign-in
 
 // Google's sign-in lasts an hour; it's swapped once for our own 30-day login.
@@ -1238,7 +1293,7 @@ function row(group, more) {
   const reason = state.tab === "foryou" && group.map((x) => state.reasons.get(x.id)).find(Boolean);
   if (reason) what.append(el("div", "reason", reason));
 
-  const star = el("button", "icon star mine-only" + (starred ? " on" : ""), starred ? "★" : "☆");
+  const star = el("button", "icon star" + (starred ? " on" : ""), starred ? "★" : "☆");
   star.type = "button";
   star.title = starred ? "Unstar" : "Star";
   star.setAttribute("aria-label", `${star.title} ${e.title}`);
@@ -1253,7 +1308,23 @@ function row(group, more) {
   if (e.neighborhood && e.city) areaCol.append(el("span", "small", e.city));
   if (away !== null) areaCol.append(el("span", "small", `${milesText(away)}${walkText(away) ? " · " + walkText(away) : ""}`));
 
-  r.append(whenCell(group), cat, what, areaCol, star);
+  const buttons = el("div", "row-buttons mine-only");
+  buttons.append(star);
+  r.append(whenCell(group), cat, what, areaCol, buttons);
+  if (signedIn() && state.tab !== "mine") {
+    const hide = el("button", "icon hide-row", hidden ? "↺" : "✕");
+    hide.type = "button";
+    hide.title = hidden ? "Unhide" : "Hide";
+    hide.setAttribute("aria-label", `${hide.title} ${e.title}`);
+    hide.onclick = (event) => {
+      event.stopPropagation();
+      if (!hidden) hideRow(group);
+      else if (flags.some((f) => f.hide)) group.forEach((x, i) => flags[i].hide && setFlag(x.id, { hide: false }));
+      else openDetail(group.map((x) => x.id), 0); // hidden with its venue or series: undo it there
+    };
+    buttons.append(hide);
+    if (!hidden) swipeToHide(r, group);
+  }
   return r;
 }
 
