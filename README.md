@@ -73,7 +73,7 @@ for 10 minutes, so they can be that far behind a sync.
   tab). Each repeating event's `↻ +N` button opens just that one.
 - **Event details**: tap an event for Going, Star, Add to calendar, Directions,
   Favorite and Hide. A repeating event also lists all its dates there, with each
-  one's times, price and notes; pick one to see it in full. The same show twice in a night is one row with both times.
+  one's times and notes; pick one to see it in full. The same show twice in a night is one row with both times.
 - **Neighborhoods**: every venue is tagged with its city and neighborhood,
   worked out from its map position (Boston, Cambridge and Somerville
   neighborhood maps; the Census town elsewhere). Fix an odd one in
@@ -105,13 +105,6 @@ Saved to your account, not the browser. On this computer they're in
 in the Flags table, with DynamoDB's point-in-time recovery. Names match even if a
 venue changes capitals, accents, punctuation or spacing; Sources points out any
 favorite or hidden name that no upcoming event has.
-
-## Free and cheap
-Events get a green deal tag ("Free", "Pay what you can", "No cover", "$10")
-only when the listing itself says so: a price from the source (Eventbrite,
-Boch Center, Brattle, the Middle East...) or plain wording in the title or
-description. Cheap means $12 or less (`CHEAP_AT` in `social_calendar/prices.py`).
-They show as tags on the event.
 
 ## Polite collecting
 Every request goes through `social_calendar/http.py`, which names the tool in

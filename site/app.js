@@ -346,7 +346,7 @@ function showSkips() {
 
 function handValues() {
   return { type: "weekly", name: $("hdName").value.trim(), venue: $("hdVenue").value.trim(), url: $("hdUrl").value.trim(),
-    category: $("hdCategory").value, details: $("hdDetails").value.trim(), price: $("hdPrice").value.trim().replace(/^\$/, ""),
+    category: $("hdCategory").value, details: $("hdDetails").value.trim(),
     week_of_month: $("hdWeeks").value, from: $("hdFrom").value, until: $("hdUntil").value, skip_dates: hand.skips,
     days: Object.fromEntries([...$("hdDays").children].map((row) => [row.querySelector("select").value, row.querySelector("input").value])) };
 }
@@ -365,7 +365,6 @@ function openHand(existing, draft) {
   $("hdVenue").value = h ? h.venue : "";
   $("hdUrl").value = h ? h.url : "";
   $("hdCategory").value = h ? h.category : "other";
-  $("hdPrice").value = (h && h.price) || "";
   $("hdDetails").value = (h && h.details) || "";
   $("hdFrom").value = (h && h.from) || "";
   $("hdUntil").value = (h && h.until) || "";
@@ -418,7 +417,7 @@ function showDraft() {
   }
   // A night that repeats goes to the weekly form, filled in the same way.
   if (d.weekly) {
-    openHand(null, { title: d.title, days: { [d.weekly]: d.time }, venue: d.venue, url: d.url, category: d.category, price: d.price, details: d.details });
+    openHand(null, { title: d.title, days: { [d.weekly]: d.time }, venue: d.venue, url: d.url, category: d.category, details: d.details });
     $("handTitle").textContent = post.drafts.length > 1 ? `Weekly event (${post.at + 1} of ${post.drafts.length})` : "Add a weekly event";
     $("handMessage").textContent = ["The post says this happens every week.", ...d.check].join(" ");
     return;
@@ -436,7 +435,7 @@ async function finishAdding(words) {
 
 function onceValues() {
   return { title: $("onName").value.trim(), date: $("onDate").value, time: $("onTime").value, end: $("onEnd").value, venue: $("onVenue").value.trim(),
-    category: $("onCategory").value, price: $("onPrice").value.trim(), url: $("onUrl").value.trim(), details: $("onDetails").value.trim() };
+    category: $("onCategory").value, url: $("onUrl").value.trim(), details: $("onDetails").value.trim() };
 }
 const onceChanged = () => JSON.stringify(onceValues()) !== post.before;
 
@@ -447,7 +446,7 @@ function openOnce(item, draft) {
   if (!draft) post.drafts = [];
   $("onceTitle").textContent = item ? "Edit event" : draft ? "Check the details" : "Add a one-time event";
   $("onceStep").textContent = many ? `${post.at + 1} of ${post.drafts.length}` : "";
-  for (const [id, key] of [["onName", "title"], ["onDate", "date"], ["onTime", "time"], ["onEnd", "end"], ["onVenue", "venue"], ["onPrice", "price"], ["onUrl", "url"], ["onDetails", "details"]]) $(id).value = x[key] || "";
+  for (const [id, key] of [["onName", "title"], ["onDate", "date"], ["onTime", "time"], ["onEnd", "end"], ["onVenue", "venue"], ["onUrl", "url"], ["onDetails", "details"]]) $(id).value = x[key] || "";
   $("onCategory").value = x.category || "other";
   $("onDate").min = today();
   $("onceCheck").replaceChildren(...(x.check || []).map((line) => el("li", "", line)));
@@ -1142,7 +1141,6 @@ function row(group, more) {
   const where = [e.neighborhood || e.city, away !== null ? milesText(away) : ""].filter(Boolean);
   if (where.length) place.append(el("span", "place-extra", ` · ${where.join(" · ")}`));
   sub.append(el("span", "cat-word", e.category_name));
-  if (e.deal) sub.append(el("span", "badge deal-badge", e.deal)); // before the venue, so it never gets cut off
   sub.append(place);
   const key = seriesKey(e);
   const series = !state.mineShowsPast ? state.series.get(key) : null;
@@ -1362,8 +1360,6 @@ function renderDetail() {
 
   const series = state.series.get(seriesKey(e));
   const notes = [];
-  if (e.deal) notes.push(["Free", "No cover", "Pay what you can"].includes(e.deal) ? `Price: ${e.deal}` : `Cheap: ${e.deal}`);
-  else if (e.price !== null && e.price !== undefined && e.price !== "") notes.push(`From $${e.price}`);
   if (series) notes.push(`↻ ${series.label}`);
   if (isFavorite(e)) notes.push(favoriteWhy(e) === "series" ? "♥ Favorite series" : "♥ Favorite venue");
   if (state.reasons.get(e.id)) notes.push(state.reasons.get(e.id));
@@ -1373,6 +1369,11 @@ function renderDetail() {
   if (e.details) parts.push(el("p", "detail-text", e.details));
 
   const main = el("div", "detail-actions");
+  if (e.url) { // one-time events may not have one
+    const link = el("a", "action primary event-page", "Event page ↗");
+    link.href = e.url; link.target = "_blank"; link.rel = "noopener";
+    main.append(link);
+  }
   if (!past) {
     const going = el("button", "action" + (flag.going ? " on" : ""), flag.going ? "✓ Going" : "Going");
     going.type = "button";
@@ -1392,9 +1393,6 @@ function renderDetail() {
 
   const more = el("div", "detail-more");
   if (signedIn()) more.append(favMenu(e, series), hideMenu(e, flag, series));
-  const link = el("a", "link", "Event page ↗");
-  link.href = e.url; link.target = "_blank"; link.rel = "noopener";
-  link.hidden = !e.url; // one-time events may not have one
   if (state.onceKeys?.has(e.id)) {
     const change = el("button", "small-button", "Edit");
     change.type = "button";
@@ -1407,8 +1405,7 @@ function renderDetail() {
     change.onclick = () => editByKey(e.source);
     more.append(change);
   }
-  more.append(link);
-  parts.push(more);
+  if (more.children.length) parts.push(more);
   const dates = datesSection(e);
   if (dates) parts.push(dates);
   body.replaceChildren(...parts);
@@ -1428,12 +1425,11 @@ function datesSection(current) {
   }
   if (byDay.size < 2) return null;
 
-  const priceText = (x) => x.deal || (x.price ? `From $${x.price}` : "");
   const varies = (of) => new Set(all.map(of)).size > 1;
-  const showPrice = varies(priceText), showDetails = varies((x) => x.details || "");
+  const showDetails = varies((x) => x.details || "");
   const extra = (x) => {
-    const price = showPrice ? priceText(x) : "", details = showDetails ? x.details || "" : "";
-    return [details.includes(price) ? "" : price, details, x.status === "gone" ? "No longer listed" : ""].filter(Boolean).join(" · ");
+    const details = showDetails ? x.details || "" : "";
+    return [details, x.status === "gone" ? "No longer listed" : ""].filter(Boolean).join(" · ");
   };
 
   const section = el("section", "dates");
