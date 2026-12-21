@@ -243,3 +243,17 @@ About 700 events is a lot. In rough order of value:
 ## Next steps
 
 See `PROGRESS.md`.
+
+## Places we can't collect from
+
+Looked into in December 2026 and taken off the reminders list. Worth another try
+if their websites change. Regular nights can always be added by hand.
+
+| Place | Why |
+|---|---|
+| Somerville Theatre, Crystal Ballroom | Their sites drop automated connections. Global Arts Live's shows there are included |
+| Gardner Museum, Emerson Colonial Theatre | Their sites refuse automated requests (403) |
+| Scullers Jazz Club | Its site gives no start times, and TicketWeb refuses automated requests |
+| Trina's Starlite Lounge, Parlor Sports | No website |
+| Tall Order | No calendar on its site; events are on Instagram |
+| Paradise Rock Club, Brighton Music Hall | Only through Ticketmaster, which needs a key (still on the reminders list) |
