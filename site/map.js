@@ -40,7 +40,8 @@ function gatherPlaces(events) {
     const names = [...p.names].sort((a, b) => b[1] - a[1]).map(([n]) => n);
     p.name = names.length > 2 ? `${names[0]} and ${names.length - 1} more` : names.join(" and ");
     p.kinds = [...p.types].sort((a, b) => b[1] - a[1]).map(([k]) => k);
-    p.color = p.types.get(p.kinds[0]) >= 0.8 * p.events.length ? colorOf(p.kinds[0]) : null; // mostly one thing
+    const color = colorOf(p.kinds[0]); // the group's, when it's mostly one group
+    p.color = p.events.filter((e) => colorOf(e.category) === color).length >= 0.8 * p.events.length ? color : null;
     p.next = p.events.reduce((a, b) => (firstShown(b) < firstShown(a) ? b : a));
     p.away = state.home ? miles(point(state.home.geo), p.at) : null;
   }

@@ -8,8 +8,9 @@ calendar_prefix = "Event Calendar: "
 # months away). They appear automatically once a time is posted.
 hide_unknown_times = true
 
-# The headings categories are listed under, in order. Each category names its own.
-category_groups = ["Listen", "Watch", "Play", "Explore"]
+# The headings categories are listed under, in order, each with its color (any CSS
+# color). Every category names its group and is shown in that group's color.
+category_groups = { Play = "#2f80ed", Listen = "#8b5cf6", Watch = "#e0483e", Explore = "#12946a" }
 
 # Titles containing any of these are dropped, from every source.
 exclude = ["parking", "suite rental", "gift card", "vip upgrade", "private event"]
@@ -35,68 +36,58 @@ favorites = ["Aeronaut", "Satellite", "Winter Hill"]
 # "Some Venue" = "Central Square"
 
 # ---------------------------------------------------------------- Categories
-# Each category is a filter on the site, with its own color.
+# Each category is a filter on the site, in its group's color.
 #   Add:    a new [categories.<key>] block (and point sources at it).
 #   Rename: change `name`, keep the key.
 #   Group:  the heading it's under, one of category_groups at the top.
-#   Color:  any CSS color; it marks the category's rows and label.
 #   Remove: delete the block and any sources/overrides that use it.
 # `keywords` are only used for sources that host a mix (classify = true).
 
 [categories.comedy]
 name = "Comedy"
 group = "Listen"
-color = "#e8833a"
 keywords = ["comedy", "comedian", "comedians", "comic", "stand-up", "standup", "stand up", "improv", "sketch", "netflix special", "hilarious", "jokes", "snl", "saturday night live"]
 
 [categories.sports]
 name = "Sports"
 group = "Watch"
-color = "#2e9e5b"
 keywords = ["basketball", "hockey", "baseball", "soccer", "wrestling", "boxing"]
 
 [categories.music]
 name = "Live Music"
 group = "Listen"
-color = "#8b5cf6"
 keywords = ["music", "concert", "band", "album", "albums", "singer", "songwriter", "guitarist", "acoustic", "orchestra", "symphony", "grammy", "tribute", "vocalist", "songs", "reggae", "jazz", "rock", "billboard", "open mic", "open-mic", "dj", "djs", "dj set", "dance party", "dance night", "jam session", "open jam", "vinyl night"]
 
 [categories.theater]
 name = "Theater"
 group = "Watch"
-color = "#d9465f"
 keywords = ["theatre", "broadway", "musical", "ballet", "opera", "playwright", "nutcracker", "drag"]
 
 [categories.trivia]
 name = "Trivia"
 group = "Play"
-color = "#2f80ed"
 keywords = ["trivia", "quiz", "pub quiz", "drag trivia"]
 
 [categories.film]
 name = "Film"
 group = "Watch"
-color = "#0f766e"
 keywords = ["film", "films", "movie", "movies", "screening", "cinema", "documentary", "35mm", "70mm", "double feature", "movie night", "film series", "outdoor movie"]
 
 # Things to join in with: games, karaoke, run clubs, craft nights, mixers, house parties.
 [categories.games]
 name = "Games & Socials"
 group = "Play"
-color = "#c026a3"
 keywords = ["game night", "games night", "board game", "board games", "mahjong", "tile club", "bananagrams", "scrabble", "chess", "poker", "bingo", "drag bingo", "d&d", "dungeons & dragons", "arcade", "karaoke", "run club", "craft night", "fiber arts", "collage night", "drink and draw", "speed dating", "skip the small talk", "singles", "mingle", "mixer", "meetup", "meet-up", "house party", "pajama party", "speakeasy night", "scavenger hunt", "puzzle", "yoga"]
 
 # Talks, readings, markets, food events, festivals, classes and city events.
 [categories.community]
 name = "Community"
 group = "Explore"
-color = "#4f46e5"
 keywords = ["lecture", "lectures", "author talk", "artist talk", "book talk", "book reading", "poetry reading", "poetry jam", "reading series", "book launch", "book club", "panel", "in conversation", "conversation with", "library", "museum", "free night", "storytelling", "podcast", "podcasts", "true crime", "journalist", "community meeting", "farmers market", "market", "makers market", "flea", "pop-up", "popup", "food truck", "food trucks", "beer release", "can release", "release party", "tasting", "brunch", "supper club", "vendors", "festival", "fest", "parade", "street fair", "block party", "holiday market", "winter market", "craft fair", "first night", "lantern parade", "classes", "workshop", "workshops", "lesson", "lessons", "pottery", "ceramics", "learn to", "intro to", "dance class", "improv class", "pottery class", "cooking class", "paint and sip"]
 
 [categories.other]
 name = "Other"
 group = "Explore"
-color = "#8a8f98"
 keywords = []
 
 # Force a category when the keywords guess wrong (first match wins).

@@ -149,6 +149,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-20 | Category and Where options can be included or excluded (closest rule wins between a city and its neighborhoods); Venues can be grouped by area, and its grid filters | Asked for |
 | 2026-12-20 | Categories sit under Listen, Watch, Play and Explore; new Games & Socials category; Price filter removed (price tags stay) | Asked for |
 | 2026-12-20 | Instagram: captions are pasted in and read with plain rules, then checked in a form; nothing signs in to or reads Instagram | Its terms bar automated collection |
+| 2026-12-20 | Each day is split into Play, Listen, Watch and Explore, one color per group (replaces Daytime/Evening); each event keeps its category label | Asked for |
 
 ## Open questions
 

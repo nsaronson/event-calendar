@@ -292,7 +292,7 @@ function handWhen(h) {
 
 function handRow(h) {
   const untimed = Object.values(h.days).some((clock) => !clock);
-  return { name: h.title, undoWord: h.off ? "Put back" : "Edit",
+  return { name: h.title, category: h.category, undoWord: h.off ? "Put back" : "Edit",
     undo: h.off ? () => putBack(h) : () => openHand(h),
     open: h.off ? null : () => openHand(h),
     facts: [handWhen(h), h.venue.split(",")[0], untimed && !h.off ? "No time set, so it isn't shown" : "",
@@ -312,7 +312,7 @@ function handLists() {
     el("p", "venues-note", "Events entered by hand. They don't update themselves, so correct them here when something changes."),
     line,
     choiceList("One-time events", "None coming up. Paste a post or fill one in with Add an event.", sourcesState.once.filter((o) => o.date >= today()).map((o) => ({
-      name: o.title, undoWord: "Edit", undo: () => openOnce(o), open: () => openOnce(o),
+      name: o.title, category: o.category, undoWord: "Edit", undo: () => openOnce(o), open: () => openOnce(o),
       facts: [`${shortDay(o.date)}, ${clockText(o.time)}`, o.venue.split(",")[0]].join(" · ") })), "hand|once"),
     choiceList("Weekly events", "None yet.", all.filter((h) => !h.off).map(handRow), "hand|events"),
     ...(off.length ? [choiceList("Removed", "", off.map(handRow), "hand|removed")] : []),
@@ -1007,7 +1007,7 @@ function buildCategories() {
     box.append(...keys.map((key) => pickRow({ key, name: categoryName(key), color: colorOf(key),
       count: counts.get(key) || 0, on: state.categories.has(key), off: state.notCategories.has(key), within })));
     if (!name) return [box];
-    const head = pickRow({ key: `group|${name}`, name, count: keys.reduce((n, k) => n + (counts.get(k) || 0), 0),
+    const head = pickRow({ key: `group|${name}`, name, color: colorOf(keys[0]), count: keys.reduce((n, k) => n + (counts.get(k) || 0), 0),
       on: keys.every((k) => state.categories.has(k)), off: keys.every((k) => state.notCategories.has(k)),
       within: within && !keys.some((k) => state.notCategories.has(k)), some: keys.some((k) => state.categories.has(k) || state.notCategories.has(k)) });
     head.classList.add("pick-group");
@@ -1216,31 +1216,36 @@ function regular(e) {
   return e.category === "trivia" || isWeekly(e) ? "weekly" : "";
 }
 
-// A day's shows: daytime, evening, then the regulars folded away.
-function dayParts(day, groups) {
-  const main = { day: [], evening: [] }, folds = { film: [], weekly: [] };
-  for (const group of groups) {
-    const kind = regular(group[0]);
-    if (kind && group.every((e) => regular(e))) folds[kind].push(group);
-    else { // a matinee and an evening show are listed in both parts
-      const late = group.filter((e) => !e.all_day && startMinutes(e) >= EVENING), early = group.filter((e) => !late.includes(e));
-      if (early.length) main.day.push(early);
-      if (late.length) main.evening.push(late);
+// A day's shows under Play, Listen, Watch and Explore. With `fold`, a group's
+// regulars (films, trivia, weekly nights) are folded away after its other shows.
+function dayParts(day, groups, fold, more) {
+  const byGroup = new Map([...categoryGroups().keys()].map((name) => [name, []]));
+  for (const group of groups) byGroup.get(groupOf(group[0].category)).push(group);
+  return [...byGroup].filter(([, list]) => list.length).map(([name, list]) => {
+    const part = el("section", "day-part"), folds = { film: [], weekly: [] }, main = [];
+    part.style.setProperty("--cat", colorOf(list[0][0].category));
+    if (name) part.append(el("h4", "part-head", name));
+    for (const group of list) {
+      const kind = fold && group.every((e) => regular(e)) && regular(group[0]);
+      (kind ? folds[kind] : main).push(group);
     }
-  }
+    for (const kind of ["film", "weekly"]) if (folds[kind].length < 3) main.push(...folds[kind].splice(0)); // too few to fold
+    main.sort((a, b) => list.indexOf(a) - list.indexOf(b));
+    part.append(...main.map((group) => row(group, more)), ...foldedRegulars(`${day}|${name}`, folds, groups.length));
+    return part;
+  });
+}
+
+function foldedRegulars(where, folds, total) {
   const parts = [];
-  const both = main.day.length && main.evening.length;
-  if (both) parts.push(el("h4", "part-head", "Daytime"));
-  parts.push(...main.day.map((group) => row(group)));
-  if (both) parts.push(el("h4", "part-head", "Evening"));
-  parts.push(...main.evening.map((group) => row(group)));
-  const alone = !main.day.length && !main.evening.length && !(folds.film.length && folds.weekly.length);
   for (const [kind, list] of Object.entries(folds)) {
     if (!list.length) continue;
-    const key = `${day}|${kind}`, fold = el("details", "regulars"), head = el("summary");
+    const alone = list.length === total; // the day has nothing else, so it starts open
+    const key = `${where}|${kind}`, fold = el("details", "regulars"), head = el("summary");
     const places = [...new Set(list.map((g) => venueName(g[0])))];
-    const name = kind === "film" ? countText(list.length, "film")
-      : `${list.length} ${list.every((g) => g[0].category === "trivia") ? (list.length === 1 ? "trivia night" : "trivia nights") : `trivia and weekly event${list.length === 1 ? "" : "s"}`}`;
+    const trivia = list.filter((g) => g[0].category === "trivia").length;
+    const name = kind === "film" ? countText(list.length, "film") : trivia === list.length ? countText(list.length, "trivia night")
+      : `${list.length} ${trivia ? "trivia and " : ""}weekly events`;
     head.append(el("strong", "", name), el("span", "regulars-where", listWords(places, 3)));
     fold.append(head);
     const fill = () => { if (fold.children.length === 1) fold.append(...list.map((group) => row(group))); };
@@ -1255,7 +1260,7 @@ function dayParts(day, groups) {
   return parts;
 }
 
-function days(items, { more, reverse = false, anchor = false, fold = false } = {}) {
+function days(items, { more, reverse = false, anchor = false, grouped = false, fold = false } = {}) {
   const t = today();
   const byDay = new Map();
   for (const e of items) {
@@ -1276,7 +1281,7 @@ function days(items, { more, reverse = false, anchor = false, fold = false } = {
     if (name) head.append(el("span", "day-name", name));
     head.append(el("span", "day-long", long));
     const groups = [...byDay.get(day).values()];
-    section.append(head, ...(fold ? dayParts(day, groups) : groups.map((group) => row(group, more))));
+    section.append(head, ...(grouped ? dayParts(day, groups, fold, more) : groups.map((group) => row(group, more))));
     return section;
   });
 }
@@ -1652,7 +1657,7 @@ function allContent(shown) {
   }
   // Asking for something in particular (a search, a category) unfolds it.
   const { items, more } = nearDates() ? { items: shown } : collapse(shown);
-  const content = days(items, { more, anchor: true, fold: nearDates() && !state.search && !state.categories.size });
+  const content = days(items, { more, anchor: true, grouped: true, fold: nearDates() && !state.search && !state.categories.size });
   if (state.date) {
     if (!shown.length && missNote()) return [missNote()];
     const others = state.events.filter((e) => passesFilters(e, { anyDate: true })).length - shown.length;
@@ -2253,10 +2258,15 @@ function choiceList(title, none, rows, key) {
   if (rows.length) head.append(el("span", "block-count", String(rows.length)));
   if (!rows.length) { box.append(head, el("p", "block-empty", none)); return box; }
   const list = el("ul", "choice-list");
-  list.append(...rows.map(({ name, facts, open, undo, undoWord }) => {
+  list.append(...rows.map(({ name, facts, category, open, undo, undoWord }) => {
     const li = el("li"), text = open ? el("button", "choice-open") : el("div", "choice-open");
     if (open) { text.type = "button"; text.onclick = open; }
     text.append(el("span", "choice-name", name), el("span", "choice-facts", facts));
+    if (category) {
+      li.classList.add("has-cat");
+      li.style.setProperty("--cat", colorOf(category));
+      text.append(el("span", "tag", categoryName(category)));
+    }
     const b = el("button", "venue-action", undoWord);
     b.type = "button";
     b.setAttribute("aria-label", `${undoWord} ${name}`);

@@ -123,7 +123,6 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
 .hood-toggle:disabled { cursor: default; }
 .hoods { display: grid; gap: 1px; margin: 0 0 8px 26px; border-left: 2px solid var(--line); padding-left: 4px; }
 .pick-group .pick-name { font-weight: 650; }
-.pick-group .pick-box { border-color: var(--muted); }
 #categoryList .hoods { margin-bottom: 4px; }
 .venue-verb { margin: 18px 0 2px; font-size: 18px; font-weight: 700; }
 .coverage .cov-group th { padding-top: 12px; color: var(--ink); font-size: 13px; font-weight: 700; }
@@ -418,6 +417,8 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
 .choice-open { display: grid; flex: 1; min-width: 0; gap: 1px; padding: 9px 4px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
 button.choice-open { cursor: pointer; }
 button.choice-open:hover .choice-name { text-decoration: underline; }
+.choice-list li.has-cat { border-left: 4px solid var(--cat); padding-left: 10px; }
+.choice-open .tag { justify-self: start; margin-top: 4px; }
 .choice-name { font-weight: 600; overflow-wrap: anywhere; }
 .choice-facts { font-size: 13px; color: var(--muted); }
 .toast { position: fixed; z-index: 20; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: 14px; box-shadow: var(--shadow); }
@@ -570,7 +571,12 @@ body:not(.admin) .admin-only { display: none !important; }
   .wide-word { display: none; } .cap { display: inline-block; } .cap::first-letter { text-transform: uppercase; }
   .ranges > button { flex: 1 1 auto; font-size: 13.5px; }
 }
-.part-head { margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.part-head { display: flex; align-items: center; gap: 7px; margin: 14px 0 4px; font-size: 14px; font-weight: 700; color: color-mix(in srgb, var(--cat, var(--muted)) 75%, var(--ink)); }
+.part-head::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--cat, var(--muted)); }
+.day-part > .regulars { border-left: 4px solid var(--cat, var(--line)); padding-left: 10px; }
+.day-part > .regulars[open] { border-left: 0; padding-left: 0; }
+.day-part > .regulars[open] > summary { padding-left: 18px; }
+.day + .day { margin-top: 26px; }
 .regulars { border-bottom: 1px solid var(--line); }
 .regulars > summary { display: flex; gap: 10px; align-items: baseline; padding: 11px 4px; cursor: pointer; font-size: 14px; list-style: none; }
 .regulars > summary::-webkit-details-marker { display: none; }

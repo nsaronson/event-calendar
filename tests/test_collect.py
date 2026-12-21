@@ -40,7 +40,7 @@ class CategoryTest(unittest.TestCase):
 
     def test_groups(self):
         from social_calendar.collect import category_list
-        self.assertEqual([c["group"] for c in category_list(self.config).values()], ["Listen"] * 2 + ["Watch"] * 3 + ["Play"] * 2 + ["Explore"] * 2)
+        self.assertEqual([c["group"] for c in category_list(self.config).values()], ["Play"] * 2 + ["Listen"] * 2 + ["Watch"] * 3 + ["Explore"] * 2)
 
     def test_override(self):
         self.check("other", "The Jokers of Magic", "comedy comedy comedy")
