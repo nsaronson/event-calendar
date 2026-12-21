@@ -156,6 +156,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-20 | Each day's group starts with 2 events and "Show N more", replacing the folded trivia/film/weekly lines; Goofs and anything picked out always show | Asked for; every group can be glanced at, with one kind of folding |
 | 2026-12-20 | iPhone shortcut: a screenshot's words open the site as `/#post=…`, which fills in the add form; the part after # never reaches a server in the address, and nothing is saved until checked | Instagram's share menu passes only a link, and captions can't be copied in its app |
 | 2026-12-20 | Each category has a small icon beside its name; on phones the venue has its own line | Long names were cut off |
+| 2026-12-20 | GitHub publishes every push to main once the tests pass (`AWS_ROLE_ARN` is set) | No more publishing by hand |
 
 ## Open questions
 
