@@ -50,7 +50,8 @@ for 10 minutes, so they can be that far behind a sync.
   is only requested once Map is opened; MapLibre, which draws it, is in `site/vendor/`.
 - **Tabs**: All (every upcoming event, with a 2-week strip to jump to a day),
   For you (new this week, then suggestions), Saved (going, starred, favorites,
-  been to) and Sources.
+  been to), Sources and Suggest (anyone can leave a suggestion or a note; the owner
+  reads them in the Dashboard).
 - **Filter bar**: Category, Time (when it starts), Where (cities and
   neighborhoods, plus distance from home).
   Each button shows its current value. Every tab keeps its own filters and search.

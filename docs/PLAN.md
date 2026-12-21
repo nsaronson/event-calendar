@@ -171,6 +171,8 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-21 | Each day is one card holding its events; Saved is a tab again (the title stacks on phones to make room) | Asked for |
 | 2026-12-21 | Library events are all Community, except film screenings | Asked for: chess, knitting and embroidery there aren't Games & Socials |
 | 2026-12-21 | Craft nights and clubs (fiber arts, collage, drawing, Aeronaut's Fermentation Club, run clubs) are Community everywhere, not Games & Socials | Asked for |
+| 2026-12-21 | A Suggest page anyone can use (a place, an event, something wrong, a note); it points out what's already listed. Read at the top of the Dashboard, no emails. 40 a day and a hidden field against robots; no IP addresses kept (`_inbox` in the flags table) | Asked for |
+| 2026-12-21 | The welcome is a note from Nathan, "Curated with love" | Worded together |
 
 ## Open questions
 

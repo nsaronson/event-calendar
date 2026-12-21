@@ -15,6 +15,7 @@
     <button data-view="foryou" class="mine-only">For you</button>
     <button data-view="mine" class="mine-only">Saved</button>
     <button data-view="venues">Sources</button>
+    <button data-view="suggest">Suggest</button>
   </nav>
   <div class="hide-menu account guest-only" id="signin">
     <button type="button" class="small-button menu-toggle" id="signinButton" aria-haspopup="dialog" aria-expanded="false">Sign in</button>
@@ -31,6 +32,7 @@
       <button type="button" role="menuitem" id="openPost" class="admin-only"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>Add an event</button>
       <button type="button" role="menuitem" id="homeButton"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3"/><path d="M4 16.500c.6-3 3-4.500 6-4.500s5.400 1.500 6 4.500"/></svg>Profile</button>
       <button type="button" role="menuitem" id="openAdmin" class="admin-only"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16.500V11M10 16.500v-13M16 16.500V8"/></svg>Dashboard<span id="askCount" class="ask-count" hidden></span></button>
+      <button type="button" role="menuitem" id="openSuggest"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.500 4.500h13v9H9l-4 3v-3H3.500z"/></svg>Suggest</button>
       <button type="button" role="menuitem" id="signOutMenu"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 3.500H4.500v13H8M12 6.500l3.500 3.500-3.500 3.500M15 10H8"/></svg>Sign out</button>
     </div>
   </div>
@@ -117,6 +119,30 @@
       </div>
     </div>
   </section>
+  <section id="suggestView" class="suggest" aria-labelledby="suggestTitle" hidden>
+    <form id="suggestForm">
+      <h2 id="suggestTitle">Think I'm missing something?</h2>
+      <p id="suggestLead">Tell me about a place I should add, an event I missed, or anything that looks wrong. I read all of these.</p>
+      <div class="seg" id="suggestKind" role="group" aria-label="What's this about?">
+        <button type="button" data-v="venue">A place</button><button type="button" data-v="event">An event</button><button type="button" data-v="fix">Something's wrong</button><button type="button" data-v="hello">Just a note</button>
+      </div>
+      <div class="fields">
+        <label id="suggestNameField"><span id="suggestNameLabel"></span> <input id="suggestName" type="text" maxlength="120" autocomplete="off"></label>
+        <div id="suggestKnown" class="suggest-known" role="status" hidden></div>
+        <label id="suggestLinkField">Website or link, if you have it <input id="suggestLink" type="text" inputmode="url" maxlength="500" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <label><span id="suggestNoteLabel"></span> <textarea id="suggestNote" rows="4" maxlength="2000"></textarea></label>
+        <label>Your name or email, if you'd like a reply <input id="suggestContact" type="text" maxlength="200" autocomplete="email" autocapitalize="off"></label>
+        <label class="suggest-trap" aria-hidden="true">Company <input id="suggestCompany" type="text" tabindex="-1" autocomplete="off"></label>
+      </div>
+      <p id="suggestMessage" class="suggest-message" role="alert" hidden></p>
+      <button type="submit" class="suggest-send" id="suggestSend">Send to Nathan</button>
+    </form>
+    <div id="suggestThanks" class="suggest-thanks" hidden>
+      <h2 tabindex="-1" id="suggestThanksTitle">Got it, thank you!</h2>
+      <p>I'll take a look.</p>
+      <div class="buttons"><button type="button" class="primary" id="suggestDone">Back to events</button><button type="button" id="suggestAgain">Send another</button></div>
+    </div>
+  </section>
   <p id="status" class="status" hidden></p>
   <section id="mapView" class="map-view" aria-label="Map of events" hidden>
     <p id="mapWords" class="map-note" role="status" hidden></p>
@@ -137,19 +163,21 @@
 </dialog>
 
 <dialog id="welcome" class="home-dialog welcome" aria-labelledby="welcomeTitle">
-  <h2 id="welcomeTitle" class="dialog-title">Go do something tonight</h2>
-  <p>Live music, trivia, comedy, film, theater and more around Boston, Cambridge and Somerville, in one list. Updated every morning.</p>
+  <h2 id="welcomeTitle" class="dialog-title">Go do something tonight!</h2>
+  <p>Trivia, comedy, drag bingo, and weird little films: there's a lot going on around here. I picked my favorite spots around Boston, Cambridge and Somerville and put all their events in one place.</p>
   <ul>
-    <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.500h13v11h-13zM3.500 9h13M7 3v4M13 3v4"/></svg><span><b>Pick a time.</b> Tonight, this weekend or any date.</span></li>
-    <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14l-5.500 6.500V16l-3 1.500v-6z"/></svg><span><b>Narrow it down</b> by category, start time and neighborhood.</span></li>
-    <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14v2.500a1.500 1.500 0 0 0 0 3V14H3v-2.500a1.500 1.500 0 0 0 0-3zM12 6v8"/></svg><span><b>Tap an event</b> for details, directions, your calendar, or a link to send a friend.</span></li>
-    <li class="mine-only"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l2.200 4.500 4.900.7-3.600 3.500.9 4.900-4.400-2.300-4.400 2.300.9-4.900L2.900 8.200l4.900-.7z"/></svg><span><b>Star a show</b> to save it. <b>Favorite a venue</b> and its shows turn up in For you.</span></li>
+    <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.500h13v11h-13zM3.500 9h13M7 3v4M13 3v4"/></svg><span><b>Pick a night.</b> Tonight's a good one.</span></li>
+    <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14l-5.500 6.500V16l-3 1.500v-6z"/></svg><span><b>Find your thing.</b> Filter by category, time or neighborhood.</span></li>
+    <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14v2.500a1.500 1.500 0 0 0 0 3V14H3v-2.500a1.500 1.500 0 0 0 0-3zM12 6v8"/></svg><span><b>Tap what looks fun.</b> Get directions, add it to your calendar, or send it to a friend.</span></li>
+    <li class="mine-only"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l2.200 4.500 4.900.7-3.600 3.500.9 4.900-4.400-2.300-4.400 2.300.9-4.900L2.900 8.200l4.900-.7z"/></svg><span><b>Star the good ones,</b> and favorite the places you love.</span></li>
   </ul>
-  <p class="hint guest-only">Have an account? Sign in to star shows and favorite venues.</p>
+  <p>New events show up every morning. Think I'm missing something? <button type="button" class="inline-link" id="welcomeSuggest">Leave me a suggestion</button>.</p>
+  <p class="signed">Curated with love,<br>Nathan</p>
   <div class="buttons">
-    <button type="button" class="primary" id="welcomeTonight">See what's on tonight</button>
-    <button type="button" id="welcomeAll">Browse everything</button>
+    <button type="button" class="primary" id="welcomeTonight">What's on tonight?</button>
+    <button type="button" id="welcomeAll">Let me browse</button>
   </div>
+  <p class="hint guest-only">Have an account? Sign in to star your favorites.</p>
 </dialog>
 
 <dialog id="homeDialog" class="home-dialog" aria-labelledby="profileTitle">
@@ -275,7 +303,7 @@
     <button type="button" data-v="overview">Overview</button><button type="button" data-v="hand">Added by hand</button><button type="button" data-v="health">Status</button><button type="button" data-v="reminders">Reminders <span class="fold-count" id="reminderCount"></span></button>
   </nav>
   <div class="dash-body" id="dashBody">
-    <section data-panel="overview" aria-label="Overview"><div id="lastRun"></div></section>
+    <section data-panel="overview" aria-label="Overview"><div id="inbox"></div><div id="lastRun"></div></section>
     <section id="handPanel" data-panel="hand" aria-label="Added by hand" hidden></section>
     <section data-panel="health" aria-label="Status of each source" hidden>
       <h3 class="dash-h">Add a web page</h3>

@@ -85,10 +85,30 @@ class ApiTest(unittest.TestCase):
                                  ("POST", "/api/public/events"), ("DELETE", "/api/sources/x")):
                 self.assertEqual(api.route(method, path, {}, "{}", events=self.events, flags=self.flags)["statusCode"], 401, path)
 
+    def test_anyone_can_leave_a_suggestion_but_only_the_owner_reads_them(self):
+        from social_calendar import inbox
+        with patch.dict(os.environ, {"AWS_LAMBDA_FUNCTION_NAME": "x", "ALLOWED_EMAILS": "me@example.com"}):
+            os.environ.pop("DEV_USER", None)
+            leave = lambda **said: self.call("POST", "/api/suggest", said)[0]
+            self.assertEqual(leave(kind="venue", name="  The   Den ", link="theden.example/shows", note="Good jazz", contact="a@b.example"), 200)
+            self.assertEqual(leave(kind="<b>", note="Hi\x00 there", link="javascript:alert(1)"), 200)
+            self.assertEqual([leave(kind="venue", name=" "), leave(note="x" * 2001), leave(name=["x"])], [400, 400, 400])
+            self.assertEqual(leave(name="Buy now", company="Spam Inc"), 200)  # looks fine to the robot, isn't kept
+            for method, path in (("GET", "/api/sources"), ("DELETE", "/api/suggest/20261221000000-0a0a0a0a")):
+                self.assertEqual(self.call(method, path)[0], 401)
+        note, den = inbox.listing(self.flags) if inbox.listing(self.flags)[0]["kind"] == "hello" else inbox.listing(self.flags)[::-1]
+        self.assertEqual([den[k] for k in ("kind", "name", "link", "note", "contact")], ["venue", "The Den", "https://theden.example/shows", "Good jazz", "a@b.example"])
+        self.assertEqual((note["kind"], note["note"], "link" in note), ("hello", "Hi there\njavascript:alert(1)", False))
+        self.assertEqual(self.call("GET", "/api/events")[1]["ask"] - 2, sum(h["ask"] for h in self.call("GET", "/api/sources")[1]["hand"]))
+        self.assertEqual(self.call("DELETE", f"/api/suggest/{den['id']}")[0], 200)
+        self.assertEqual([m["id"] for m in self.call("GET", "/api/sources")[1]["inbox"]], [note["id"]])
+        with patch.object(inbox, "A_DAY", 1):
+            self.assertEqual(self.call("POST", "/api/suggest", {"note": "One too many"})[0], 429)
+
     def test_admin_is_the_owners_alone(self):
         from social_calendar import health
         health.record_run(self.flags, datetime.now(timezone.utc), {"problems": [], "updated": "1 source"})
-        everything = (("GET", "/api/admin"), ("POST", "/api/admin/clear-new"), ("POST", "/api/posts"), ("POST", "/api/tag"), ("POST", "/api/once"), ("DELETE", "/api/once/20261220-0a0a0a0a"), ("GET", "/api/sources"), ("POST", "/api/sources"), ("POST", "/api/sources/check"),
+        everything = (("DELETE", "/api/suggest/20261221000000-0a0a0a0a"), ("GET", "/api/admin"), ("POST", "/api/admin/clear-new"), ("POST", "/api/posts"), ("POST", "/api/tag"), ("POST", "/api/once"), ("DELETE", "/api/once/20261220-0a0a0a0a"), ("GET", "/api/sources"), ("POST", "/api/sources"), ("POST", "/api/sources/check"),
                       ("POST", "/api/reminders"), ("DELETE", "/api/sources/reminder:x"),
                       ("PUT", "/api/hand/druid"), ("DELETE", "/api/hand/druid"), ("POST", "/api/hand/druid/reset"), ("POST", "/api/hand/druid/still-on"))
         with patch.dict("os.environ", {"ADMIN_EMAILS": "owner@example.com"}):

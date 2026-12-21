@@ -4,6 +4,8 @@ GET  /api/config          sign-in settings (no sign-in needed)
 POST /api/session         swap a Google sign-in (1 hour) for our own 30-day login
 GET  /api/feed/<t>.ics    my starred and going events as a calendar feed (the link is the key)
 GET  /api/public/events   upcoming events, for anyone (no sign-in needed)
+POST /api/suggest         leave a suggestion or a note (no sign-in needed); the owner
+                          reads them in GET /api/sources, and DELETE /api/suggest/<id>
 GET  /api/events          upcoming events, my flags and settings
 GET  /api/admin           the last sync's summary, and how each source did (owner only,
                           like everything under /api/sources and /api/reminders)
@@ -40,7 +42,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import auth, health, http, ics, posts, tags
+from . import auth, health, http, ics, inbox, posts, tags
 from .auth import AuthError
 from . import added
 from .collect import categorise, category_list, load_config as read_config, run_source
@@ -174,6 +176,18 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
     if method == "GET" and path == "/api/public/events":
         return public_events(events)
     flags = flags or get_flags()
+    if method == "POST" and path == "/api/suggest":
+        try:
+            data = json.loads(body or "{}") if len(body) < 12_000 else None
+            if not isinstance(data, dict):
+                raise ValueError("that's too long")
+            inbox.add(flags, data, datetime.now(timezone.utc))
+        except inbox.Full:
+            return reply(429, {"error": "The suggestion box is full for today. Please try again tomorrow."})
+        except ValueError as error:
+            return reply(400, {"error": str(error) if not isinstance(error, json.JSONDecodeError) else "expected a JSON object"})
+        return reply(200, {"thanks": True})
+
     found = re.fullmatch(r"/api/feed/(f1\.[A-Za-z0-9_-]+\.\d+\.[A-Za-z0-9_-]+)\.ics", path)
     if method == "GET" and found:
         return calendar_feed(found.group(1), events, flags)
@@ -203,10 +217,10 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
         profile, mine = split_profile(flags.for_user(user))
         hand = added.hand_events(flags, load_config()) if is_admin(user) else []
         return reply(200, {"user": user, "admin": is_admin(user), "flags": mine, **settings(profile, user), **listing(events, mine),
-                           **({"hand": [h["key"] for h in hand], "ask": sum(h["ask"] for h in hand),
+                           **({"hand": [h["key"] for h in hand], "ask": sum(h["ask"] for h in hand) + len(inbox.listing(flags)),
                               "once": [o["event"] for o in posts.listing(flags)]} if is_admin(user) else {})})
 
-    if path in ("/api/admin", "/api/admin/clear-new", "/api/sources") or path.startswith(("/api/sources/", "/api/reminders", "/api/hand/", "/api/posts", "/api/once", "/api/tag")):
+    if path in ("/api/admin", "/api/admin/clear-new", "/api/sources") or path.startswith(("/api/sources/", "/api/reminders", "/api/hand/", "/api/posts", "/api/once", "/api/tag", "/api/suggest/")):
         if not is_admin(user):
             return reply(403, {"error": "only the calendar's owner can do this"})
         if method == "POST" and path == "/api/admin/clear-new":
@@ -341,7 +355,7 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
     if method == "GET" and path == "/api/sources":
         categories = [{"key": k, "name": c["name"], "group": c["group"]} for k, c in category_list(config).items()]
         return reply(200, {**added.listing(flags), "hand": added.hand_events(flags, config),
-                           "once": posts.listing(flags), "categories": categories})
+                           "once": posts.listing(flags), "categories": categories, "inbox": inbox.listing(flags)})
 
     def already(*urls) -> str | None:
         """The source that already reads one of these addresses, if any."""
@@ -487,6 +501,11 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
             result = SourceResult(key, events=[])
         save(events, config, [result], now, only={key})
         return reply(200, {"collected": sum(e.timed for e in result.events), "error": ""})
+
+    found = re.fullmatch(r"/api/suggest/(\d{14}-[0-9a-f]{8})", path)
+    if method == "DELETE" and found:
+        flags.put(inbox.INBOX, found.group(1), None)
+        return reply(200, {"removed": found.group(1)})
 
     found = re.fullmatch(r"/api/sources/((?:source|reminder):[a-z0-9-]+)", path)
     if method == "DELETE" and found:
