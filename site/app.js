@@ -682,6 +682,7 @@ async function load() {
 
 // Star, Going or Hide on one event: shown at once, undone if it can't be saved.
 async function setFlag(id, change) {
+  if ((change.star || change.going) && state.flags[id]?.hide) change = { ...change, hide: false }; // keeping it unhides it
   const before = state.flags[id];
   state.flags[id] = { ...(before || {}), ...change };
   render();
@@ -977,7 +978,10 @@ function pickArea(key, act) {
   }
 }
 
+// Starred or Going: never hidden, even along with its venue or series.
+const isKept = (e) => Boolean(state.flags[e.id]?.star || state.flags[e.id]?.going);
 function isHidden(e) {
+  if (isKept(e)) return false;
   const flag = state.flags[e.id] || {};
   return Boolean(flag.hide) || state.hiddenVenues.has(venueName(e)) || state.hiddenSeries.has(seriesKey(e));
 }
@@ -1311,7 +1315,7 @@ function row(group, more) {
   const buttons = el("div", "row-buttons mine-only");
   buttons.append(star);
   r.append(whenCell(group), cat, what, areaCol, buttons);
-  if (signedIn() && state.tab !== "mine") {
+  if (signedIn() && state.tab !== "mine" && !group.some(isKept)) {
     const hide = el("button", "icon hide-row", hidden ? "↺" : "✕");
     hide.type = "button";
     hide.title = hidden ? "Unhide" : "Hide";
@@ -1694,8 +1698,8 @@ function favMenu(e, series) {
 function hideMenu(e, flag, series) {
   const venue = venueName(e), key = seriesKey(e);
   const seriesOff = state.hiddenSeries.has(key), venueOff = state.hiddenVenues.has(venue);
-  const { menu, choice } = dropdown(flag.hide || seriesOff || venueOff ? "Hidden" : "Hide", flag.hide || seriesOff || venueOff);
-  choice(flag.hide ? "Unhide this event" : "Hide this event", () => {
+  const { menu, choice } = dropdown(isHidden(e) ? "Hidden" : "Hide", isHidden(e));
+  if (!isKept(e)) choice(flag.hide ? "Unhide this event" : "Hide this event", () => {
     const hiding = !flag.hide;
     setFlag(e.id, { hide: hiding });
     toast(hiding && e.title, () => setFlag(e.id, { hide: false }));
@@ -2578,7 +2582,7 @@ function favoriteLists() {
 }
 
 function hiddenLists() {
-  const single = state.events.filter((e) => state.flags[e.id]?.hide);
+  const single = state.events.filter((e) => state.flags[e.id]?.hide && !isKept(e));
   return [
     withFoldAll(el("p", "venues-note", "These stay out of every list and the map. ")),
     choiceList("Venues", "None. Hide a venue from its row in Venues, or from one of its events.", nameRows("venue", state.hiddenVenues, "Unhide", toggleHidden), "hidden|venues"),

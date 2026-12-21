@@ -83,6 +83,7 @@ for 10 minutes, so they can be that far behind a sync.
   `scripts/build_areas.py`.
 - **Star and hide from the list**: ☆ and ✕ on each row, or swipe a row left to hide
   it. The message that follows has Undo, and "Hide every date" for repeating events.
+  Starred and Going events can't be hidden, and stay when their venue or series is.
 - **Favorites**: open an event → Favorite for its show or venue, or ♡ a venue
   under Somewhere. They're listed in Saved, and under Somewhere to remove.
 - **Stays signed in** for 30 days after one Google sign-in. Profile menu → Sign out.

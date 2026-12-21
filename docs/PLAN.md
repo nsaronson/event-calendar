@@ -178,6 +178,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-21 | Header: the green Go icon, then Do Smth, Say Smth (was Suggest), Somewhere (was Sources) and Saved; browser title Go Do Smth. Addresses #somewhere and #say-smth, old ones still work. The welcome note reworded together | The icon and first tab read "Go Do Smth", like the address |
 | 2026-12-21 | Favorites are only what you favorite on the site; the list in config.toml is gone | It marked Aeronaut, Satellite and Winter Hill as favorites, with no way to undo it on the site |
 | 2026-12-21 | Hide from the list: ✕ on each row, or swipe left; one date at a time, with "Hide every date" offered after | Asked for |
+| 2026-12-21 | Starred and Going events can't be hidden, and stay when their venue or series is hidden | A star means you want to see it |
 
 ## Open questions
 
