@@ -30,7 +30,7 @@ Edit `config.toml`, then:
 
 ## Who sees what
 Anyone can browse the events (All and Venues, with search and filters). Stars,
-Going, For you, Saved, hidden things, distance and Profile need a
+Going, Saved, hidden things, distance and Profile need a
 sign-in, and only the accounts in `SIGNIN_EMAILS` can sign in. Visitors get a separate
 list (`/api/public/events`) that never reads personal data; CloudFront keeps a copy
 for 10 minutes, so they can be that far behind a sync.
@@ -49,7 +49,7 @@ for 10 minutes, so they can be that far behind a sync.
   comes from [OpenFreeMap](https://openfreemap.org) (free, no key, OpenStreetMap data) and
   is only requested once Map is opened; MapLibre, which draws it, is in `site/vendor/`.
 - **Tabs**: All (every upcoming event, with a 2-week strip to jump to a day),
-  For you (new this week, then suggestions), Saved (going, starred, favorites,
+  Saved (going, starred, favorites,
   been to), Sources and Suggest (anyone can leave a suggestion or a note; the owner
   reads them in the Dashboard).
 - **Filter bar**: Category, Time (when it starts), Where (cities and
@@ -90,7 +90,7 @@ for 10 minutes, so they can be that far behind a sync.
 - **Change emails**: if something you starred or are going to changes time,
   is renamed, moves or disappears from the venue's listing, you get one email
   listing the changes. Off switch in Profile.
-- **For you**: suggestions from what you've starred and gone to (more dates of
+- **For you** (set aside for now; the code is still there): suggestions from what you've starred and gone to (more dates of
   the same show, the same performer, venues you like).
 - **Dashboard** (profile menu, owner only: the `ALERT_EMAIL` account): the last update's
   summary, reminders, adding sources, and source health: when each source last worked and how many

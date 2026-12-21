@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>Go Do Something</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="guest">
@@ -12,11 +15,11 @@
   <h1>Go Do <span>Something</span></h1>
   <nav class="tabs" id="views" aria-label="Views">
     <button data-view="all" class="on">All</button>
-    <button data-view="foryou" class="mine-only">For you</button>
     <button data-view="mine" class="mine-only">Saved</button>
     <button data-view="venues">Sources</button>
     <button data-view="suggest">Suggest</button>
   </nav>
+  <button type="button" class="how-button guest-only" id="howItWorks" aria-label="How this works"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M8 8.200a2 2 0 1 1 2.800 1.900c-.6.300-.8.700-.8 1.400M10 13.800v.1"/></svg><span>How this works</span></button>
   <div class="hide-menu account guest-only" id="signin">
     <button type="button" class="small-button menu-toggle" id="signinButton" aria-haspopup="dialog" aria-expanded="false">Sign in</button>
     <div class="menu-list right signin-panel" role="dialog" aria-label="Sign in" hidden>
@@ -32,7 +35,7 @@
       <button type="button" role="menuitem" id="openPost" class="admin-only"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>Add an event</button>
       <button type="button" role="menuitem" id="homeButton"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3"/><path d="M4 16.500c.6-3 3-4.500 6-4.500s5.400 1.500 6 4.500"/></svg>Profile</button>
       <button type="button" role="menuitem" id="openAdmin" class="admin-only"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16.500V11M10 16.500v-13M16 16.500V8"/></svg>Dashboard<span id="askCount" class="ask-count" hidden></span></button>
-      <button type="button" role="menuitem" id="openSuggest"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.500 4.500h13v9H9l-4 3v-3H3.500z"/></svg>Suggest</button>
+      <button type="button" role="menuitem" id="howMenu"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M8 8.200a2 2 0 1 1 2.800 1.900c-.6.300-.8.700-.8 1.400M10 13.800v.1"/></svg>How this works</button>
       <button type="button" role="menuitem" id="signOutMenu"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 3.500H4.500v13H8M12 6.500l3.500 3.500-3.500 3.500M15 10H8"/></svg>Sign out</button>
     </div>
   </div>
@@ -41,13 +44,13 @@
 <header class="top" id="top">
   <div class="controls">
   <div class="ranges" id="ranges" role="group" aria-label="Dates to show">
-    <button type="button" data-v="upcoming" title="The next 14 days">Upcoming</button><button type="button" data-v="tonight">Tonight</button>
-    <button type="button" data-v="weekend"><span class="wide-word">This </span><span class="cap">weekend</span></button><button type="button" data-v="later">Later</button>
+    <button type="button" data-v="upcoming" title="The next 14 days">Upcoming</button>
     <button type="button" id="pickDates" aria-haspopup="dialog" aria-expanded="false" aria-controls="popDates"><span id="pickedDates">Pick dates</span></button>
     <div class="pop" id="popDates" role="dialog" aria-label="Pick dates" hidden>
       <div class="seg" id="dateSeg">
-        <button type="button" data-v="today">Today</button><button type="button" data-v="tomorrow">Tomorrow</button><button type="button" data-v="30">Next 30 days</button>
-        <button type="button" data-v="weeknights">Weeknights</button><button type="button" data-v="weekends">Fri–Sun</button><button type="button" data-v="">Any date</button>
+        <button type="button" data-v="tonight">Tonight</button><button type="button" data-v="today">Today</button><button type="button" data-v="tomorrow">Tomorrow</button><button type="button" data-v="weekend">This weekend</button>
+        <button type="button" data-v="weeknights">Weeknights</button><button type="button" data-v="weekends">Fri–Sun</button><button type="button" data-v="30">Next 30 days</button>
+        <button type="button" data-v="later">After two weeks</button><button type="button" data-v="">Any date</button>
       </div>
       <div class="range" id="dateRange">
         <label>From <input type="date" id="dateFrom"></label> <label>To <input type="date" id="dateTo"></label>
@@ -156,7 +159,7 @@
   </div>
 </main>
 <div id="toast" class="toast" role="status" hidden><span id="toastText"></span> <button type="button" id="toastUndo">Undo</button></div>
-<footer class="site-foot"><button type="button" id="howItWorks">How this works</button> · <a href="privacy.html">Privacy policy</a></footer>
+<footer class="site-foot"><a href="privacy.html">Privacy policy</a></footer>
 
 <dialog id="detail" class="sheet detail-sheet" aria-label="Event details">
   <div id="detailBody"></div>

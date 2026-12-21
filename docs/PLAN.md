@@ -173,6 +173,8 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-21 | Craft nights and clubs (fiber arts, collage, drawing, Aeronaut's Fermentation Club, run clubs) are Community everywhere, not Games & Socials | Asked for |
 | 2026-12-21 | A Suggest page anyone can use (a place, an event, something wrong, a note); it points out what's already listed. Read at the top of the Dashboard, no emails. 40 a day and a hidden field against robots; no IP addresses kept (`_inbox` in the flags table) | Asked for |
 | 2026-12-21 | The welcome is a note from Nathan, "Curated with love" | Worded together |
+| 2026-12-21 | Dates: just Upcoming and Pick dates (Tonight and This weekend are at the top of its menu); the day strip shows a week, then Later | The strip already covers most shortcuts |
+| 2026-12-21 | For you set aside, code kept; Saved uses the same folding day cards; How this works moves to the header; a green Go icon | Asked for |
 
 ## Open questions
 

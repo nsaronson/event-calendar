@@ -30,7 +30,7 @@ const state = {
   expanded: new Set(), detail: null, historyLoaded: false, mineShowsPast: false,
   home: null, maxMiles: 0,
   date: "upcoming", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260, // All opens on the next 14 days
-  openParts: new Set(), closedParts: new Set(), closedDays: new Set(), laterWeekly: false,
+  openParts: new Set(), closedParts: new Set(), closedDays: new Set(), closedBlocks: new Set(), longWeek: false, laterWeekly: false,
   areas: new Set(), notAreas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
   venuesBy: localStorage.getItem("venuesBy") === "area" ? "area" : "type", openCities: new Set(),
   prefs: "venues", venueSearch: "", venueType: "", venueArea: "", // the Sources tab, apart from the filters
@@ -799,7 +799,7 @@ const EVENING = 17 * 60; // 5 PM
 // The row at the top of All is the only place to choose dates. Its own choices,
 // then the ones under Pick dates; each says how it reads after a count.
 const RANGES = { upcoming: "in the next 14 days", tonight: "tonight", weekend: "this weekend", later: "after the next 14 days" };
-const PICKED = { today: ["Today", "today"], tomorrow: ["Tomorrow", "tomorrow"], 30: ["Next 30 days", "in the next 30 days"],
+const PICKED = { tonight: ["Tonight"], weekend: ["This weekend"], later: ["After two weeks"], today: ["Today", "today"], tomorrow: ["Tomorrow", "tomorrow"], 30: ["Next 30 days", "in the next 30 days"],
   weeknights: ["Weeknights", "on weeknights"], weekends: ["Fri–Sun", "on Fridays to Sundays"], "": ["Any date", "on any date"] };
 function pickedDates() {
   const { dateFrom: from, dateTo: to } = state;
@@ -1350,17 +1350,17 @@ function partHead(key, name, count, body) {
 }
 
 // "▾ Tomorrow Monday, Dec 21 · 45": tap to fold the whole day away.
-function dayFold(section, body, day, label, count) {
+function dayFold(section, body, key, day, label, count) {
   const b = el("button", "day-fold");
   b.type = "button";
   b.append(...label, el("span", "day-count", String(count)));
   const show = () => {
-    body.hidden = state.closedDays.has(day);
+    body.hidden = state.closedDays.has(key);
     section.classList.toggle("is-closed", body.hidden);
     b.setAttribute("aria-expanded", String(!body.hidden));
   };
   b.onclick = () => {
-    body.hidden ? state.closedDays.delete(day) : state.closedDays.add(day);
+    body.hidden ? state.closedDays.delete(key) : state.closedDays.add(key);
     show();
     // Folded from partway down the day: stay at its heading, not in a later day.
     const above = section.getBoundingClientRect().top - $("top").offsetHeight;
@@ -1370,7 +1370,7 @@ function dayFold(section, body, day, label, count) {
   return b;
 }
 
-function days(items, { more, reverse = false, anchor = false, grouped = false, fold = false } = {}) {
+function days(items, { more, reverse = false, anchor = false, grouped = false, fold = false, cards = "" } = {}) {
   const t = today();
   const byDay = new Map();
   for (const e of items) {
@@ -1392,7 +1392,7 @@ function days(items, { more, reverse = false, anchor = false, grouped = false, f
     label.push(el("span", "day-long", long));
     const groups = [...byDay.get(day).values()], body = el("div", "day-body");
     body.append(...(grouped ? dayParts(day, groups, fold, more) : groups.map((group) => row(group, more))));
-    if (anchor) head.append(dayFold(section, body, day, label, groups.length));
+    if (anchor || cards) head.append(dayFold(section, body, `${cards}${day}`, day, label, groups.length));
     else head.append(...label);
     section.append(head, body);
     return section;
@@ -1401,12 +1401,23 @@ function days(items, { more, reverse = false, anchor = false, grouped = false, f
 
 function block(title, note, items, options = {}) {
   const wrap = el("section", "block");
-  const head = el("h2", "block-head", title);
-  if (items.length) head.append(el("span", "block-count", String(items.length)));
+  const head = el("h2", "block-head", options.cards && items.length ? undefined : title);
+  if (items.length && !options.cards) head.append(el("span", "block-count", String(items.length)));
   wrap.append(head);
   if (!items.length) { wrap.append(el("p", "block-empty", note)); return wrap; }
   const { items: kept, more } = options.collapse ? collapse(items) : { items, more: new Map() };
-  wrap.append(...days(kept, { more, reverse: options.reverse }));
+  const inside = days(kept, { more, reverse: options.reverse, cards: options.cards ? `${title}|` : "" });
+  if (!options.cards) { wrap.append(...inside); return wrap; }
+  // On Saved, the heading folds the whole block, as on Sources.
+  const body = el("div"), b = el("button", "block-fold");
+  b.type = "button";
+  b.append(el("span", "", title), el("span", "block-count", String(items.length)));
+  const show = () => { body.hidden = state.closedBlocks.has(title); b.setAttribute("aria-expanded", String(!body.hidden)); };
+  b.onclick = () => { body.hidden ? state.closedBlocks.delete(title) : state.closedBlocks.add(title); show(); };
+  show();
+  head.append(b);
+  body.append(...inside);
+  wrap.append(body);
   return wrap;
 }
 
@@ -1702,7 +1713,7 @@ function buildWeek() {
   const present = new Set([...document.querySelectorAll("#list .day[data-day]")].map((s) => s.dataset.day));
   const t = today();
   const buttons = [];
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < (state.longWeek ? 14 : 7); i++) {
     const day = addDays(t, i);
     const d = new Date(day + "T12:00:00Z");
     const b = el("button", "wk" + (present.has(day) ? "" : " empty"));
@@ -1714,6 +1725,17 @@ function buildWeek() {
     b.onclick = () => jumpTo(day);
     buttons.push(b);
   }
+  // "Later ›": first the second week, then everything after it.
+  const later = el("button", "wk wk-later", "Later ›");
+  later.type = "button";
+  later.setAttribute("aria-label", state.longWeek ? "Events after two weeks" : "Show the second week");
+  later.onclick = () => {
+    if (state.longWeek) { setRange("later"); return; }
+    state.longWeek = true;
+    buildWeek();
+    jumpTo(addDays(today(), 7));
+  };
+  buttons.push(later);
   $("week").replaceChildren(...buttons);
   markWeek();
 }
@@ -1734,12 +1756,14 @@ function markWeek() {
   for (const s of document.querySelectorAll("#list .day[data-day]")) {
     if (s.getBoundingClientRect().top <= line) current = s.dataset.day; else break;
   }
+  if (!state.longWeek && current > addDays(today(), 6)) { state.longWeek = true; buildWeek(); return; } // scrolled into the second week
   for (const b of $("week").children) b.classList.toggle("on", b.dataset.day === current);
   const on = $("week").querySelector(".on");
   if (on) {
     const strip = $("week");
     const left = on.offsetLeft - strip.offsetLeft;
-    if (left < strip.scrollLeft || left + on.offsetWidth > strip.scrollLeft + strip.clientWidth) {
+    const nextWeek = [...strip.children].indexOf(on) >= 7 && strip.scrollLeft < strip.children[7].offsetLeft - strip.offsetLeft - 9; // show the second week whole
+    if (nextWeek || left < strip.scrollLeft || left + on.offsetWidth > strip.scrollLeft + strip.clientWidth) {
       strip.scrollTo({ left: left - 8, behavior: "smooth" });
     }
   }
@@ -1837,7 +1861,7 @@ function render() {
   // Near dates show everything on each day, so there's nothing to fold by series.
   $("repeats").hidden = state.tab !== "all" || state.display === "map" || nearDates();
   $("ranges").hidden = state.tab !== "all";
-  const picked = !(state.date in RANGES);
+  const picked = state.date !== "upcoming";
   for (const b of $("ranges").querySelectorAll(":scope > button")) {
     const on = b.id === "pickDates" ? picked : b.dataset.v === state.date;
     b.classList.toggle("on", on);
@@ -1913,12 +1937,12 @@ function render() {
     const favs = shown.filter((e) => isFavorite(e) && !flagOf(e).star && !flagOf(e).going);
     const past = state.history.filter((e) => passesFilters(e, { history: true }));
     content = [
-      block("Going", "Open an event and tap Going.", going),
-      block("Starred", "Tap ☆ on an event to keep it here.", starred),
-      block("Favorites", "Open an event and use Favorite for a show or venue, or ♡ a venue in Sources.", favs, { collapse: true }),
+      block("Going", "Open an event and tap Going.", going, { cards: true }),
+      block("Starred", "Tap ☆ on an event to keep it here.", starred, { cards: true }),
+      block("Favorites", "Open an event and use Favorite for a show or venue, or ♡ a venue in Sources.", favs, { collapse: true, cards: true }),
     ];
     state.mineShowsPast = true;
-    content.push(block("Been to", "Events you marked Going show up here afterwards.", past, { reverse: true }));
+    content.push(block("Been to", "Events you marked Going show up here afterwards.", past, { reverse: true, cards: true }));
     state.mineShowsPast = false;
     setStatus("");
   }
@@ -2476,7 +2500,7 @@ function withFoldAll(line) { line.append(foldAllButton()); return line; }
 
 function favoriteLists() {
   return [
-    withFoldAll(el("p", "venues-note", "Favorites are listed in Saved, and they shape For you. ")),
+    withFoldAll(el("p", "venues-note", "Favorites are listed in Saved, and come first on each day. ")),
     choiceList("Venues", "None yet. Use ♡ Favorite on a venue, or on one of its events.", nameRows("venue", state.favVenues, "Remove", toggleFavorite), "favorites|venues"),
     choiceList("Shows", "None yet. Open an event and favorite the show to follow all its dates.", nameRows("series", state.favSeries, "Remove", toggleFavorite), "favorites|shows"),
   ];
@@ -2928,7 +2952,6 @@ $("suggestForm").onsubmit = async (event) => {
 };
 $("suggestAgain").onclick = () => { resetSuggest(); $("suggestName").focus(); };
 $("suggestDone").onclick = async () => { resetSuggest(); await setTab("all"); window.scrollTo(0, 0); };
-$("openSuggest").onclick = async () => { await setTab("suggest"); window.scrollTo(0, 0); };
 
 // The owner's side, at the top of the Dashboard.
 function showInbox() {
@@ -2982,7 +3005,7 @@ function showWelcome() {
   $("welcomeTonight").focus();
 }
 $("welcomeSuggest").onclick = async () => { $("welcome").close(); await setTab("suggest"); window.scrollTo(0, 0); };
-$("howItWorks").onclick = showWelcome;
+$("howItWorks").onclick = $("howMenu").onclick = showWelcome;
 $("welcomeAll").onclick = () => $("welcome").close();
 $("welcomeTonight").onclick = async () => {
   $("welcome").close();
@@ -2999,7 +3022,9 @@ $("welcomeTonight").onclick = async () => {
 
 const typedIn = { handDialog: handChanged, onceDialog: onceChanged, postDialog: () => Boolean($("postText").value.trim()) };
 
-const PLACES = { all: "", foryou: "foryou", mine: "saved", venues: "sources", suggest: "suggest" };
+// For you ("foryou": new this week, then suggestions) is set aside for now. To bring
+// it back: its button in index.html, and foryou: "foryou" here.
+const PLACES = { all: "", mine: "saved", venues: "sources", suggest: "suggest" };
 const address = { timer: 0, returning: false, scroll: {}, open: [], asked: null };
 history.scrollRestoration = "manual";
 
