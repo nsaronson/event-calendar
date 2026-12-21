@@ -862,13 +862,7 @@ function buildAreas() {
     const names = [...hoods].sort();
     const picked = names.some((h) => state.areas.has(hoodKey(city, h)) || state.notAreas.has(hoodKey(city, h)));
     const open = state.openCities.has(city) || picked;
-    const more = el("button", "hood-toggle", `${open ? "▾" : "▸"} ${countText(names.length, "neighborhood")}`);
-    more.type = "button";
-    more.dataset.city = city;
-    more.disabled = picked; // stays open while something in it is picked
-    more.setAttribute("aria-expanded", String(open));
-    more.setAttribute("aria-label", `${city} neighborhoods`);
-    rows.push(more);
+    rows.push(insideToggle(city, open, picked, countText(names.length, "neighborhood"), `${city} neighborhoods`));
     if (open) {
       const box = el("div", "hoods");
       box.append(...names.map((h) => row(hoodKey(city, h), h, { within: restShown || state.areas.has(key), gone: state.notAreas.has(key) })));
@@ -939,6 +933,16 @@ function pickRow({ key, name, count, on, off, color, within, gone, some }) {
 }
 
 // Redraw a menu's options, keeping the keyboard focus where it was.
+// "▸ 4 neighborhoods" under a city, "▸ 2 categories" under a group.
+function insideToggle(key, open, locked, words, label) {
+  const b = el("button", "hood-toggle", `${open ? "▾" : "▸"} ${words}`);
+  b.type = "button";
+  b.dataset.city = key;
+  b.disabled = locked; // stays open while something in it is picked
+  b.setAttribute("aria-expanded", String(open));
+  b.setAttribute("aria-label", label);
+  return b;
+}
 function redrawPicks(box, rows) {
   const from = box.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
   box.replaceChildren(...rows);
@@ -1010,7 +1014,12 @@ function buildCategories() {
       on: keys.every((k) => state.categories.has(k)), off: keys.every((k) => state.notCategories.has(k)),
       within: within && !keys.some((k) => state.notCategories.has(k)), some: keys.some((k) => state.categories.has(k) || state.notCategories.has(k)) });
     head.classList.add("pick-group");
-    return [head, box];
+    // Open when only part of it is picked, so that part can be seen.
+    const all = keys.every((k) => state.categories.has(k)) || keys.every((k) => state.notCategories.has(k));
+    const part = !all && keys.some((k) => state.categories.has(k) || state.notCategories.has(k));
+    const open = part || state.openCities.has(`group|${name}`);
+    const toggle = insideToggle(`group|${name}`, open, part, `${keys.length} categor${keys.length === 1 ? "y" : "ies"}`, `${name} categories`);
+    return open ? [head, toggle, box] : [head, toggle];
   }));
   $("categorySummary").textContent = pickSentence(categoryWords());
 }
@@ -1818,7 +1827,12 @@ document.addEventListener("keydown", (event) => {
 });
 $("categoryList").onclick = (event) => {
   const b = event.target.closest("button"); if (!b) return;
-  const { key, act } = b.dataset;
+  const { key, act, city: group } = b.dataset;
+  if (group) {
+    state.openCities.has(group) ? state.openCities.delete(group) : state.openCities.add(group);
+    buildCategories();
+    return;
+  }
   if (key.startsWith("group|")) pickGroup(categoryGroups().get(key.slice(6)) || [], act);
   else pick(state.categories, state.notCategories, key, act);
   filtersChanged();
