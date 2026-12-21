@@ -23,6 +23,7 @@
     <div class="menu-list right" role="menu" hidden>
       <div class="menu-who" id="who"></div>
       <button type="button" role="menuitem" id="openMine"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 3.5h9v13L10 13l-4.500 3.500z"/></svg>Saved</button>
+      <button type="button" role="menuitem" id="openPost" class="admin-only"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>Add an event</button>
       <button type="button" role="menuitem" id="homeButton"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3"/><path d="M4 16.500c.6-3 3-4.500 6-4.500s5.400 1.500 6 4.500"/></svg>Profile</button>
       <button type="button" role="menuitem" id="openAdmin" class="admin-only"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16.500V11M10 16.500v-13M16 16.500V8"/></svg>Dashboard</button>
       <button type="button" role="menuitem" id="signOutMenu"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 3.500H4.500v13H8M12 6.500l3.500 3.500-3.500 3.500M15 10H8"/></svg>Sign out</button>
@@ -203,6 +204,51 @@
   </form>
 </dialog>
 
+<dialog id="postDialog" class="home-dialog" aria-labelledby="postTitle">
+  <form id="postForm" class="fields">
+    <h2 id="postTitle">Add an event</h2>
+    <p class="hint">Paste the caption from an Instagram post, or the text of a flyer. You'll check the details before anything is saved.</p>
+    <textarea id="postText" rows="8" maxlength="6000" aria-label="The post's text" placeholder="LIVE JAZZ NIGHT&#10;Friday, January 8, 8 PM&#10;Vera's, $10 at the door"></textarea>
+    <label>Link to the post, if you have it <input id="postUrl" type="url" placeholder="https://www.instagram.com/p/…"></label>
+    <details class="post-tip"><summary>Copying from a phone</summary><p>The Instagram app doesn't let you copy captions. Take a screenshot instead, open it in Photos, press and hold on the words, and copy them. That works for flyers too.</p></details>
+    <p id="postMessage" class="hint" role="status"></p>
+    <div class="buttons">
+      <button type="submit" id="postRead" class="primary">Read it</button>
+      <button type="button" id="postCancel">Cancel</button>
+    </div>
+    <p class="post-else">Or fill it in yourself: <button type="button" id="postOnce" class="clear-link">one-time event</button> <button type="button" id="postWeekly" class="clear-link">weekly event</button></p>
+  </form>
+</dialog>
+
+<dialog id="onceDialog" class="home-dialog" aria-labelledby="onceTitle">
+  <form id="onceForm" class="fields">
+    <div class="once-head"><h2 id="onceTitle">Check the details</h2><span id="onceStep" class="muted"></span></div>
+    <ul id="onceCheck" class="once-check" hidden></ul>
+    <label>What <input id="onName" type="text" required maxlength="120"></label>
+    <div class="three">
+      <label>Date <input id="onDate" type="date" required></label>
+      <label>Starts <input id="onTime" type="time" required></label>
+      <label>Ends, if known <input id="onEnd" type="time"></label>
+    </div>
+    <label>Venue and address <input id="onVenue" type="text" required list="venueNames" autocomplete="off" placeholder="The Pub, 2 Elm St, Somerville, MA"></label>
+    <datalist id="venueNames"></datalist>
+    <p id="onceSame" class="once-same" role="status" hidden></p>
+    <div class="two">
+      <label>Category <select id="onCategory" class="category-select"></select></label>
+      <label>Price in dollars <input id="onPrice" type="text" inputmode="decimal" placeholder="0 if it's free"></label>
+    </div>
+    <label>Link <input id="onUrl" type="url" placeholder="Optional"></label>
+    <label>Details, shown to everyone <textarea id="onDetails" rows="3" maxlength="500"></textarea></label>
+    <p id="onceMessage" class="hint" role="status"></p>
+    <div class="buttons">
+      <button type="submit" id="onceSave" class="primary">Add</button>
+      <button type="button" id="onceSkip">Skip this one</button>
+      <button type="button" id="onceCancel">Cancel</button>
+      <button type="button" id="onceRemove">Remove from the site</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="adminDialog" class="home-dialog dash" aria-labelledby="adminTitle">
   <header class="dash-head">
     <div><h2 id="adminTitle">Dashboard</h2><p id="runWhen"></p></div>
@@ -224,9 +270,9 @@
       <p id="reminderNone" class="dash-empty">No reminders.</p>
     </section>
     <section data-panel="add" aria-label="Add" hidden>
-      <h3 class="dash-h">A weekly event</h3>
-      <p class="dash-lead">Something on the same night every week or month. You can edit it later under Status, or in the main Sources tab under Added by hand.</p>
-      <button type="button" id="dashWeekly" class="small-button">+ Add a weekly event</button>
+      <h3 class="dash-h">An event</h3>
+      <p class="dash-lead">Paste an Instagram caption or a flyer's text, or fill it in yourself, for one night or every week. To change one later, use the main Sources tab, under Added by hand.</p>
+      <button type="button" id="dashPost" class="small-button">+ Add an event</button>
       <h3 class="dash-h second">A web page</h3>
       <p class="dash-lead">Paste a venue's events page, its home page or a calendar feed link to see whether its events can be read automatically.</p>
       <form id="checkForm" class="inline-form">

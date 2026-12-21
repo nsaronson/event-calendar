@@ -14,7 +14,9 @@ from urllib.parse import urlsplit
 
 from .model import Event, SourceResult
 from .sources import SOURCE_TYPES, Skip, Window
+from .posts import once
 
+SOURCE_TYPES["once"] = once
 CONFIG = Path(__file__).resolve().parent.parent / "config.toml"
 
 

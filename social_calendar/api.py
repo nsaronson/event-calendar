@@ -19,6 +19,8 @@ GET  /api/sources         sources and reminders added on the website, and the ca
 POST /api/sources/check   {"url": ...}: can this page be collected? with a preview
 POST /api/sources         add one ({"url": ...} for a page, or {"type": "weekly", ...});
                           its events are collected straight away
+POST /api/posts           {"text": ...}: draft events read from a pasted post; saves nothing
+POST /api/once            add a one-time event; PUT or DELETE /api/once/<id> to change it
 POST /api/reminders       {"name", "url", "note"}: a source to add by hand later
 DELETE /api/sources/<id>  remove a source (its events go) or a reminder
 PUT  /api/hand/<name>     edit a weekly event, wherever it was added
@@ -37,13 +39,13 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import auth, health, http, ics
+from . import auth, health, http, ics, posts
 from .auth import AuthError
 from . import added
-from .collect import load_config as read_config, run_source
+from .collect import categorise, load_config as read_config, run_source
 from .events import get_store, is_upcoming, save
 from .geo import get_places, locate
-from .model import SourceResult
+from .model import TZ, Event, SourceResult
 from .sources import Window
 from .flags import get_flags, name_key, updated
 from .geo import census_match
@@ -200,9 +202,10 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
     if method == "GET" and path == "/api/events":
         profile, mine = split_profile(flags.for_user(user))
         return reply(200, {"user": user, "admin": is_admin(user), "flags": mine, **settings(profile, user), **listing(events, mine),
-                           **({"hand": [h["key"] for h in added.hand_events(flags, load_config())]} if is_admin(user) else {})})
+                           **({"hand": [h["key"] for h in added.hand_events(flags, load_config())],
+                              "once": [o["event"] for o in posts.listing(flags)]} if is_admin(user) else {})})
 
-    if path in ("/api/admin", "/api/admin/clear-new", "/api/sources") or path.startswith(("/api/sources/", "/api/reminders", "/api/hand/")):
+    if path in ("/api/admin", "/api/admin/clear-new", "/api/sources") or path.startswith(("/api/sources/", "/api/reminders", "/api/hand/", "/api/posts", "/api/once")):
         if not is_admin(user):
             return reply(403, {"error": "only the calendar's owner can do this"})
         if method == "POST" and path == "/api/admin/clear-new":
@@ -335,7 +338,8 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
 
     if method == "GET" and path == "/api/sources":
         categories = [{"key": k, "name": c["name"]} for k, c in config["categories"].items()]
-        return reply(200, {**added.listing(flags), "hand": added.hand_events(flags, config), "categories": categories})
+        return reply(200, {**added.listing(flags), "hand": added.hand_events(flags, config),
+                           "once": posts.listing(flags), "categories": categories})
 
     def already(*urls) -> str | None:
         """The source that already reads one of these addresses, if any."""
@@ -396,6 +400,47 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
             return reply(200, added.add_reminder(flags, data, user, now))
         except ValueError as error:
             return reply(400, {"error": str(error)})
+
+    if method == "POST" and path == "/api/posts":
+        text = str(data.get("text") or "").strip()
+        if not text:
+            return reply(400, {"error": "paste the post's text first"})
+        known = {}  # venue name -> its fullest listing
+        for e in events.load().values():
+            name = e["venue"].split(",")[0].strip().lower()
+            if e.get("status") == "active" and len(e["venue"]) > len(known.get(name, "")):
+                known[name] = e["venue"]
+        drafts = posts.read_post(text, now.astimezone(TZ).date(), list(known.values()), posts.spots(flags))
+        for d in drafts:
+            words = Event("", "", d["title"], now, d["venue"], "", text=d["details"])
+            d["category"] = categorise(words, {"classify": True, "category": "other"}, config)
+        return reply(200, {"drafts": drafts})
+
+    found = re.fullmatch(r"/api/once(?:/([0-9]{8}-[0-9a-f]{8}))?", path)
+    if found and method in (("PUT", "DELETE") if found.group(1) else ("POST",)):
+        item_id = found.group(1)
+        if item_id and item_id not in posts.items(flags):
+            return reply(404, {"error": "no such event"})
+        if method == "DELETE":
+            flags.put(added.SITE, f"once:{item_id}", None)
+        else:
+            try:
+                details = posts.one_time_details(data, config)
+            except ValueError as error:
+                return reply(400, {"error": str(error)})
+            if details["date"] < now.astimezone(TZ).date().isoformat():
+                return reply(400, {"error": "that date has passed"})
+            item_id = posts.store(flags, item_id, details, user, now)
+            posts.remember_spot(flags, data.get("handle"), details)
+        config["sources"] = added.all_sources(flags, config)
+        result = SourceResult(posts.SOURCE, events=[])
+        if posts.SOURCE in config["sources"]:
+            result = run_source(posts.SOURCE, config, Window(now, config.get("horizon_days", 270)))
+            if result.ok:
+                locate(result.events, config, get_places())
+                health.record([result], flags, now, {})
+        save(events, config, [result], now, only={posts.SOURCE})
+        return reply(200, {"id": item_id, "error": result.error})
 
     found = re.fullmatch(r"/api/hand/([A-Za-z0-9_-]+)(/reset)?", path)
     if found and (method, found.group(2)) in (("PUT", None), ("DELETE", None), ("POST", "/reset")):

@@ -162,7 +162,7 @@ async function saveHome(address) {
 
 // -------------------------------------------------------------- sources
 
-const sourcesState = { checked: null, categories: [], hand: null };
+const sourcesState = { checked: null, categories: [], hand: null, once: [] };
 
 async function send(path, method, body) {
   const response = await fetch(path, {
@@ -180,6 +180,7 @@ async function loadSources() {
   const data = await send("/api/sources", "GET");
   sourcesState.categories = data.categories;
   sourcesState.hand = data.hand;
+  sourcesState.once = data.once;
   if (state.tab === "venues" && state.prefs === "hand") render();
   for (const select of document.querySelectorAll(".category-select")) {
     const keep = select.value;
@@ -295,17 +296,20 @@ function handRow(h) {
 }
 
 function handLists() {
-  const add = el("button", "small-button", "+ Add a weekly event");
+  const add = el("button", "small-button", "+ Add an event");
   add.type = "button";
-  add.onclick = () => openHand(null);
+  add.onclick = openPost;
   const line = el("p", "hand-add");
   line.append(add);
   const all = sourcesState.hand;
   if (!all) return [line, el("p", "block-empty", "Loading…")];
   const off = all.filter((h) => h.off);
   return [
-    el("p", "venues-note", "Weekly events entered by hand. They don't update themselves, so correct them here when something changes."),
+    el("p", "venues-note", "Events entered by hand. They don't update themselves, so correct them here when something changes."),
     line,
+    choiceList("One-time events", "None coming up. Paste a post or fill one in with Add an event.", sourcesState.once.filter((o) => o.date >= today()).map((o) => ({
+      name: o.title, undoWord: "Edit", undo: () => openOnce(o), open: () => openOnce(o),
+      facts: [`${shortDay(o.date)}, ${clockText(o.time)}`, o.venue.split(",")[0]].join(" · ") })), "hand|once"),
     choiceList("Weekly events", "None yet.", all.filter((h) => !h.off).map(handRow), "hand|events"),
     ...(off.length ? [choiceList("Removed", "", off.map(handRow), "hand|removed")] : []),
   ];
@@ -344,11 +348,13 @@ function handValues() {
 }
 const handChanged = () => JSON.stringify(handValues()) !== hand.before;
 
-// The form for one of them, or an empty one to add another.
-function openHand(h) {
-  hand.key = h ? h.key : "";
+// The form for one of them, or to add another, perhaps already filled in.
+function openHand(existing, draft) {
+  const h = existing || draft;
+  if (!draft) post.drafts = [];
+  hand.key = existing ? existing.key : "";
   hand.skips = [...((h && h.skip_dates) || [])];
-  $("handTitle").textContent = h ? "Edit weekly event" : "Add a weekly event";
+  $("handTitle").textContent = existing ? "Edit weekly event" : "Add a weekly event";
   $("hdName").value = h ? h.title : "";
   $("hdDays").replaceChildren(...(h ? DAY_NAMES.filter((d) => d in h.days).map((d) => dayRow(d, h.days[d])) : [dayRow("monday", "")]));
   $("hdWeeks").value = (h && h.week_of_month) || "";
@@ -360,13 +366,132 @@ function openHand(h) {
   $("hdFrom").value = (h && h.from) || "";
   $("hdUntil").value = (h && h.until) || "";
   $("hdSkip").value = "";
-  $("handSave").textContent = h ? "Save" : "Add";
+  $("handSave").textContent = existing ? "Save" : "Add";
   $("handReset").hidden = !(h && h.edited && h.built_in);
-  $("handRemove").hidden = !h;
+  $("handRemove").hidden = !existing;
   $("handMessage").textContent = "";
   showDayButtons(); showSkips();
-  hand.before = JSON.stringify(handValues());
+  hand.before = draft ? "" : JSON.stringify(handValues());
   $("handDialog").showModal();
+}
+
+// ------------------------------------------------ one-time events and posts
+
+const post = { drafts: [], at: 0, id: "", handle: "", before: "", added: 0 };
+
+function openPost() {
+  $("postForm").reset();
+  $("postMessage").textContent = "";
+  $("postDialog").showModal();
+  $("postText").focus();
+}
+
+async function readPost(event) {
+  event.preventDefault();
+  const text = $("postText").value.trim();
+  if (!text) { $("postMessage").textContent = "Paste the post's text first."; return; }
+  $("postRead").disabled = true;
+  $("postMessage").textContent = "Reading…";
+  try {
+    const [{ drafts }] = await Promise.all([send("/api/posts", "POST", { text }), loadSources()]);
+    const link = $("postUrl").value.trim();
+    startDrafts(drafts.map((d) => ({ ...d, url: link || d.url })));
+  } catch (error) { $("postMessage").textContent = error.message; }
+  $("postRead").disabled = false;
+}
+
+// Go through what was found, one form at a time.
+function startDrafts(drafts) {
+  Object.assign(post, { drafts, at: 0, added: 0 });
+  $("postDialog").close();
+  showDraft();
+}
+function showDraft() {
+  const d = post.drafts[post.at];
+  if (!d) {
+    if (post.added) finishAdding(`Added ${countText(post.added, "event")}`);
+    return;
+  }
+  // A night that repeats goes to the weekly form, filled in the same way.
+  if (d.weekly) {
+    openHand(null, { title: d.title, days: { [d.weekly]: d.time }, venue: d.venue, url: d.url, category: d.category, price: d.price, details: d.details });
+    $("handTitle").textContent = post.drafts.length > 1 ? `Weekly event (${post.at + 1} of ${post.drafts.length})` : "Add a weekly event";
+    $("handMessage").textContent = ["The post says this happens every week.", ...d.check].join(" ");
+    return;
+  }
+  openOnce(null, d);
+}
+const nextDraft = () => { post.at += 1; showDraft(); };
+
+async function finishAdding(words) {
+  const inDash = $("adminDialog").open;
+  await Promise.all([loadSources(), load()]);
+  if (inDash) await loadAdmin();
+  (inDash ? say : tell)(words);
+}
+
+function onceValues() {
+  return { title: $("onName").value.trim(), date: $("onDate").value, time: $("onTime").value, end: $("onEnd").value, venue: $("onVenue").value.trim(),
+    category: $("onCategory").value, price: $("onPrice").value.trim(), url: $("onUrl").value.trim(), details: $("onDetails").value.trim() };
+}
+const onceChanged = () => JSON.stringify(onceValues()) !== post.before;
+
+// The form: an event already added (to edit), or a draft to check.
+function openOnce(item, draft) {
+  const x = item || draft || {}, many = !item && post.drafts.length > 1;
+  Object.assign(post, { id: item ? item.id : "", handle: x.handle || "" });
+  if (!draft) post.drafts = [];
+  $("onceTitle").textContent = item ? "Edit event" : draft ? "Check the details" : "Add a one-time event";
+  $("onceStep").textContent = many ? `${post.at + 1} of ${post.drafts.length}` : "";
+  for (const [id, key] of [["onName", "title"], ["onDate", "date"], ["onTime", "time"], ["onEnd", "end"], ["onVenue", "venue"], ["onPrice", "price"], ["onUrl", "url"], ["onDetails", "details"]]) $(id).value = x[key] || "";
+  $("onCategory").value = x.category || "other";
+  $("onDate").min = today();
+  $("onceCheck").replaceChildren(...(x.check || []).map((line) => el("li", "", line)));
+  $("onceCheck").hidden = !(x.check || []).length;
+  const names = new Map();
+  for (const e of state.events) if ((names.get(venueName(e)) || "").length < e.venue.length) names.set(venueName(e), e.venue);
+  $("venueNames").replaceChildren(...[...names.values()].sort().map((v) => { const o = el("option"); o.value = v; return o; }));
+  $("onceSave").textContent = item ? "Save" : many && post.at < post.drafts.length - 1 ? "Add and next" : "Add";
+  $("onceSkip").hidden = !many;
+  $("onceRemove").hidden = !item;
+  $("onceMessage").textContent = "";
+  showSame();
+  post.before = draft ? "" : JSON.stringify(onceValues()); // a draft isn't saved yet, so always worth keeping
+  if (!$("onceDialog").open) $("onceDialog").showModal();
+  $("onceForm").parentElement.scrollTop = 0;
+}
+
+// What's already listed there that day, in case this is the same thing.
+function showSame() {
+  const { venue, date } = onceValues(), name = nameKey(venue.split(",")[0]);
+  const mine = sourcesState.once.find((o) => o.id === post.id)?.event;
+  const there = name && date ? state.events.filter((e) => e.id !== mine && e.status !== "gone" && firstDay(e) === date && nameKey(venueName(e)) === name) : [];
+  $("onceSame").hidden = !there.length;
+  $("onceSame").textContent = there.length ? `Already listed there that day: ${there.slice(0, 4).map((e) => `${e.title}${e.all_day ? "" : ` (${timeText(e)})`}`).join(", ")}.` : "";
+}
+
+async function saveOnce(path, method, body, words) {
+  const buttons = $("onceForm").querySelectorAll(".buttons button");
+  for (const b of buttons) b.disabled = true;
+  $("onceMessage").textContent = "Saving…";
+  try {
+    const data = await send(path, method, body);
+    if (data.error) throw new Error(`Saved, but it isn't showing yet (${data.error}).`);
+    if (post.drafts.length) {
+      post.added += 1;
+      if (post.at >= post.drafts.length - 1 || post.drafts[post.at + 1].weekly) $("onceDialog").close();
+      nextDraft();
+    } else { $("onceDialog").close(); await finishAdding(words); }
+  } catch (error) { $("onceMessage").textContent = error.message; }
+  for (const b of buttons) b.disabled = false;
+}
+
+async function editByEvent(id) {
+  try {
+    await loadSources();
+    const item = sourcesState.once.find((o) => o.event === id);
+    if (item) { $("detail").close(); openOnce(item); }
+  } catch (error) { setStatus(error.message); }
 }
 
 async function editByKey(key) {
@@ -385,6 +510,7 @@ async function changeHand(path, method, body, done) {
   try {
     const data = await send(path, method, body);
     $("handDialog").close();
+    if (post.drafts.length > 1) { post.added += 1; nextDraft(); for (const b of buttons) b.disabled = false; return; }
     const inDash = $("adminDialog").open, words = inDash ? say : tell;
     await Promise.all([loadSources(), load()]);
     if (inDash) { await loadAdmin(); showDashTab("health"); }
@@ -500,6 +626,7 @@ async function load() {
     document.body.classList.toggle("guest", !mine);
     document.body.classList.toggle("admin", Boolean(data.admin));
     state.handKeys = new Set(data.hand || []);
+    state.onceKeys = new Set(data.once || []);
     if (!mine && !["all", "venues"].includes(state.tab)) await setTab("all");
     state.events = data.events; state.flags = data.flags || {};
     state.categoryInfo = data.categories || {};
@@ -1237,6 +1364,13 @@ function renderDetail() {
   if (signedIn()) more.append(favMenu(e, series), hideMenu(e, flag, series));
   const link = el("a", "link", "Event page ↗");
   link.href = e.url; link.target = "_blank"; link.rel = "noopener";
+  link.hidden = !e.url; // one-time events may not have one
+  if (state.onceKeys?.has(e.id)) {
+    const change = el("button", "small-button", "Edit");
+    change.type = "button";
+    change.onclick = () => editByEvent(e.id);
+    more.append(change);
+  }
   if (state.handKeys?.has(e.source)) {
     const change = el("button", "small-button", "Edit");
     change.type = "button";
@@ -2381,18 +2515,39 @@ $("openAdmin").onclick = async () => {
 $("signOutMenu").onclick = () => $("signOut").click();
 $("homeCancel").onclick = () => $("homeDialog").close();
 $("dashTabs").onclick = (event) => { const b = event.target.closest("button"); if (b) { say(""); showDashTab(b.dataset.v); } };
-$("dashWeekly").onclick = () => { say(""); openHand(null); };
+$("dashPost").onclick = () => { say(""); openPost(); };
+$("openPost").onclick = openPost;
+$("postForm").onsubmit = readPost;
+$("postCancel").onclick = () => $("postDialog").close();
+$("postOnce").onclick = async () => { $("postDialog").close(); post.drafts = []; await loadSources(); openOnce(null); };
+$("postWeekly").onclick = async () => { $("postDialog").close(); await loadSources(); openHand(null); };
+$("onceForm").onsubmit = (event) => {
+  event.preventDefault();
+  const body = { ...onceValues(), handle: post.handle };
+  if (post.id) saveOnce(`/api/once/${post.id}`, "PUT", body, "Saved."); else saveOnce("/api/once", "POST", body, `Added: ${body.title}`);
+};
+$("onceSkip").onclick = () => {
+  if (post.at >= post.drafts.length - 1 || post.drafts[post.at + 1].weekly) $("onceDialog").close();
+  nextDraft();
+};
+// Stopping part way keeps the ones already added.
+$("onceCancel").onclick = () => { $("onceDialog").close(); if (post.added) finishAdding(`Added ${countText(post.added, "event")}`); };
+$("onceRemove").onclick = () => {
+  if (confirm(`Remove ${$("onName").value}?`)) saveOnce(`/api/once/${post.id}`, "DELETE", undefined, "Removed.");
+};
+$("onVenue").oninput = $("onDate").onchange = showSame;
 $("adminDone").onclick = () => $("adminDialog").close();
 // A click outside one of these closes it (but not a drag that only ends there),
 // unless that would lose what you've typed.
-for (const dialog of [$("homeDialog"), $("adminDialog"), $("handDialog")]) {
+const typedIn = { handDialog: handChanged, onceDialog: onceChanged, postDialog: () => Boolean($("postText").value.trim()) };
+for (const dialog of [$("homeDialog"), $("adminDialog"), $("handDialog"), $("postDialog"), $("onceDialog")]) {
   const outside = (event) => {
     const box = dialog.getBoundingClientRect();
     return event.target === dialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom);
   };
   let pressed = false;
   dialog.addEventListener("pointerdown", (event) => { pressed = outside(event); });
-  dialog.addEventListener("click", (event) => { if (pressed && outside(event) && !(dialog.id === "handDialog" && handChanged())) dialog.close(); });
+  dialog.addEventListener("click", (event) => { if (pressed && outside(event) && !typedIn[dialog.id]?.()) dialog.close(); });
 }
 $("homeForm").onsubmit = (event) => { event.preventDefault(); const a = $("homeInput").value.trim(); if (a) saveHome(a); };
 $("homeClear").onclick = () => saveHome("");
@@ -2405,7 +2560,7 @@ $("saveReminder").onclick = async () => {
   }
 };
 $("handForm").onsubmit = saveHand;
-$("handCancel").onclick = () => $("handDialog").close();
+$("handCancel").onclick = () => { $("handDialog").close(); if (post.drafts.length > 1) nextDraft(); };
 $("hdAddDay").onclick = () => {
   const used = [...$("hdDays").querySelectorAll("select")].map((x) => x.value);
   $("hdDays").append(dayRow(DAY_NAMES.find((d) => !used.includes(d)), $("hdDays").querySelector("input").value));

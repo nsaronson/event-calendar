@@ -36,6 +36,7 @@ from datetime import date, datetime, timedelta, timezone
 from http.client import HTTPException
 from urllib.parse import urlencode, urljoin, urlparse, urlsplit
 
+from . import posts
 from .http import MIN_GAP, USER_AGENT, crawl_delay, parse_robots, path_allowed
 from .ical import is_calendar, parse_ical, places, read_components
 from .model import TZ
@@ -574,6 +575,8 @@ def all_sources(flags, config: dict) -> dict:
     there and the ones removed there left out."""
     items = flags.for_user(SITE)
     found = {**web_sources(flags, config), **config["sources"]}
+    if one_time := posts.source(flags):
+        found[posts.SOURCE] = one_time
     for name, settings in list(found.items()):
         change = items.get(f"edit:{name}")
         if not change or settings.get("type") != "weekly":

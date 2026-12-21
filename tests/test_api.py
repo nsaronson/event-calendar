@@ -80,7 +80,7 @@ class ApiTest(unittest.TestCase):
             self.assertNotIn("Secret", response["body"])
             self.assertIn("s-maxage=600", response["headers"]["Cache-Control"])
             # Everything else still needs a sign-in.
-            for method, path in (("GET", "/api/events"), ("GET", "/api/history"), ("GET", "/api/admin"), ("POST", "/api/admin/clear-new"), ("GET", "/api/sources"),
+            for method, path in (("GET", "/api/events"), ("GET", "/api/history"), ("GET", "/api/admin"), ("POST", "/api/admin/clear-new"), ("POST", "/api/posts"), ("POST", "/api/once"), ("DELETE", "/api/once/20261220-0a0a0a0a"), ("GET", "/api/sources"),
                                  ("PUT", f"/api/flags/{event_id}"), ("PUT", "/api/profile"), ("POST", "/api/sources"),
                                  ("POST", "/api/public/events"), ("DELETE", "/api/sources/x")):
                 self.assertEqual(api.route(method, path, {}, "{}", events=self.events, flags=self.flags)["statusCode"], 401, path)
@@ -88,7 +88,7 @@ class ApiTest(unittest.TestCase):
     def test_admin_is_the_owners_alone(self):
         from social_calendar import health
         health.record_run(self.flags, datetime.now(timezone.utc), {"problems": [], "updated": "1 source"})
-        everything = (("GET", "/api/admin"), ("POST", "/api/admin/clear-new"), ("GET", "/api/sources"), ("POST", "/api/sources"), ("POST", "/api/sources/check"),
+        everything = (("GET", "/api/admin"), ("POST", "/api/admin/clear-new"), ("POST", "/api/posts"), ("POST", "/api/once"), ("DELETE", "/api/once/20261220-0a0a0a0a"), ("GET", "/api/sources"), ("POST", "/api/sources"), ("POST", "/api/sources/check"),
                       ("POST", "/api/reminders"), ("DELETE", "/api/sources/reminder:x"),
                       ("PUT", "/api/hand/druid"), ("DELETE", "/api/hand/druid"), ("POST", "/api/hand/druid/reset"))
         with patch.dict("os.environ", {"ADMIN_EMAILS": "owner@example.com"}):

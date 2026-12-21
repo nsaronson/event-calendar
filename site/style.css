@@ -378,6 +378,20 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
 .hand-skips:not(:empty) { margin-bottom: 6px; }
 .hand-skips button { padding: 5px 9px; }
 .hand-add { margin: 0 0 14px; }
+.fields .three { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; }
+@media (max-width: 420px) { .fields .three { grid-template-columns: 1fr 1fr; } .fields .three label:first-child { grid-column: 1 / -1; } }
+#onceForm > .buttons { position: sticky; bottom: 0; margin: 0 -4px; padding: 10px 4px; background: var(--bg); border-top: 1px solid var(--line); }
+#onceMessage, #postMessage { margin: 0; min-height: 0; }
+.once-head { display: flex; justify-content: space-between; align-items: baseline; }
+.once-head h2 { margin: 0; }
+.once-head .muted { color: var(--muted); font-size: 13px; }
+.once-check { margin: 0; padding: 10px 14px 10px 28px; border-radius: 10px; background: color-mix(in srgb, var(--star) 14%, transparent); font-size: 13px; }
+.once-same { margin: 0; font-size: 13px; font-weight: 600; color: var(--accent); }
+.post-tip { font-size: 13px; color: var(--muted); }
+.post-tip summary { cursor: pointer; font-weight: 600; }
+.post-tip p { margin: 6px 0 0; }
+.post-else { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.post-else button { margin-left: 8px; }
 .fields .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .check-result { margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
 .check-result p { margin: 0 0 6px; font-size: 14px; }
