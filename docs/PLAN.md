@@ -163,6 +163,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-20 | Delete protection on both DynamoDB tables | Stars and hand-added events can't be recollected |
 | 2026-12-20 | Site renamed "Go Do Something" | Asked for |
 | 2026-12-20 | Cambridge and Somerville public libraries added: Cambridge's RSS feed (LibCal), Somerville's month pages (Assabet, 20 seconds between requests as it asks). Left out: children's and teens' programs, English classes, tech help, appointments, older-adult programs, online-only, cancelled | Asked for; an earlier look had missed the public feeds |
+| 2026-12-21 | Moved to godosmth.com; nathancalendar.com (and www, and the CloudFront address) redirect there | Matches the new name; old links and the iPhone shortcut keep working |
 
 ## Open questions
 
@@ -170,7 +171,7 @@ Mostly yes, for one person and roughly 20 sources:
 2. Should Big Night Live's dance parties (Bingo Loco, Shrek Rave…) go to Other?
 3. Ticketmaster: get our own key, or leave those five sources out?
 4. How should the calendars be used day to day? See "Fighting clutter".
-5. ~~Website address~~ Decided: nathancalendar.com.
+5. ~~Website address~~ Decided: godosmth.com.
 6. ~~Past events~~ Decided: deleted after a year, except ones marked "going", which are kept
    in the Been to history.
 

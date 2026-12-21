@@ -196,7 +196,8 @@ so; run `deploy.sh`, and that publishes everything.
 
 Rerun the same command after any change.
 
-**Domain**: the site is at `nathancalendar.com`, registered in the same AWS
+**Domain**: the site is at `godosmth.com` (registered at Squarespace, DNS in Route 53).
+`nathancalendar.com` redirects there; it's registered in the same AWS
 account. The deploy makes its certificate and DNS records, and sends `www` and
 the CloudFront address to it. To use another domain, set `DOMAIN=` to one with a
 Route 53 hosted zone in the account (or to nothing, for the CloudFront address),

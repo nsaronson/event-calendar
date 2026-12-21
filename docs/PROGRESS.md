@@ -5,7 +5,7 @@ and deploy it is in `README.md`.
 
 ## Status
 
-- **On AWS** (us-east-1) since 2026-12-19, at https://nathancalendar.com. The first sync
+- **On AWS** (us-east-1) since 2026-12-19, at https://godosmth.com since 2026-12-21 (nathancalendar.com redirects there). The first sync
   there took 140 seconds and every source worked. It runs by itself at 6am.
 - Also runs on this computer at http://localhost:8000. The two don't share changes;
   the AWS site is the main one.
@@ -49,7 +49,7 @@ and deploy it is in `README.md`.
 
 ## Next
 
-1. Add `https://nathancalendar.com` to the Google client's *Authorized JavaScript
+1. Add `https://godosmth.com` to the Google client's *Authorized JavaScript
    origins*, then sign in on the site.
 2. Click the links in the two kinds of email AWS sends (alerts, and sending address).
 3. After any change, rerun `scripts/deploy.sh` (README, "Deploying to AWS").
