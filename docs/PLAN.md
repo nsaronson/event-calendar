@@ -168,6 +168,8 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-21 | Added from Eventbrite: the Mad Monkfish (its jazz presenter's page), the Phoenix Landing (elements, Thursdays), Carrie Nation | Asked for. The Phoenix Landing's other nights aren't on that page |
 | 2026-12-21 | A short welcome on the first visit ("How this works" in the footer reopens it); never over a shared event. Guests aren't promised stars, which need an account | New visitors had no introduction |
 | 2026-12-21 | Days fold in the list, with a shaded heading, a count, and more space between days and groups | Asked for |
+| 2026-12-21 | Each day is one card holding its events; Saved is a tab again (the title stacks on phones to make room) | Asked for |
+| 2026-12-21 | Library events are all Community, except film screenings | Asked for: chess, knitting and embroidery there aren't Games & Socials |
 
 ## Open questions
 

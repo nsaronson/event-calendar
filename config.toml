@@ -94,6 +94,10 @@ keywords = []
 # Force a category when the keywords guess wrong (first match wins).
 # Dance companies whose listings don't say "dance".
 [[overrides]]
+match = "ciné-club"               # film nights at the Somerville library
+category = "film"
+
+[[overrides]]
 match = "momix"
 category = "theater"
 
@@ -311,8 +315,8 @@ horizon_days = 28
 [sources.cambridge-library]
 type = "libcal"                 # the library calendar's own RSS feed, the coming month
 feed = "https://cambridgepl.libcal.com/rss.php?iid=3963&m=month&cid=7052"
-category = "community"
-classify = true
+category = "community"          # chess, knitting and book groups too; films are the exception
+types = { "Film Screening" = "film" }
 audiences = ["Adult", "All Ages"]
 skip_kinds = ["ESOL", "Basic Tech", "Tech Help", "Technology Class", "Story Time", "Parenting", "Older Adults"]
 skip = ["resume", "medicare", "caregiver", "tutoring", "55+", "older adults", "safety training", "open shop", "kids", "kids'", "virtual only"]
@@ -334,7 +338,6 @@ allow_empty = true
 type = "assabet"                # the library calendar's month pages (it asks for 20 seconds between requests)
 site = "https://somervillepubliclibrary.assabetinteractive.com"
 category = "community"
-classify = true
 skip = ["library closed", "social work", "ell", "citizenship", "clinic", "meeting", "commission", "playgroup", "lapsit",
         "little groove", "matt heaton", "rockabye beats", "half day", "steam team", "playful engineers", "lego", "creative drama", "comic crew"]
 skip_rooms = ["children", "teen room", "zoom"]

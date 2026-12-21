@@ -49,8 +49,8 @@ for 10 minutes, so they can be that far behind a sync.
   comes from [OpenFreeMap](https://openfreemap.org) (free, no key, OpenStreetMap data) and
   is only requested once Map is opened; MapLibre, which draws it, is in `site/vendor/`.
 - **Tabs**: All (every upcoming event, with a 2-week strip to jump to a day),
-  For you (new this week, then suggestions) and Sources. Saved (going,
-  starred, favorites, been to) is in the profile menu.
+  For you (new this week, then suggestions), Saved (going, starred, favorites,
+  been to) and Sources.
 - **Filter bar**: Category, Time (when it starts), Where (cities and
   neighborhoods, plus distance from home).
   Each button shows its current value. Every tab keeps its own filters and search.

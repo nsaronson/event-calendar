@@ -6,6 +6,7 @@ from datetime import date, datetime, timezone
 from unittest.mock import patch
 
 from social_calendar import http, main, prices, sources
+from social_calendar.collect import categorise
 from social_calendar.model import TZ, Event, SourceResult
 from social_calendar.sources import Window
 
@@ -404,6 +405,10 @@ class LibraryTest(unittest.TestCase):
             ("9", "O'Neill Book Group", "O'Neill Library")])
         self.assertEqual((found[0].start, found[0].end), (datetime(2027, 1, 14, 19, tzinfo=TZ), datetime(2027, 1, 14, 20, 30, tzinfo=TZ)))
         self.assertEqual(found[0].details, "Spooky reads")
+        with patch.object(sources, "fetch", return_value=item(1, "Chess Hour", kind="Games and Recreation") + item(2, "Movie", kind="Film Screening")):
+            chess, movie = sources.libcal("cambridge-library", settings, WINDOW)
+        config = main.load_config()
+        self.assertEqual([categorise(e, settings, config) for e in (chess, movie)], ["community", "film"])
 
     def test_somerville(self):
         def block(slug, name, room="Auditorium", address="Central Library, 79 Highland Ave", text="", day="2027-01-23"):

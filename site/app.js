@@ -1860,7 +1860,6 @@ function render() {
   const prefs = state.tab === "venues";
   $("finder").hidden = prefs;
   $("prefs").hidden = !prefs;
-  $("mineTitle").hidden = state.tab !== "mine";
   $("hiddenShown").hidden = !state.showHidden || prefs;
   const list = $("list");
   if (state.tab === "venues") {
@@ -1932,7 +1931,6 @@ async function setTab(tab) {
   state.tab = tab;
   syncSoon();
   for (const b of $("views").children) b.classList.toggle("on", b.dataset.view === tab);
-  $("openMine").classList.toggle("on", tab === "mine");
   if (tab === "mine" && !state.historyLoaded) {
     try { state.history = (await api("/api/history")).events; state.historyLoaded = true; }
     catch (error) { setStatus(error.message); }
@@ -2466,7 +2464,7 @@ function withFoldAll(line) { line.append(foldAllButton()); return line; }
 
 function favoriteLists() {
   return [
-    withFoldAll(el("p", "venues-note", "Favorites are listed in Saved, in your profile menu, and they shape For you. ")),
+    withFoldAll(el("p", "venues-note", "Favorites are listed in Saved, and they shape For you. ")),
     choiceList("Venues", "None yet. Use ♡ Favorite on a venue, or on one of its events.", nameRows("venue", state.favVenues, "Remove", toggleFavorite), "favorites|venues"),
     choiceList("Shows", "None yet. Open an event and favorite the show to follow all its dates.", nameRows("series", state.favSeries, "Remove", toggleFavorite), "favorites|shows"),
   ];
@@ -2753,7 +2751,6 @@ $("homeButton").onclick = () => {
   $("homeClear").hidden = !state.home;
   $("homeDialog").showModal();
 };
-$("openMine").onclick = () => { setTab("mine"); window.scrollTo(0, 0); };
 $("openAdmin").onclick = async () => {
   say("");
   showDashTab("overview");

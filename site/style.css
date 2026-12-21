@@ -42,7 +42,7 @@ h1 { font-size: 20px; margin: 0; letter-spacing: -0.02em; white-space: nowrap; }
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line); padding: 2px 16px 0;
 }
-.top:not(:has(> .week:not([hidden]), > .view-title:not([hidden]), .finder:not([hidden]))) { display: none; }
+.top:not(:has(> .week:not([hidden]), .finder:not([hidden]))) { display: none; }
 .top > * { max-width: 1180px; margin-left: auto; margin-right: auto; }
 .tabs { display: flex; gap: 2px; }
 .tabs button { border: 0; background: transparent; padding: 6px 11px; border-radius: 999px; font-weight: 600; font-size: 14px; color: var(--muted); cursor: pointer; white-space: nowrap; }
@@ -50,13 +50,8 @@ h1 { font-size: 20px; margin: 0; letter-spacing: -0.02em; white-space: nowrap; }
 .tabs button.on { background: var(--chip); color: var(--ink); }
 @media (max-width: 480px) { .masthead { gap: 6px; } h1 { font-size: 16.5px; } .tabs button { padding: 6px 8px; font-size: 13.5px; } }
 @media (max-width: 370px) { h1 { font-size: 15px; } .tabs button { padding: 6px; font-size: 13px; } }
-.view-title { padding: 16px 2px 6px; }
-.view-title h2 { margin: 0; font-size: 26px; line-height: 1.15; letter-spacing: -0.02em; }
-.view-title p { margin: 3px 0 0; color: var(--muted); font-size: 14px; }
-@media (max-width: 480px) { .view-title { padding: 10px 2px 2px; } .view-title p { display: none; } }
 /* Dates, then search and filters; side by side when there's room. */
 .controls { display: flex; flex-direction: column; gap: 8px; }
-.view-title:not([hidden]) + .controls { margin-top: 8px; }
 .finder { position: relative; display: flex; align-items: center; gap: 6px; }
 #search {
   flex: 1 1 90px; min-width: 70px; width: 0; font: inherit; font-size: 14px; height: 34px; padding: 0 12px; border-radius: 999px;
@@ -696,12 +691,17 @@ body:not(.admin) .admin-only { display: none !important; }
 }
 .day-fold::before { content: "▾"; width: 13px; font-size: 17px; line-height: 1; color: var(--muted); }
 .day-fold[aria-expanded="false"]::before { content: "▸"; }
-.day-fold:hover { background: color-mix(in srgb, var(--chip) 85%, var(--ink)); }
+@media (hover: hover) { .day-fold:hover { background: color-mix(in srgb, var(--chip) 93%, var(--ink)); } }
 .day-count { margin-left: auto; color: var(--muted); font-size: 12.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.day:has(.day-fold) { margin-bottom: 30px; }
-.day.is-closed { margin-bottom: 0; }
-.day.is-closed + .day { margin-top: 0; }
-.day-head:has(.day-fold) { display: block; padding: 6px 0 4px; border-bottom: 0; }
+/* The whole day is one card, with its heading as the lid. The heading is pinned
+   while you scroll the day, so it (not the card) paints over the rows behind it. */
+.day-head:has(.day-fold) { display: block; padding: 6px 0 0; border-bottom: 0; }
+.day-fold { border: 1px solid var(--line); border-radius: 12px 12px 0 0; }
+.day-head:has(.day-fold) + .day-body { padding: 2px 12px 8px; background: var(--card); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; }
+.day.is-closed .day-fold { border-radius: 12px; }
+.day.is-closed + .day { margin-top: 2px; }
+.day-body[hidden] { display: none; }
+@media (max-width: 480px) { main, .masthead, .top { padding-left: 12px; padding-right: 12px; } .day-head:has(.day-fold) + .day-body { padding-left: 10px; padding-right: 8px; } }
 .day-part + .day-part { margin-top: 16px; }
 .day-part > div > :last-child { border-bottom: 0; }
 
@@ -713,3 +713,6 @@ body.guest .welcome li.mine-only { display: none; }
 .welcome svg { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .welcome .buttons button { flex: 1 1 auto; padding: 10px 14px; font-size: 14px; font-weight: 600; }
 .site-foot button { border: 0; padding: 0; background: none; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; }
+
+/* Four tabs and an avatar on a phone: the title stacks like a small logo. */
+@media (max-width: 480px) { body:not(.guest) h1 { font-size: 14.5px; line-height: 1.05; } body:not(.guest) h1 span { display: block; } }

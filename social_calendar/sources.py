@@ -1474,7 +1474,8 @@ def library_skips(title: str, settings: dict) -> bool:
 def libcal(name: str, settings: dict, window: Window) -> list[Event]:
     """Library calendars on LibCal, through their RSS feed (the coming month).
     settings: feed, branches (branch -> place), elsewhere (words in the title ->
-    place, for events held outside the library), audiences, skip_kinds, skip."""
+    place, for events held outside the library), audiences, skip_kinds, skip, types
+    (their kind of event -> our category)."""
     def field(item: str, tag: str) -> str:
         found = re.search(rf"<{tag}>(.*?)</{tag}>", item, re.S)
         return html.unescape(found.group(1)).strip() if found else ""
@@ -1501,6 +1502,7 @@ def libcal(name: str, settings: dict, window: Window) -> list[Event]:
         events.append(Event(
             source=name, uid=field(item, "libcal:eventid"), title=title, start=start, end=end if end and end > start else None,
             venue=venue, url=field(item, "link"), details=blurb[:300], text=f"{' '.join(sorted(kinds))} {blurb}",
+            category=next((ours for kind, ours in settings.get("types", {}).items() if kind in kinds), ""),
         ))
     return events
 
