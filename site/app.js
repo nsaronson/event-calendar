@@ -30,7 +30,7 @@ const state = {
   expanded: new Set(), detail: null, historyLoaded: false, mineShowsPast: false,
   home: null, maxMiles: 0,
   date: "upcoming", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260, // All opens on the next 14 days
-  openParts: new Set(), closedParts: new Set(), laterWeekly: false,
+  openParts: new Set(), closedParts: new Set(), closedDays: new Set(), laterWeekly: false,
   areas: new Set(), notAreas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
   venuesBy: localStorage.getItem("venuesBy") === "area" ? "area" : "type", openCities: new Set(),
   prefs: "venues", venueSearch: "", venueType: "", venueArea: "", // the Sources tab, apart from the filters
@@ -671,6 +671,8 @@ async function load() {
     render();
     await openPlace();
     openShared();
+    if (greet && !document.querySelector("dialog[open]")) showWelcome();
+    greet = false;
   } catch (error) { if (turn === loads) setStatus(error.message); }
 }
 
@@ -1322,7 +1324,7 @@ function fillPart(body, key, list, top, more) {
     const fresh = fillPart(body, key, list, top, more);
     if (!open) { fresh.rows.get(rest[0]).focus({ preventScroll: true }); return; }
     // The list just got shorter: if its heading is off the top, bring it back.
-    const head = body.parentElement, above = head.getBoundingClientRect().top - ($("top").offsetHeight + 44); // 44: the pinned day name
+    const head = body.parentElement, above = head.getBoundingClientRect().top - $("top").offsetHeight - (body.closest(".day")?.querySelector(".day-head").offsetHeight || 0); // under the pinned day name
     if (above < 0) window.scrollBy({ top: above, behavior: "instant" });
     fresh.button.focus({ preventScroll: true });
   };
@@ -1345,6 +1347,27 @@ function partHead(key, name, count, body) {
   return head;
 }
 
+// "▾ Tomorrow Monday, Dec 21 · 45": tap to fold the whole day away.
+function dayFold(section, body, day, label, count) {
+  const b = el("button", "day-fold");
+  b.type = "button";
+  b.append(...label, el("span", "day-count", String(count)));
+  const show = () => {
+    body.hidden = state.closedDays.has(day);
+    section.classList.toggle("is-closed", body.hidden);
+    b.setAttribute("aria-expanded", String(!body.hidden));
+  };
+  b.onclick = () => {
+    body.hidden ? state.closedDays.delete(day) : state.closedDays.add(day);
+    show();
+    // Folded from partway down the day: stay at its heading, not in a later day.
+    const above = section.getBoundingClientRect().top - $("top").offsetHeight;
+    if (above < 0) window.scrollBy({ top: above, behavior: "instant" });
+  };
+  show();
+  return b;
+}
+
 function days(items, { more, reverse = false, anchor = false, grouped = false, fold = false } = {}) {
   const t = today();
   const byDay = new Map();
@@ -1362,11 +1385,14 @@ function days(items, { more, reverse = false, anchor = false, grouped = false, f
     const section = el("section", "day");
     if (anchor) section.dataset.day = day;
     const head = el("h3", "day-head" + (day === t ? " is-today" : ""));
-    const [name, long] = dayHeading(day);
-    if (name) head.append(el("span", "day-name", name));
-    head.append(el("span", "day-long", long));
-    const groups = [...byDay.get(day).values()];
-    section.append(head, ...(grouped ? dayParts(day, groups, fold, more) : groups.map((group) => row(group, more))));
+    const [name, long] = dayHeading(day), label = [];
+    if (name) label.push(el("span", "day-name", name));
+    label.push(el("span", "day-long", long));
+    const groups = [...byDay.get(day).values()], body = el("div", "day-body");
+    body.append(...(grouped ? dayParts(day, groups, fold, more) : groups.map((group) => row(group, more))));
+    if (anchor) head.append(dayFold(section, body, day, label, groups.length));
+    else head.append(...label);
+    section.append(head, body);
     return section;
   });
 }
@@ -1694,6 +1720,7 @@ function jumpTo(day) {
   const sections = [...document.querySelectorAll("#list .day[data-day]")];
   const target = sections.find((s) => s.dataset.day >= day);
   if (!target) return;
+  if (target.classList.contains("is-closed")) target.querySelector(".day-fold").click();
   window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - $("top").offsetHeight + 1, behavior: "smooth" });
 }
 
@@ -2764,7 +2791,7 @@ $("onVenue").oninput = $("onDate").onchange = showSame;
 $("adminDone").onclick = () => $("adminDialog").close();
 // A click outside one of these closes it (but not a drag that only ends there),
 // unless that would lose what you've typed.
-for (const dialog of [$("homeDialog"), $("adminDialog"), $("handDialog"), $("postDialog"), $("onceDialog")]) {
+for (const dialog of [$("homeDialog"), $("adminDialog"), $("handDialog"), $("postDialog"), $("onceDialog"), $("welcome")]) {
   const outside = (event) => {
     const box = dialog.getBoundingClientRect();
     return event.target === dialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom);
@@ -2811,6 +2838,29 @@ $("reminderForm").onsubmit = async (event) => {
   event.preventDefault();
   const text = $("reminderText").value.trim();
   if (text && await saveReminder({ note: text })) $("reminderText").value = "";
+};
+
+// -------------------------------------------------------- first visit
+//
+// Shown once per browser, and only to someone who opened the site itself:
+// never on top of a shared event or a post on its way in.
+
+let greet = false;
+function firstVisit() {
+  try { return !localStorage.getItem("welcomed"); } catch { return false; } // can't remember it, so don't nag
+}
+function showWelcome() {
+  try { localStorage.setItem("welcomed", "1"); } catch { /* shown again next time */ }
+  $("welcome").showModal();
+  $("welcomeTonight").focus();
+}
+$("howItWorks").onclick = showWelcome;
+$("welcomeAll").onclick = () => $("welcome").close();
+$("welcomeTonight").onclick = async () => {
+  $("welcome").close();
+  if (state.tab !== "all") await setTab("all");
+  setRange("tonight");
+  window.scrollTo(0, 0);
 };
 
 // ------------------------------------------------- addresses and Back
@@ -2922,7 +2972,7 @@ trackHeader();
     address.asked = history.state ? { ...history.state, overlay: Boolean(history.state.event) } : placeIn(location.hash);
     if (!history.state || !history.state.event) history.replaceState({ route: address.asked.route, overlay: false, event: "" }, "", placeUrl({ route: address.asked.route }));
   }
-  takeShared();
+  greet = !takeShared() && !location.hash && firstVisit();
   state.token = storedToken();
   recallFilters();
   document.body.classList.toggle("guest", !state.token);

@@ -131,10 +131,26 @@
   </div>
 </main>
 <div id="toast" class="toast" role="status" hidden><span id="toastText"></span> <button type="button" id="toastUndo">Undo</button></div>
-<footer class="site-foot"><a href="privacy.html">Privacy policy</a></footer>
+<footer class="site-foot"><button type="button" id="howItWorks">How this works</button> · <a href="privacy.html">Privacy policy</a></footer>
 
 <dialog id="detail" class="sheet detail-sheet" aria-label="Event details">
   <div id="detailBody"></div>
+</dialog>
+
+<dialog id="welcome" class="home-dialog welcome" aria-labelledby="welcomeTitle">
+  <h2 id="welcomeTitle" class="dialog-title">Go do something tonight</h2>
+  <p>Live music, trivia, comedy, film, theater and more around Boston, Cambridge and Somerville, in one list. Updated every morning.</p>
+  <ul>
+    <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.500h13v11h-13zM3.500 9h13M7 3v4M13 3v4"/></svg><span><b>Pick a time.</b> Tonight, this weekend or any date.</span></li>
+    <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14l-5.500 6.500V16l-3 1.500v-6z"/></svg><span><b>Narrow it down</b> by category, start time and neighborhood.</span></li>
+    <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14v2.500a1.500 1.500 0 0 0 0 3V14H3v-2.500a1.500 1.500 0 0 0 0-3zM12 6v8"/></svg><span><b>Tap an event</b> for details, directions, your calendar, or a link to send a friend.</span></li>
+    <li class="mine-only"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l2.200 4.500 4.900.7-3.600 3.500.9 4.900-4.400-2.300-4.400 2.300.9-4.900L2.900 8.200l4.900-.7z"/></svg><span><b>Star a show</b> to save it. <b>Favorite a venue</b> and its shows turn up in For you.</span></li>
+  </ul>
+  <p class="hint guest-only">Have an account? Sign in to star shows and favorite venues.</p>
+  <div class="buttons">
+    <button type="button" class="primary" id="welcomeTonight">See what's on tonight</button>
+    <button type="button" id="welcomeAll">Browse everything</button>
+  </div>
 </dialog>
 
 <dialog id="homeDialog" class="home-dialog" aria-labelledby="profileTitle">

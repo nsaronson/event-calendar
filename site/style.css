@@ -688,3 +688,28 @@ body:not(.admin) .admin-only { display: none !important; }
 #stillOn { margin: 0 0 22px; }
 #healthList { margin-top: 24px; }
 #handPanel .block-head { font-size: 15px; }
+
+/* ------------------------------------------------------------ days that fold */
+.day-fold {
+  display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 9px 12px; border: 0; border-radius: 10px;
+  background: var(--chip); color: inherit; font: inherit; font-size: 15.5px; font-weight: 700; text-align: left; cursor: pointer;
+}
+.day-fold::before { content: "▾"; width: 13px; font-size: 17px; line-height: 1; color: var(--muted); }
+.day-fold[aria-expanded="false"]::before { content: "▸"; }
+.day-fold:hover { background: color-mix(in srgb, var(--chip) 85%, var(--ink)); }
+.day-count { margin-left: auto; color: var(--muted); font-size: 12.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.day:has(.day-fold) { margin-bottom: 30px; }
+.day.is-closed { margin-bottom: 0; }
+.day.is-closed + .day { margin-top: 0; }
+.day-head:has(.day-fold) { display: block; padding: 6px 0 4px; border-bottom: 0; }
+.day-part + .day-part { margin-top: 16px; }
+.day-part > div > :last-child { border-bottom: 0; }
+
+/* ------------------------------------------------------------ first visit */
+.welcome p { margin: 0 0 14px; line-height: 1.45; }
+.welcome ul { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 12px; }
+.welcome li { display: flex; gap: 12px; line-height: 1.4; font-size: 14.5px; }
+body.guest .welcome li.mine-only { display: none; }
+.welcome svg { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.welcome .buttons button { flex: 1 1 auto; padding: 10px 14px; font-size: 14px; font-weight: 600; }
+.site-foot button { border: 0; padding: 0; background: none; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; }
