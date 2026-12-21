@@ -385,10 +385,12 @@ async function changeHand(path, method, body, done) {
   try {
     const data = await send(path, method, body);
     $("handDialog").close();
+    const inDash = $("adminDialog").open, words = inDash ? say : tell;
     await Promise.all([loadSources(), load()]);
-    tell(data.error ? `Saved, but its dates couldn't be updated (${data.error}). The next daily update will try again.` : done(data));
+    if (inDash) { await loadAdmin(); showDashTab("health"); }
+    words(data.error ? `Saved, but its dates couldn't be updated (${data.error}). The next daily update will try again.` : done(data));
   } catch (error) {
-    if ($("handDialog").open) $("handMessage").textContent = error.message; else tell(error.message);
+    if ($("handDialog").open) $("handMessage").textContent = error.message; else ($("adminDialog").open ? say : tell)(error.message);
   }
   for (const b of buttons) b.disabled = false;
 }
@@ -2330,9 +2332,10 @@ function showHealth() {
     const list = el("ul", "dash-list");
     list.append(...here.map((src) => {
       const mine = dash.added.find((x) => x.id === `source:${src.name}`);
+      const typed = (sourcesState.hand || []).find((h) => h.key === src.name);
       const li = el("li"), text = el("div", "dash-main");
-      text.append(el("strong", "", mine ? mine.name : src.label));
-      const about = [src.problem, status === "failing" && src.last_ok ? `Last worked ${day(src.last_ok)}.` : "", mine ? `${kinds[mine.type] || mine.type}, added here` : ""];
+      text.append(el("strong", "", typed ? typed.title : mine ? mine.name : src.label));
+      const about = [src.problem, status === "failing" && src.last_ok ? `Last worked ${day(src.last_ok)}.` : "", mine ? `${kinds[mine.type] || mine.type}, added here` : "", typed ? handWhen(typed) : ""];
       if (about.some(Boolean)) text.append(el("span", "muted", about.filter(Boolean).join(" ")));
       li.append(el("i", `dot ${status.replace(" ", "-")}`), text);
       if (status === "never run") {
@@ -2340,6 +2343,13 @@ function showHealth() {
         li.append(el("span", "dash-side", showing ? countText(showing, "event") : "Checked at 6 AM"));
       }
       if (status === "ok") li.append(el("span", "dash-side", src.count ? countText(src.count, "event") : "None right now"));
+      if (typed) {
+        const b = el("button", "dash-edit", "Edit");
+        b.type = "button";
+        b.setAttribute("aria-label", `Edit ${typed.title}`);
+        b.onclick = () => openHand(typed);
+        li.append(b);
+      }
       if (mine) li.append(removeButton(mine.id, `Remove ${mine.name}? Its upcoming events will disappear.`));
       return li;
     }));
@@ -2371,6 +2381,7 @@ $("openAdmin").onclick = async () => {
 $("signOutMenu").onclick = () => $("signOut").click();
 $("homeCancel").onclick = () => $("homeDialog").close();
 $("dashTabs").onclick = (event) => { const b = event.target.closest("button"); if (b) { say(""); showDashTab(b.dataset.v); } };
+$("dashWeekly").onclick = () => { say(""); openHand(null); };
 $("adminDone").onclick = () => $("adminDialog").close();
 // A click outside one of these closes it (but not a drag that only ends there),
 // unless that would lose what you've typed.

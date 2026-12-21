@@ -605,6 +605,10 @@ body:not(.admin) .admin-only { display: none !important; }
 .dash-side { flex: none; color: var(--muted); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
 .dash-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-size: 11.5px; font-weight: 600; vertical-align: 1px; }
 .dash-remove { flex: none; padding: 0; border: 0; background: none; color: var(--muted); font-size: 13px; line-height: 20px; cursor: pointer; }
+.dash-edit { flex: none; padding: 0; border: 0; background: none; color: var(--accent); font-size: 13px; font-weight: 600; line-height: 20px; cursor: pointer; }
+.dash-edit:hover { text-decoration: underline; }
+.dash-h { margin: 0 0 4px; font-size: 15px; }
+.dash-h.second { margin-top: 28px; }
 .dash-remove:hover { color: var(--bad); text-decoration: underline; }
 .dot { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--line); }
 .dot.ok { background: var(--good); }

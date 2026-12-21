@@ -209,11 +209,11 @@
     <button type="button" id="adminDone" class="dash-close" aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
   </header>
   <nav id="dashTabs" class="dash-tabs" aria-label="Dashboard sections">
-    <button type="button" data-v="overview">Overview</button><button type="button" data-v="health">Sources</button><button type="button" data-v="reminders">Reminders <span class="fold-count" id="reminderCount"></span></button><button type="button" data-v="add" aria-label="Add a source">Add<span class="wide-word"> a source</span></button>
+    <button type="button" data-v="overview">Overview</button><button type="button" data-v="health">Status</button><button type="button" data-v="reminders">Reminders <span class="fold-count" id="reminderCount"></span></button><button type="button" data-v="add">Add</button>
   </nav>
   <div class="dash-body" id="dashBody">
     <section id="lastRun" data-panel="overview" aria-label="Overview"></section>
-    <section id="healthList" data-panel="health" aria-label="Sources" hidden></section>
+    <section id="healthList" data-panel="health" aria-label="Status of each source" hidden></section>
     <section data-panel="reminders" aria-label="Reminders" hidden>
       <p class="dash-lead">Places to look into later. Nothing here is collected yet.</p>
       <form id="reminderForm" class="inline-form">
@@ -223,7 +223,11 @@
       <ul id="reminderList" class="dash-list"></ul>
       <p id="reminderNone" class="dash-empty">No reminders.</p>
     </section>
-    <section data-panel="add" aria-label="Add a source" hidden>
+    <section data-panel="add" aria-label="Add" hidden>
+      <h3 class="dash-h">A weekly event</h3>
+      <p class="dash-lead">Something on the same night every week or month. You can edit it later under Status, or in the main Sources tab under Added by hand.</p>
+      <button type="button" id="dashWeekly" class="small-button">+ Add a weekly event</button>
+      <h3 class="dash-h second">A web page</h3>
       <p class="dash-lead">Paste a venue's events page, its home page or a calendar feed link to see whether its events can be read automatically.</p>
       <form id="checkForm" class="inline-form">
         <input id="checkUrl" type="url" required placeholder="https://venue.example/events" aria-label="Web address">
@@ -244,7 +248,6 @@
           <button type="button" id="saveReminder">Save as a reminder</button>
         </div>
       </div>
-      <p class="dash-note">For something on the same night every week, use Sources → Added by hand instead.</p>
     </section>
   </div>
   <p id="sourcesMessage" class="dash-message" role="status"></p>
