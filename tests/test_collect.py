@@ -31,8 +31,10 @@ class CategoryTest(unittest.TestCase):
         self.check("other", "A Rocket Scientist")  # "rock" must match whole words
 
     def test_joining_in(self):
-        for title in ("Drag Bingo", "Emo Night Karaoke", "Board Game Night", "Wednesday Tile Club: Mahjong", "Singles Mixer", "Collage Night"):
+        for title in ("Drag Bingo", "Emo Night Karaoke", "Board Game Night", "Wednesday Tile Club: Mahjong", "Singles Mixer"):
             self.check("games", title)
+        for title in ("Collage Night", "Boston Queer Fiber Arts Night", "Drink and Draw Monthly Meet-Up", "Holiday Craft Night", "Knitting Circle"):
+            self.check("community", title)
         self.check("theater", "2027 Drag Nights")
         self.check("trivia", "Drag Trivia")
         self.check("music", "Open Mic & Karaoke Wednesdays")

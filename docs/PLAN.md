@@ -170,6 +170,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-21 | Days fold in the list, with a shaded heading, a count, and more space between days and groups | Asked for |
 | 2026-12-21 | Each day is one card holding its events; Saved is a tab again (the title stacks on phones to make room) | Asked for |
 | 2026-12-21 | Library events are all Community, except film screenings | Asked for: chess, knitting and embroidery there aren't Games & Socials |
+| 2026-12-21 | Craft nights and clubs (fiber arts, collage, drawing, Aeronaut's Fermentation Club) are Community everywhere, not Games & Socials | Asked for |
 
 ## Open questions
 

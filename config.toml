@@ -74,17 +74,17 @@ name = "Film"
 group = "Watch"
 keywords = ["film", "films", "movie", "movies", "screening", "cinema", "documentary", "35mm", "70mm", "double feature", "movie night", "film series", "outdoor movie"]
 
-# Things to join in with: games, karaoke, run clubs, craft nights, mixers, house parties.
+# Things to join in with: games, karaoke, run clubs, mixers, house parties.
 [categories.games]
 name = "Games & Socials"
 group = "Play"
-keywords = ["game night", "games night", "board game", "board games", "mahjong", "mah jong", "tile club", "bananagrams", "scrabble", "chess", "poker", "bingo", "drag bingo", "d&d", "dungeons & dragons", "arcade", "karaoke", "run club", "craft night", "fiber arts", "fiber crafts", "knitting", "sit 'n' knit", "stitch club", "open crafting", "collage night", "drink and draw", "speed dating", "skip the small talk", "singles", "mingle", "mixer", "meetup", "meet-up", "house party", "pajama party", "speakeasy night", "scavenger hunt", "puzzle", "yoga"]
+keywords = ["game night", "games night", "board game", "board games", "mahjong", "mah jong", "tile club", "bananagrams", "scrabble", "chess", "poker", "bingo", "drag bingo", "d&d", "dungeons & dragons", "arcade", "karaoke", "run club", "speed dating", "skip the small talk", "singles", "mingle", "mixer", "meetup", "meet-up", "house party", "pajama party", "speakeasy night", "scavenger hunt", "puzzle", "yoga"]
 
-# Talks, readings, markets, food events, festivals, classes and city events.
+# Clubs, craft nights, talks, readings, markets, food events, festivals, classes and city events.
 [categories.community]
 name = "Community"
 group = "Explore"
-keywords = ["lecture", "lectures", "author talk", "artist talk", "book talk", "book reading", "poetry reading", "poetry jam", "reading series", "book launch", "book club", "book group", "writing group", "panel", "in conversation", "conversation with", "library", "museum", "free night", "storytelling", "podcast", "podcasts", "true crime", "journalist", "community meeting", "farmers market", "market", "makers market", "flea", "pop-up", "popup", "food truck", "food trucks", "beer release", "can release", "release party", "tasting", "brunch", "supper club", "vendors", "festival", "fest", "parade", "street fair", "block party", "holiday market", "winter market", "craft fair", "first night", "lantern parade", "classes", "workshop", "workshops", "lesson", "lessons", "pottery", "ceramics", "learn to", "intro to", "dance class", "improv class", "pottery class", "cooking class", "paint and sip"]
+keywords = ["craft night", "fiber arts", "fiber crafts", "knitting", "sit 'n' knit", "stitch club", "open crafting", "collage night", "drink and draw", "crochet", "embroidery", "sewing", "lecture", "lectures", "author talk", "artist talk", "book talk", "book reading", "poetry reading", "poetry jam", "reading series", "book launch", "book club", "book group", "writing group", "panel", "in conversation", "conversation with", "library", "museum", "free night", "storytelling", "podcast", "podcasts", "true crime", "journalist", "community meeting", "farmers market", "market", "makers market", "flea", "pop-up", "popup", "food truck", "food trucks", "beer release", "can release", "release party", "tasting", "brunch", "supper club", "vendors", "festival", "fest", "parade", "street fair", "block party", "holiday market", "winter market", "craft fair", "first night", "lantern parade", "classes", "workshop", "workshops", "lesson", "lessons", "pottery", "ceramics", "learn to", "intro to", "dance class", "improv class", "pottery class", "cooking class", "paint and sip"]
 
 [categories.other]
 name = "Other"
@@ -93,6 +93,23 @@ keywords = []
 
 # Force a category when the keywords guess wrong (first match wins).
 # Dance companies whose listings don't say "dance".
+# Craft nights are Community, even when their words also sound like something else.
+[[overrides]]
+match = "craft night"
+category = "community"
+
+[[overrides]]
+match = "fiber arts"
+category = "community"
+
+[[overrides]]
+match = "collage night"
+category = "community"
+
+[[overrides]]
+match = "drink and draw"
+category = "community"
+
 [[overrides]]
 match = "ciné-club"               # film nights at the Somerville library
 category = "film"
@@ -466,7 +483,7 @@ location = "somerville"
 venue = "Aeronaut Brewing Company, 14 Tyler St, Somerville, MA"
 category = "community"
 classify = true                        # for its "ticketed" type, which says nothing more
-types = { music = "music", trivia = "trivia", community = "games", meetup = "games", bike = "games" }
+types = { music = "music", trivia = "trivia", bike = "games" }   # its "community" and "meetup" nights go by their words
 skip = ["closed", "modified hours"]    # notices, not events
 series = { "INDIE TRIVIA" = "Indie Trivia at Aeronaut" }   # its title names a new host each week
 backup = true
