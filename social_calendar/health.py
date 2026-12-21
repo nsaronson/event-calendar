@@ -59,7 +59,7 @@ def record(results, flags, now: datetime, held: dict[str, int]) -> None:
 
 
 def record_run(flags, now: datetime, found: dict) -> None:
-    """Keep the last sync's summary for the Manage sources page. Saved as text, so it
+    """Keep the last sync's summary for the Dashboard page. Saved as text, so it
     comes back the same from DynamoDB as from a local file."""
     flags.put(SITE, LAST_RUN, {"at": now.isoformat(timespec="seconds"), "found": json.dumps(found)})
 

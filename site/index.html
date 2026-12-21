@@ -22,10 +22,10 @@
     <button type="button" class="avatar menu-toggle" id="accountButton" aria-haspopup="menu" aria-expanded="false" aria-label="Your account"></button>
     <div class="menu-list right" role="menu" hidden>
       <div class="menu-who" id="who"></div>
-      <button type="button" role="menuitem" id="openMine">My events</button>
-      <button type="button" role="menuitem" id="homeButton">Profile</button>
-      <button type="button" role="menuitem" id="openAdmin" class="admin-only">Manage sources</button>
-      <button type="button" role="menuitem" id="signOutMenu">Sign out</button>
+      <button type="button" role="menuitem" id="openMine"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 3.5h9v13L10 13l-4.500 3.500z"/></svg>Saved</button>
+      <button type="button" role="menuitem" id="homeButton"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3"/><path d="M4 16.500c.6-3 3-4.500 6-4.500s5.400 1.500 6 4.500"/></svg>Profile</button>
+      <button type="button" role="menuitem" id="openAdmin" class="admin-only"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16.500V11M10 16.500v-13M16 16.500V8"/></svg>Dashboard</button>
+      <button type="button" role="menuitem" id="signOutMenu"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 3.500H4.500v13H8M12 6.500l3.500 3.500-3.500 3.500M15 10H8"/></svg>Sign out</button>
     </div>
   </div>
 </div>
@@ -36,7 +36,7 @@
     <button data-view="foryou" class="mine-only">For you</button>
     <button data-view="venues">Sources</button>
   </nav>
-  <h2 id="mineTitle" class="view-title" hidden>My events</h2>
+  <div id="mineTitle" class="view-title" hidden><h2>Saved</h2><p>What you're going to, starred and favorited</p></div>
   <div class="ranges" id="ranges" role="group" aria-label="Dates to show">
     <button type="button" data-v="upcoming" title="The next 14 days">Upcoming</button><button type="button" data-v="tonight">Tonight</button>
     <button type="button" data-v="weekend"><span class="wide-word">This </span><span class="cap">weekend</span></button><button type="button" data-v="later">Later</button>
@@ -204,7 +204,7 @@
 </dialog>
 
 <dialog id="adminDialog" class="home-dialog sources-dialog" aria-labelledby="adminTitle">
-  <div class="admin-head"><h2 id="adminTitle">Manage sources</h2><button type="button" id="adminDone">Done</button></div>
+  <div class="admin-head"><h2 id="adminTitle">Dashboard</h2><button type="button" id="adminDone">Done</button></div>
   <section id="lastRun" class="last-run" aria-label="Last update"></section>
   <details class="fold">
   <summary>Source health <span class="fold-count" id="healthCount"></span></summary>

@@ -30,7 +30,7 @@ Edit `config.toml`, then:
 
 ## Who sees what
 Anyone can browse the events (All and Venues, with search and filters). Stars,
-Going, For you, My events, favorites, hidden things, distance and Profile need a
+Going, For you, Saved, hidden things, distance and Profile need a
 sign-in, and only the accounts in `SIGNIN_EMAILS` can sign in. Visitors get a separate
 list (`/api/public/events`) that never reads personal data; CloudFront keeps a copy
 for 10 minutes, so they can be that far behind a sync.
@@ -48,7 +48,7 @@ for 10 minutes, so they can be that far behind a sync.
   comes from [OpenFreeMap](https://openfreemap.org) (free, no key, OpenStreetMap data) and
   is only requested once Map is opened; MapLibre, which draws it, is in `site/vendor/`.
 - **Tabs**: All (every upcoming event, with a 2-week strip to jump to a day),
-  For you (new this week, then suggestions) and Sources. My events (going,
+  For you (new this week, then suggestions) and Sources. Saved (going,
   starred, favorites, been to) is in the profile menu.
 - **Filter bar**: Category, Time (when it starts), Where (cities and
   neighborhoods, plus distance from home) and Price.
@@ -80,7 +80,7 @@ for 10 minutes, so they can be that far behind a sync.
   `config.toml` under `[neighborhoods]`. Rebuild the maps rarely with
   `scripts/build_areas.py`.
 - **Favorites**: open an event → Favorite for its show or venue, or ♡ a venue
-  in Sources. They're listed in My events, and in Sources to remove.
+  in Sources. They're listed in Saved, and in Sources to remove.
 - **Stays signed in** for 30 days after one Google sign-in. Profile menu → Sign out.
 - **Calendar feed** (Profile): subscribe once in Google Calendar; your starred
   and going events stay in sync, including time changes and cancellations.
@@ -90,7 +90,7 @@ for 10 minutes, so they can be that far behind a sync.
   listing the changes. Off switch in Profile.
 - **For you**: suggestions from what you've starred and gone to (more dates of
   the same show, the same performer, venues you like).
-- **Manage sources** (profile menu, owner only: the `ALERT_EMAIL` account): the last update's
+- **Dashboard** (profile menu, owner only: the `ALERT_EMAIL` account): the last update's
   summary, reminders, adding sources, and source health: when each source last worked and how many
   events it found. If a source suddenly finds far fewer events than usual, its
   saved events are kept and you get an alert; if the lower number holds for 3
@@ -138,7 +138,7 @@ organizer's locations.
 For a monthly night, add `week_of_month = 1` (first such weekday) to a `weekly` source.
 
 ## Adding sources from the website
-Profile menu → **Manage sources**
+Profile menu → **Dashboard**
 - Paste a venue's events page, its home page, or a calendar feed (`.ics`) link.
   The check reads up to 8 pages in at most about 15 seconds, and looks for:
   schema.org event data, a Squarespace events page, a WordPress site using The

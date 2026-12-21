@@ -48,7 +48,7 @@ def event_day(item: dict) -> date:
 
 def summarize(results, counts: Counter, new: list[dict], kept: Counter, total: int, known: dict[str, dict],
               mail_error: str = "") -> dict:
-    """What happened in a sync, for the email and the Manage sources page. `new` is the
+    """What happened in a sync, for the email and the Dashboard page. `new` is the
     events of shows not seen before, `kept` the upcoming events showing per
     source, `total` all of them, `known` the saved source health."""
     worked = [r for r in results if r.ok]

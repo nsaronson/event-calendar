@@ -48,7 +48,10 @@ h1 { font-size: 22px; margin: 0; letter-spacing: -0.02em; }
   font-weight: 600; font-size: 14px; color: var(--muted); cursor: pointer;
 }
 .tabs button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
-.view-title { margin: 10px auto 0; font-size: 18px; }
+.view-title { padding: 16px 2px 6px; }
+.view-title h2 { margin: 0; font-size: 26px; line-height: 1.15; letter-spacing: -0.02em; }
+.view-title p { margin: 3px 0 0; color: var(--muted); font-size: 14px; }
+@media (max-width: 480px) { .view-title { padding: 10px 2px 2px; } .view-title p { display: none; } }
 #search {
   display: block; width: 100%; margin-top: 8px; font: inherit; padding: 8px 12px; border-radius: 10px;
   border: 1px solid var(--line); background: var(--card); color: var(--ink);
@@ -325,6 +328,11 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
 .menu-list button {
   border: 0; background: transparent; text-align: left; padding: 9px 10px; border-radius: 8px; cursor: pointer; font-size: 14px;
 }
+#accountMenu .menu-list { min-width: 230px; padding: 6px; }
+#accountMenu .menu-list button { display: flex; align-items: center; gap: 12px; padding: 10px; font-size: 15px; font-weight: 500; }
+#accountMenu svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: 0.7; }
+#signOutMenu { position: relative; margin-top: 9px; }
+#signOutMenu::before { content: ""; position: absolute; top: -5px; left: 4px; right: 4px; border-top: 1px solid var(--line); }
 .menu-list button.on { color: var(--accent); }
 .menu-list button:hover { background: var(--chip); }
 

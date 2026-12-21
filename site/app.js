@@ -2122,7 +2122,7 @@ function withFoldAll(line) { line.append(foldAllButton()); return line; }
 
 function favoriteLists() {
   return [
-    withFoldAll(el("p", "venues-note", "Favorites are listed in My events (in your profile menu), and they shape For you. ")),
+    withFoldAll(el("p", "venues-note", "Favorites are listed in Saved, in your profile menu, and they shape For you. ")),
     choiceList("Venues", "None yet. Use ♡ Favorite on a venue, or on one of its events.", nameRows("venue", state.favVenues, "Remove", toggleFavorite), "favorites|venues"),
     choiceList("Shows", "None yet. Open an event and favorite the show to follow all its dates.", nameRows("series", state.favSeries, "Remove", toggleFavorite), "favorites|shows"),
   ];
