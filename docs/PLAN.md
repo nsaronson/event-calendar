@@ -151,6 +151,8 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-20 | Instagram: captions are pasted in and read with plain rules, then checked in a form; nothing signs in to or reads Instagram | Its terms bar automated collection |
 | 2026-12-20 | Each day is split into Play, Listen, Watch and Explore, one color per group (replaces Daytime/Evening); each event keeps its category label | Asked for |
 | 2026-12-20 | Prices no longer shown or asked for on the site (still collected in the data) | Too few listings give one to be consistent |
+| 2026-12-20 | A category can be corrected from an event's details; it applies to every date of that show at that venue, and the daily update keeps it (`tag:` items, `social_calendar/tags.py`) | Asked for; keywords can't get everything right |
+| 2026-12-20 | Header: title, tabs and account share a line that scrolls away; search and filters share one; the day strip is one line | It took too much of the screen |
 
 ## Open questions
 

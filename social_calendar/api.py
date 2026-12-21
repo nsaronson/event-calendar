@@ -21,6 +21,7 @@ POST /api/sources         add one ({"url": ...} for a page, or {"type": "weekly"
                           its events are collected straight away
 POST /api/posts           {"text": ...}: draft events read from a pasted post; saves nothing
 POST /api/once            add a one-time event; PUT or DELETE /api/once/<id> to change it
+POST /api/tag             {"id", "category"}: correct a show's category on every date; "" = automatic
 POST /api/reminders       {"name", "url", "note"}: a source to add by hand later
 DELETE /api/sources/<id>  remove a source (its events go) or a reminder
 PUT  /api/hand/<name>     edit a weekly event, wherever it was added
@@ -39,7 +40,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import auth, health, http, ics, posts
+from . import auth, health, http, ics, posts, tags
 from .auth import AuthError
 from . import added
 from .collect import categorise, category_list, load_config as read_config, run_source
@@ -53,7 +54,7 @@ from .geo import census_match
 PUBLIC_FIELDS = (
     "id", "title", "start", "end", "all_day", "venue", "url", "details",
     "category", "category_name", "favorite", "first_seen", "status", "source", "geo",
-    "city", "neighborhood", "price", "deal",
+    "city", "neighborhood", "price", "deal", "auto_category",
 )
 _last_good: dict = {}
 
@@ -204,7 +205,7 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
                            **({"hand": [h["key"] for h in added.hand_events(flags, load_config())],
                               "once": [o["event"] for o in posts.listing(flags)]} if is_admin(user) else {})})
 
-    if path in ("/api/admin", "/api/admin/clear-new", "/api/sources") or path.startswith(("/api/sources/", "/api/reminders", "/api/hand/", "/api/posts", "/api/once")):
+    if path in ("/api/admin", "/api/admin/clear-new", "/api/sources") or path.startswith(("/api/sources/", "/api/reminders", "/api/hand/", "/api/posts", "/api/once", "/api/tag")):
         if not is_admin(user):
             return reply(403, {"error": "only the calendar's owner can do this"})
         if method == "POST" and path == "/api/admin/clear-new":
@@ -327,6 +328,7 @@ def in_time(work, seconds: float):
 
 def sources_route(method: str, path: str, body: str, user: str, events, flags) -> dict:
     config = load_config()
+    config["tags"] = tags.load(flags)
     now = datetime.now(timezone.utc)
     try:
         data = json.loads(body or "{}")
@@ -399,6 +401,16 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
             return reply(200, added.add_reminder(flags, data, user, now))
         except ValueError as error:
             return reply(400, {"error": str(error)})
+
+    if method == "POST" and path == "/api/tag":
+        category = data.get("category")
+        if category != "" and category not in config["categories"]:
+            return reply(400, {"error": "pick a category"})
+        try:
+            ids = tags.correct(events, flags, config, str(data.get("id") or ""), category, user, now)
+        except LookupError as error:
+            return reply(404, {"error": str(error)})
+        return reply(200, {"ids": ids})
 
     if method == "POST" and path == "/api/posts":
         text = str(data.get("text") or "").strip()

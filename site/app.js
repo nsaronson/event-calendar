@@ -1345,11 +1345,12 @@ function renderDetail() {
   body.style.setProperty("--cat", colorOf(e.category));
 
   const top = el("div", "sheet-head");
-  const tag = el("span", "tag", [groupOf(e.category), e.category_name].filter(Boolean).join(" › "));
+  const tag = tagPicker(e);
   const close = el("button", "close", "✕");
   close.type = "button"; close.setAttribute("aria-label", "Close");
   close.onclick = () => $("detail").close();
   top.append(tag, close);
+  if (state.detail.tagged) tag.after(el("span", "tag-saved", state.detail.tagged));
 
   const title = el("h2", "detail-title", e.title);
   title.tabIndex = -1; // focused on open, instead of the ✕ button
@@ -1476,7 +1477,7 @@ function datesSection(current) {
       b.setAttribute("aria-label", `${shortDay(day)}, ${text}${flag.going ? ", going" : flag.star ? ", starred" : ""}`);
       if (x.id === current.id) b.setAttribute("aria-current", "date");
       b.onclick = () => {
-        state.detail = { ...state.detail, ids: showings.map((y) => y.id), index: showings.indexOf(x) };
+        state.detail = { ...state.detail, ids: showings.map((y) => y.id), index: showings.indexOf(x), tagged: "" };
         renderDetail();
         $("detail").scrollTop = 0; $("detailBody").scrollTop = 0;
         $("detailBody").querySelector(".detail-title").focus({ preventScroll: true });
@@ -1547,6 +1548,45 @@ function dropdown(text, on, buttonClass = "small-button") {
   };
   menu.append(toggle, list);
   return { menu, choice };
+}
+
+// The category in an event's details. The owner can tap it to correct it, for
+// every date of that show; events added by hand have it in their Edit form.
+function tagPicker(e) {
+  const words = (key, name) => [groupOf(key), name].filter(Boolean).join(" › ");
+  const tag = el("span", "tag", words(e.category, e.category_name));
+  if (!document.body.classList.contains("admin") || state.handKeys?.has(e.source) || state.onceKeys?.has(e.id)) return tag;
+  const select = el("select");
+  select.setAttribute("aria-label", "Category: change it if it's wrong");
+  const option = (value, name) => { const o = el("option", "", name); o.value = value; return o; };
+  for (const [name, keys] of categoryGroups()) {
+    const group = el("optgroup");
+    group.label = name || "Other";
+    group.append(...keys.filter((k) => state.categoryInfo[k]).map((k) => option(k, categoryName(k))));
+    select.append(group);
+  }
+  if (e.auto_category) select.append(option("", `Automatic (${categoryName(e.auto_category)})`));
+  select.value = e.category;
+  select.onchange = async () => {
+    select.disabled = true;
+    try {
+      const { ids } = await send("/api/tag", "POST", { id: e.id, category: select.value });
+      const shown = state.events.filter((x) => ids.includes(x.id));
+      for (const x of shown) {
+        const automatic = x.auto_category || x.category;
+        x.category = select.value || automatic;
+        x.category_name = categoryName(x.category);
+        x.auto_category = select.value ? automatic : null;
+      }
+      state.detail.tagged = shown.length > 1 ? `Saved for ${shown.length === 2 ? "both" : `all ${shown.length}`} dates` : "Saved";
+      render();
+    } catch (error) { state.detail.tagged = error.message; }
+    renderDetail();
+    $("detailBody").querySelector(".tag select")?.focus({ preventScroll: true });
+  };
+  tag.classList.add("can-change");
+  tag.append(select);
+  return tag;
 }
 
 function closeMenus(except) {
@@ -1721,7 +1761,7 @@ function render() {
   $("mapView").hidden = !asMap;
   // Sources has its own search and choices, so the shared ones go.
   const prefs = state.tab === "venues";
-  $("search").hidden = $("filterbar").hidden = prefs;
+  $("finder").hidden = prefs;
   $("prefs").hidden = !prefs;
   $("mineTitle").hidden = state.tab !== "mine";
   $("hiddenShown").hidden = !state.showHidden || prefs;
@@ -1824,7 +1864,7 @@ for (const b of $("filterbar").querySelectorAll(".filter")) {
     if (pop.id === "popWhere") buildAreas();
     pop.hidden = false;
     b.setAttribute("aria-expanded", "true");
-    pop.style.left = `${Math.max(0, Math.min(b.offsetLeft, $("filterbar").clientWidth - pop.offsetWidth))}px`;
+    pop.style.left = `${Math.max(0, Math.min(b.offsetLeft, $("finder").clientWidth - pop.offsetWidth))}px`;
   };
 }
 $("pickDates").onclick = () => {

@@ -17,6 +17,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from . import tags
 from .model import TZ, Event, SourceResult
 
 LOCAL = Path(__file__).resolve().parent.parent / ".data" / "events.json"
@@ -29,6 +30,9 @@ def to_item(event: Event, config: dict) -> dict:
     def text(value):
         return value.isoformat() if value is not None else None
 
+    category, corrected = event.category, config.get("tags", {}).get(tags.show_key(event.title, event.venue))
+    if corrected in config["categories"]:
+        category = corrected
     item = {
         "id": event.key,
         "source": event.source,
@@ -39,8 +43,9 @@ def to_item(event: Event, config: dict) -> dict:
         "venue": event.venue,
         "url": event.url,
         "details": event.details,
-        "category": event.category,
-        "category_name": config["categories"][event.category]["name"],
+        "category": category,
+        "category_name": config["categories"][category]["name"],
+        "auto_category": event.category if corrected else None,  # what it was before being corrected
         "favorite": event.favorite,
         # "lat,lon" as text: DynamoDB would need Decimals for numbers.
         "geo": f"{event.geo[0]},{event.geo[1]}" if event.geo else None,

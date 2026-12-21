@@ -10,6 +10,11 @@
 <body class="guest">
 <div class="masthead">
   <h1>Event Calendar</h1>
+  <nav class="tabs" id="views" aria-label="Views">
+    <button data-view="all" class="on">All</button>
+    <button data-view="foryou" class="mine-only">For you</button>
+    <button data-view="venues">Sources</button>
+  </nav>
   <div class="hide-menu account guest-only" id="signin">
     <button type="button" class="small-button menu-toggle" id="signinButton" aria-haspopup="dialog" aria-expanded="false">Sign in</button>
     <div class="menu-list right signin-panel" role="dialog" aria-label="Sign in" hidden>
@@ -32,12 +37,8 @@
 </div>
 
 <header class="top" id="top">
-  <nav class="tabs" id="views" aria-label="Views">
-    <button data-view="all" class="on">All</button>
-    <button data-view="foryou" class="mine-only">For you</button>
-    <button data-view="venues">Sources</button>
-  </nav>
   <div id="mineTitle" class="view-title" hidden><h2>Saved</h2><p>What you're going to, starred and favorited</p></div>
+  <div class="controls">
   <div class="ranges" id="ranges" role="group" aria-label="Dates to show">
     <button type="button" data-v="upcoming" title="The next 14 days">Upcoming</button><button type="button" data-v="tonight">Tonight</button>
     <button type="button" data-v="weekend"><span class="wide-word">This </span><span class="cap">weekend</span></button><button type="button" data-v="later">Later</button>
@@ -52,7 +53,8 @@
       </div>
     </div>
   </div>
-  <input id="search" type="search" placeholder="Search shows, venues, neighborhoods…" autocomplete="off">
+  <div class="finder" id="finder">
+  <input id="search" type="search" placeholder="Search" aria-label="Search shows, venues, neighborhoods" autocomplete="off">
   <div class="filterbar" id="filterbar" role="group" aria-label="Filters">
     <button type="button" class="filter" data-pop="popCategory" aria-expanded="false"><small>Category</small><b id="valCategory">All</b></button>
     <button type="button" class="filter" data-pop="popTime" aria-expanded="false"><small>Time</small><b id="valTime">Any time</b></button>
@@ -85,6 +87,8 @@
       </div>
       <p class="hint mine-only" id="distanceHint" hidden>Set a home address in your Profile to filter by distance.</p>
     </div>
+  </div>
+  </div>
   </div>
   <div class="week" id="week" aria-label="Jump to a day"></div>
 </header>
