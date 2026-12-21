@@ -204,7 +204,18 @@
     <p class="hint">Paste the caption from an Instagram post, or the text of a flyer. You'll check the details before anything is saved.</p>
     <textarea id="postText" rows="8" maxlength="6000" aria-label="The post's text" placeholder="LIVE JAZZ NIGHT&#10;Friday, January 8, 8 PM&#10;Vera's, $10 at the door"></textarea>
     <label>Link to the post, if you have it <input id="postUrl" type="url" placeholder="https://www.instagram.com/p/…"></label>
-    <details class="post-tip"><summary>Copying from a phone</summary><p>The Instagram app doesn't let you copy captions. Take a screenshot instead, open it in Photos, press and hold on the words, and copy them. That works for flyers too.</p></details>
+    <details class="post-tip"><summary>Add from a screenshot on an iPhone</summary>
+      <p>Set this up once, in the Shortcuts app:</p>
+      <ol>
+        <li>Tap <b>+</b>, and name the shortcut <b>Add to calendar</b>.</li>
+        <li>Open its details (the ⓘ) and turn on <b>Show in Share Sheet</b>. In the “Receive” line that appears, choose only <b>Images</b>.</li>
+        <li>Add the action <b>Extract Text from Image</b>, using <b>Shortcut Input</b>.</li>
+        <li>Add <b>URL Encode</b>.</li>
+        <li>Add <b>Open URLs</b>. For the address, enter the text below, then choose <b>URL Encoded Text</b> right after it.</li>
+      </ol>
+      <p class="copy-line"><code id="shareAddress"></code> <button type="button" id="copyShare" class="small-button">Copy</button></p>
+      <p>Then, on any post or flyer: open the whole caption, take a screenshot, tap Share, then <b>Add to calendar</b>. Be signed in here in Safari.</p>
+    </details>
     <p id="postMessage" class="hint" role="status"></p>
     <div class="buttons">
       <button type="submit" id="postRead" class="primary">Read it</button>

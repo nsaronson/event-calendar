@@ -40,7 +40,7 @@ class ReadPostTest(unittest.TestCase):
         self.assertIn("No date found.", read("New menu is here! Come try our burger.")[0]["check"])
         tonight = read("Tonight! Karaoke at 9pm. No cover")[0]
         self.assertEqual((tonight["title"], tonight["date"], tonight["time"]), ("Karaoke", "2026-12-20", "21:00"))
-        self.assertIn("counted from today", tonight["check"][0])
+        self.assertIn("counted from December 20", tonight["check"][0])
         self.assertEqual(read("Tickets on sale Dec 21!\nBash, Thursday Dec 31, 9pm")[0]["date"], "2026-12-31")
 
     def test_lineups(self):
@@ -59,6 +59,38 @@ class ReadPostTest(unittest.TestCase):
     def test_accounts_are_remembered(self):
         found = read("the_den\n\nQuiz\nJan 7, 7pm", {"the_den": {"venue": VENUES[0]}})[0]
         self.assertEqual((found["venue"], found["handle"], found["title"]), (VENUES[0], "the_den", "Quiz"))
+
+    def test_screenshots(self):
+        """Words around the post: status bar, buttons, likes, picture count, post date."""
+        shot = """9:41
+5G
+Posts
+the_den
+Somerville, Massachusetts
+Follow
+2/5
+VINYL SWAP
+SAT JAN 9
+7PM
+1,234
+56
+Liked by someone and others
+the_den Bring your records! Sat Jan 9 at 7pm, $5 at the door
+#vinyl #somerville
+View all 12 comments
+December 18"""
+        (row,) = read(shot, {"the_den": {"venue": VENUES[0]}})
+        self.assertEqual([row[k] for k in ("title", "date", "time", "venue", "handle", "check")],
+                         ["VINYL SWAP".title(), "2027-01-09", "19:00", VENUES[0], "the_den", []])
+        # As Apple's text recognition read a picture of a post.
+        (row,) = read("9:41\n5G 87\nPosts\nverasbar\nSomerville, Massachusetts\nFollow\n1/3\nLIVE JAZZ\nNIGHT\nFRIDAY JANUARY 8\n8PM - 11PM\nO 1,234\n) 56\n> 7\n"
+                      "Liked by someone and others\nverasbar &' Live jazz is back! Join us Friday, January 8th from\n8-11pm. $10 at the door.\n#jazz\nView all 12 comments\n3 days ago")
+        self.assertEqual([row[k] for k in ("title", "date", "time", "end", "handle")], ["Live Jazz Night", "2027-01-08", "20:00", "23:00", "verasbar"])
+        self.assertTrue(row["details"].startswith("LIVE JAZZ NIGHT"), row["details"])
+        tonight = read("the_den\nKaraoke tonight at 9pm\n2 days ago")[0]
+        self.assertEqual(tonight["date"], "2026-12-18")
+        self.assertIn("That date has passed.", tonight["check"])
+        self.assertEqual(read("Quiz\n1/9\n7pm")[0]["date"], "2027-01-09")  # the only date, so not a picture count
 
     def test_odd_text_is_safe(self):
         for text in ("", "🎉🎉", "@", "1/2/3/4 99/99 Feb 30", "$$$", "13:99pm", "\n" * 50, "a" * 7000, "((((", "Jan", "\\d+ [", "0/0 at 0"):

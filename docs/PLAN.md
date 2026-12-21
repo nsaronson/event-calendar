@@ -154,6 +154,8 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-20 | A category can be corrected from an event's details; it applies to every date of that show at that venue, and the daily update keeps it (`tag:` items, `social_calendar/tags.py`) | Asked for; keywords can't get everything right |
 | 2026-12-20 | Header: title, tabs and account share a line that scrolls away; search and filters share one; the day strip is one line | It took too much of the screen |
 | 2026-12-20 | Each day's group starts with 2 events and "Show N more", replacing the folded trivia/film/weekly lines; Goofs and anything picked out always show | Asked for; every group can be glanced at, with one kind of folding |
+| 2026-12-20 | iPhone shortcut: a screenshot's words open the site as `/#post=…`, which fills in the add form; the part after # never reaches a server in the address, and nothing is saved until checked | Instagram's share menu passes only a link, and captions can't be copied in its app |
+| 2026-12-20 | Each category has a small icon beside its name; on phones the venue has its own line | Long names were cut off |
 
 ## Open questions
 

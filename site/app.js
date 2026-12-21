@@ -389,6 +389,33 @@ function openPost() {
   $("postText").focus();
 }
 
+// The iPhone shortcut opens the site as /#post=<the words in a screenshot>. What
+// follows # never leaves the browser; it's kept in this tab until you're signed in.
+function takeShared() {
+  if (!location.hash.startsWith("#post=")) return false;
+  let text = location.hash.slice(6);
+  try { text = decodeURIComponent(text); } catch { /* it wasn't encoded */ }
+  sessionStorage.setItem("shared", text.trim().slice(0, 6000) || " ");
+  history.replaceState(null, "", location.pathname + location.search);
+  return true;
+}
+function openShared() {
+  const text = sessionStorage.getItem("shared");
+  if (text === null) return;
+  if (!signedIn()) {
+    $("signinMessage").textContent = "Sign in to add the event from your screenshot.";
+    $("signinMessage").hidden = false;
+    if ($("signinButton").getAttribute("aria-expanded") !== "true") $("signinButton").click();
+    return;
+  }
+  sessionStorage.removeItem("shared");
+  if (!document.body.classList.contains("admin")) return;
+  openPost();
+  $("postText").value = text.trim();
+  if (text.trim()) $("postForm").requestSubmit();
+  else $("postMessage").textContent = "No words were found in that picture. Type or paste them here.";
+}
+
 async function readPost(event) {
   event.preventDefault();
   const text = $("postText").value.trim();
@@ -641,6 +668,7 @@ async function load() {
     $("accountButton").textContent = (data.user || "?").slice(0, 1).toUpperCase();
     pruneAreas();
     render();
+    openShared();
   } catch (error) { if (turn === loads) setStatus(error.message); }
 }
 
@@ -904,6 +932,32 @@ function el(tag, className, text) {
   return node;
 }
 
+// One small line drawing per category; a new category gets the sparkle until it has its own.
+const GLYPHS = {
+  music: "M3.3 15a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0M11.8 13a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0M7.7 15V5l8.5-2v10",
+  comedy: "M7.5 5a2.5 2.5 0 0 1 5 0v4.500a2.500 2.500 0 0 1-5 0zM4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v3",
+  theater: "M4 4c4 1.500 8 1.500 12 0v6c0 4-3 7-6 7s-6-3-6-7zM7 8.500h1.500M11.500 8.500H13M7.500 12c1.500 1.500 3.500 1.500 5 0",
+  film: "M3 5h14v10H3zM7 5v10M13 5v10M3 10h4M13 10h4",
+  sports: "M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M3 10h14M10 3v14M5.500 4.700c2.500 3 2.500 7.600 0 10.600M14.500 4.700c-2.500 3-2.500 7.600 0 10.600",
+  trivia: "M2.8 10a7.2 7.2 0 1 0 14.4 0a7.2 7.2 0 1 0 -14.4 0M7.800 8.200a2.200 2.200 0 1 1 3.300 1.900c-.8.450-1.100.900-1.100 1.600M10 14.200v.05",
+  games: "M6.500 3.500h7a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-7a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3zM7 7v.05M13 7v.05M10 10v.05M7 13v.05M13 13v.05",
+  community: "M4.4 7a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0M2.500 16c.3-3 2-4.500 4.500-4.500s4.200 1.500 4.500 4.500M12 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M13.500 12.200c2.300-.2 3.800 1.100 4 3.300",
+  other: "M10 3l1.800 5.200L17 10l-5.200 1.800L10 17l-1.800-5.200L3 10l5.200-1.800z",
+};
+function glyph(key) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path");
+  svg.setAttribute("viewBox", "0 0 20 20");
+  svg.setAttribute("class", "glyph");
+  svg.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", GLYPHS[key] || GLYPHS.other);
+  svg.append(path);
+  return svg;
+}
+function tagOf(key, name = categoryName(key), kind = "tag") {
+  const tag = el("span", kind);
+  tag.append(glyph(key), el("span", "", name));
+  return tag;
+}
 const colorOf = (key) => state.categoryInfo[key]?.color || "#8a8f98";
 
 const categoryName = (key) => state.categoryInfo[key]?.name || state.events.find((e) => e.category === key)?.category_name || key;
@@ -912,7 +966,7 @@ const categoryName = (key) => state.categoryInfo[key]?.name || state.events.find
 
 // One option in the Category and Where menus. Its name includes it (or puts
 // it back if it's excluded); the button at the end excludes it.
-function pickRow({ key, name, count, on, off, color, within, gone, some }) {
+function pickRow({ key, name, count, on, off, color, within, gone, some, glyphFor }) {
   const row = el("div", "pick" + (on ? " on" : "") + (off || gone ? " off" : "") + (within && !off ? " within" : ""));
   if (color) row.style.setProperty("--cat", color);
   const main = el("button", "pick-main");
@@ -920,7 +974,7 @@ function pickRow({ key, name, count, on, off, color, within, gone, some }) {
   main.dataset.key = key; main.dataset.act = "include";
   main.setAttribute("aria-pressed", String(on));
   main.setAttribute("aria-label", `${off ? `Put back ${name}` : `Only ${name}`}, ${countText(count, "event")}`);
-  main.append(el("span", "pick-box", off || gone ? "✕" : on || within ? "✓" : some ? "–" : ""), el("span", "pick-name", name),
+  main.append(el("span", "pick-box", off || gone ? "✕" : on || within ? "✓" : some ? "–" : ""), ...(glyphFor ? [glyph(glyphFor)] : []), el("span", "pick-name", name),
     el("span", "pick-count", count.toLocaleString("en-US")));
   const not = el("button", "pick-not", off ? "Excluded" : "Exclude");
   not.type = "button";
@@ -1008,7 +1062,7 @@ function buildCategories() {
   redrawPicks($("categoryList"), [...categoryGroups()].flatMap(([name, keys]) => {
     const box = el("div", "hoods");
     box.append(...keys.map((key) => pickRow({ key, name: categoryName(key), color: colorOf(key),
-      count: counts.get(key) || 0, on: state.categories.has(key), off: state.notCategories.has(key), within })));
+      count: counts.get(key) || 0, on: state.categories.has(key), off: state.notCategories.has(key), within, glyphFor: key })));
     if (!name) return [box];
     const head = pickRow({ key: `group|${name}`, name, color: colorOf(keys[0]), count: keys.reduce((n, k) => n + (counts.get(k) || 0), 0),
       on: keys.every((k) => state.categories.has(k)), off: keys.every((k) => state.notCategories.has(k)),
@@ -1139,7 +1193,7 @@ function row(group, more) {
   r.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); r.onclick(); } };
 
   const cat = el("div", "cat-col");
-  cat.append(el("span", "tag", e.category_name));
+  cat.append(tagOf(e.category, e.category_name));
 
   const what = el("div", "what");
   what.append(el("div", "title", e.title));
@@ -1149,7 +1203,7 @@ function row(group, more) {
   const place = el("span", "venue", venueName(e));
   const where = [e.neighborhood || e.city, away !== null ? milesText(away) : ""].filter(Boolean);
   if (where.length) place.append(el("span", "place-extra", ` · ${where.join(" · ")}`));
-  sub.append(el("span", "cat-word", e.category_name));
+  sub.append(tagOf(e.category, e.category_name, "cat-word"));
   sub.append(place);
   const key = seriesKey(e);
   const series = !state.mineShowsPast ? state.series.get(key) : null;
@@ -1559,7 +1613,7 @@ function dropdown(text, on, buttonClass = "small-button") {
 // every date of that show; events added by hand have it in their Edit form.
 function tagPicker(e) {
   const words = (key, name) => [groupOf(key), name].filter(Boolean).join(" › ");
-  const tag = el("span", "tag", words(e.category, e.category_name));
+  const tag = tagOf(e.category, words(e.category, e.category_name));
   if (!document.body.classList.contains("admin") || state.handKeys?.has(e.source) || state.onceKeys?.has(e.id)) return tag;
   const select = el("select");
   select.setAttribute("aria-label", "Category: change it if it's wrong");
@@ -2201,11 +2255,11 @@ function foldAllButton() {
   return b;
 }
 
-function venueGroup(heading, tag, color, parts) {
+function venueGroup(heading, tag, color, parts, category) {
   const section = el("section", "venue-group");
   if (color) section.style.setProperty("--cat", color);
   const head = el("h2", "venue-head");
-  head.append(el("span", tag, heading), el("span", "venue-count", countText(parts.reduce((n, p) => n + p.venues.length, 0), "venue")));
+  head.append(category ? tagOf(category) : el("span", tag, heading), el("span", "venue-count", countText(parts.reduce((n, p) => n + p.venues.length, 0), "venue")));
   const body = el("div");
   for (const part of parts) {
     const list = el("div", "venue-list");
@@ -2337,7 +2391,7 @@ function choiceList(title, none, rows, key) {
     if (category) {
       li.classList.add("has-cat");
       li.style.setProperty("--cat", colorOf(category));
-      text.append(el("span", "tag", categoryName(category)));
+      text.append(tagOf(category));
     }
     const b = el("button", "venue-action", undoWord);
     b.type = "button";
@@ -2432,7 +2486,7 @@ function renderVenues() {
     const areaNote = (v) => [v.hood, v.city].filter(Boolean).join(", ");
     sections = [...categoryGroups()].flatMap(([name, keys]) => {
       const here = keys.map((key) => [key, venues.filter((v) => v.category === key)]).filter(([, list]) => list.length)
-        .map(([key, list]) => venueGroup(categoryName(key), "tag", colorOf(key), [{ name: "", venues: list, note: areaNote }]));
+        .map(([key, list]) => venueGroup(categoryName(key), "tag", colorOf(key), [{ name: "", venues: list, note: areaNote }], key));
       return here.length && name ? [el("p", "venue-verb", name), ...here] : here;
     });
   }
@@ -2632,6 +2686,11 @@ $("homeCancel").onclick = () => $("homeDialog").close();
 $("dashTabs").onclick = (event) => { const b = event.target.closest("button"); if (b) { say(""); showDashTab(b.dataset.v); } };
 $("dashPost").onclick = () => { say(""); openPost(); };
 $("openPost").onclick = openPost;
+$("shareAddress").textContent = `${location.origin}/#post=`;
+$("copyShare").onclick = async () => {
+  try { await navigator.clipboard.writeText($("shareAddress").textContent); $("copyShare").textContent = "Copied"; }
+  catch { getSelection().selectAllChildren($("shareAddress")); }
+};
 $("postForm").onsubmit = readPost;
 $("postCancel").onclick = () => $("postDialog").close();
 $("postOnce").onclick = async () => { $("postDialog").close(); post.drafts = []; await loadSources(); openOnce(null); };
@@ -2704,8 +2763,11 @@ $("reminderForm").onsubmit = async (event) => {
   if (text && await saveReminder({ note: text })) $("reminderText").value = "";
 };
 
+window.addEventListener("hashchange", () => { if (takeShared() && state.events.length) openShared(); });
+
 trackHeader();
 (async function start() {
+  takeShared();
   state.token = storedToken();
   document.body.classList.toggle("guest", !state.token);
   const config = await (await fetch("/api/config")).json();

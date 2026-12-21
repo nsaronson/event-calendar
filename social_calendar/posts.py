@@ -109,7 +109,7 @@ def near_dates(line: str, today: date) -> list[tuple[int, int, date, str]]:
                 ahead += 7 if ahead < 7 - today.weekday() else 0
         when = today + timedelta(days=ahead)
         said = m[0].strip()
-        found.append((m.start(), m.end(), when, f"The post says “{said}”, counted from today; check the date if it's older."))
+        found.append((m.start(), m.end(), when, f"The post says “{said}”, counted from {today:%B} {today.day}; check that's right."))
     return found
 
 
@@ -230,23 +230,56 @@ def place_in(text: str, venues: list[str]) -> str:
     return clean(pins[0]).strip(" .!")[:200] if pins else ""
 
 
+# What Instagram and the phone put around a post; whole lines only.
+AROUND = re.compile(
+    r"(?:#\w+\s*)+|\d+\s?(?:w|d|h|m)|edited|follow(?:ing)?|message|verified|sponsored|suggested for you|see translation|reply|\W*more|\W+"
+    r"|original audio|.* original audio|liked by .*|\d[\d,.]*[km]? (?:likes?|views?|comments?)|view (?:all|\d).*|view comments?|add a comment.*|and \d+ others?"
+    r"|\d{1,2}:\d\d|\d{1,3}\s?%?|(?:\d[\d,.]*[km]?\s*)+|(?:5g\S*|lte)(?:\s*\d{1,3}%?)?|(?:[^\w$]+|[a-z])\s*\d[\d,.]*[km]?[a-z]?|posts?|explore|reels?|for you|instagram"
+    r"|(?:boston|somerville|cambridge|brookline|medford|allston|brighton),? (?:massachusetts|ma)", re.I)
+AGO = re.compile(r"(?:(\d+)|an?) (minute|hour|day|week)s? ago", re.I)
+
+
 def handle_in(text: str) -> str:
-    """The account, when the paste starts with it (as on Instagram's website)."""
+    """The account, when the text starts with it (as on Instagram)."""
     first = next((line for line in text.split("\n") if line), "")
+    first = re.sub(r"\s+(?:follow(?:ing)?|\d+\s?[wdhm])\b.*$", "", first, flags=re.I)
     return first.lstrip("@") if re.fullmatch(r"@?[a-z0-9_][a-z0-9_.]{2,29}", first) and re.search(r"[a-z]", first) else ""
+
+
+NIGHTS = re.compile(r"(?:night|party|swap|show|bingo|jam|market|fest|sessions?|trivia|karaoke|brunch|social|ball)\W*", re.I)
+
+
+def undress(lines: list[str], today: date) -> tuple[list[str], date]:
+    """The post's own lines, without what's around them in a screenshot, and
+    the day it was posted (today, when that isn't shown)."""
+    posted, kept = today, []
+    for line in lines:
+        if ago := AGO.fullmatch(line):
+            days = {"day": 1, "week": 7}.get(ago[2].lower(), 0) * int(ago[1] or 1)
+            posted, line = today - timedelta(days=min(days, 60)), ""
+        elif re.fullmatch(rf"{MONTH} \d{{1,2}}(?:, 20\d\d)?", line, re.I) and (found := dates_in(line, today)) and found[0][2] < today:
+            posted, line = max(found[0][2], today - timedelta(days=60)), ""  # "December 18" under a caption
+        kept.append("" if AROUND.fullmatch(line) else line)
+    # "2/5" is which picture this is, unless it's the only date there.
+    count = [i for i, line in enumerate(kept) if (m := re.fullmatch(r"(\d{1,2})/(\d{1,2})", line)) and int(m[1]) <= int(m[2]) <= 20]
+    if any(dates_in(line, today) or EVERY.search(line) for i, line in enumerate(kept) if i not in count):
+        for i in count:
+            kept[i] = ""
+    return kept, posted
 
 
 def read_post(text: str, today: date, venues: list[str], spots: dict[str, dict]) -> list[dict]:
     """Draft events, in the order the post gives them. With no date at all,
     one draft with whatever else was found."""
     text = plain(text)[:6000]
-    handle = handle_in(text)
+    lines, posted = undress(text.split("\n"), today)
+    screenshot = sum(bool(line and AROUND.fullmatch(line) and not line.startswith("#")) for line in text.split("\n")) >= 3
+    # The account: at the top, or the name on its own line that the caption starts with again.
+    handle = next((line for i, line in enumerate(lines) if handle_in(line) and any(
+        later.startswith(line + " ") for later in lines[i + 1:])), "") or handle_in("\n".join(lines))
     links = re.findall(r"https?://[^\s)]+", text)
-    lines = [line for line in text.split("\n")]
     if handle:
-        lines[lines.index(next(line for line in lines if line))] = ""
-    # Hashtags, and what Instagram's page adds around a caption.
-    lines = ["" if re.fullmatch(r"(?:#\w+\s*)+|\d+\s?(?:w|d|h|m)|edited|follow(?:ing)?|verified|original audio|\d[\d,]* likes?|liked by .*|see translation|reply", line, re.I) else line for line in lines]
+        lines = [re.sub(rf"^@?{re.escape(handle)}(?=\W|$)(?: follow(?:ing)?$)?[^\w$]*", "", line, flags=re.I) for line in lines]
     body = "\n".join(lines)
     accounts = [handle, *re.findall(r"@([a-z0-9_.]{3,30})", body, re.I)]
     spot = next(((h.lower().rstrip("."), spots[h.lower().rstrip(".")]) for h in accounts if h and h.lower().rstrip(".") in spots), None)
@@ -257,7 +290,7 @@ def read_post(text: str, today: date, venues: list[str], spots: dict[str, dict])
     dated = [(i, d) for i, line in usable for d in dates_in(line, today)]
     every = [(i, m) for i, line in usable for m in EVERY.finditer(line)] if not dated else []
     if not dated and not every:
-        dated = [(i, d) for i, line in usable for d in near_dates(line, today)]
+        dated = [(i, d) for i, line in usable for d in near_dates(line, posted)]
     by_line: dict[int, list] = {}
     seen = set()
     for i, d in dated:
@@ -271,9 +304,12 @@ def read_post(text: str, today: date, venues: list[str], spots: dict[str, dict])
             start, end, doubt = times_in(cut(body, lines, range(len(lines)), by_line)) if len(set(re.findall(CLOCK, body, re.I))) == 1 else ("", "", "")
         title = ""
         own = [i for i in chunk if by_line.get(i)] if not whole else []
-        for i in [*own, *chunk]:
+        for i in chunk if screenshot and whole else [*own, *chunk]:  # a flyer's heading is above its date
             title = title_in(lines[i], by_line.get(i, []) if not weekly else [(m.start(), m.end()) for j, m in every if j == i], name)
             if title:
+                after = lines[i + 1] if i + 1 < len(lines) else ""
+                if screenshot and len(title.split()) <= 3 and NIGHTS.fullmatch(after):  # LIVE JAZZ / NIGHT
+                    title = calm_title(f"{title} {after.strip(EDGES + '!')}".upper()) if lines[i].isupper() else f"{title} {after}"
                 break
         note = ["That date has passed." if day and day < today.isoformat() else "", check, doubt, "" if start else "No start time found.", "" if place else "No place found."]
         about = re.sub(r"\s*\n\s*", "\n", re.sub(r"@@place ", "", re.sub(r"#\w+", "", words))).strip()
