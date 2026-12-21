@@ -30,7 +30,7 @@ const state = {
   expanded: new Set(), detail: null, historyLoaded: false, mineShowsPast: false,
   home: null, maxMiles: 0,
   date: "upcoming", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260, // All opens on the next 14 days
-  openFolds: new Set(), closedParts: new Set(), laterWeekly: false,
+  openParts: new Set(), closedParts: new Set(), laterWeekly: false,
   areas: new Set(), notAreas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
   venuesBy: localStorage.getItem("venuesBy") === "area" ? "area" : "type", openCities: new Set(),
   prefs: "venues", venueSearch: "", venueType: "", venueArea: "", // the Sources tab, apart from the filters
@@ -1209,40 +1209,69 @@ function dayHeading(day) {
 }
 
 // What's on most days anyway: film showtimes, trivia and other weekly events.
-// They're folded under each day so one-off shows stand out. Never folded:
-// anything you've picked out, and Goofs.
+// Each day leads with one-off shows instead. Anything you've picked out, and
+// Goofs, never counts as regular.
 // Weekly, or a standing music or community night on several days a week.
 function isWeekly(e) {
   const s = state.series.get(seriesKey(e));
   return Boolean(s && ((s.weekly && s.count >= 3) || (["music", "community"].includes(e.category) && s.count >= 8)));
 }
+const pickedOut = (e) => Boolean(state.flags[e.id]?.star || state.flags[e.id]?.going || isFavorite(e));
 function regular(e) {
-  const flag = state.flags[e.id] || {};
-  if (flag.star || flag.going || isFavorite(e) || e.source === "goofs") return "";
+  if (pickedOut(e) || e.source === "goofs") return "";
   if (e.category === "film") return "film";
   return e.category === "trivia" || isWeekly(e) ? "weekly" : "";
 }
 
-// A day's shows under Play, Listen, Watch and Explore. With `fold`, a group's
-// regulars (films, trivia, weekly nights) are folded away after its other shows.
+// A day's shows under Play, Listen, Watch and Explore. With `fold`, each group
+// starts with its top rows; the rest are a tap away.
 function dayParts(day, groups, fold, more) {
   const byGroup = new Map([...categoryGroups().keys()].map((name) => [name, []]));
   for (const group of groups) byGroup.get(groupOf(group[0].category)).push(group);
   return [...byGroup].filter(([, list]) => list.length).map(([name, list]) => {
-    const part = el("section", "day-part"), folds = { film: [], weekly: [] }, main = [];
+    const key = `${day}|${name}`, part = el("section", "day-part"), body = el("div");
     part.style.setProperty("--cat", colorOf(list[0][0].category));
-    for (const group of list) {
-      const kind = fold && group.every((e) => regular(e)) && regular(group[0]);
-      (kind ? folds[kind] : main).push(group);
-    }
-    for (const kind of ["film", "weekly"]) if (folds[kind].length < 3) main.push(...folds[kind].splice(0)); // too few to fold
-    main.sort((a, b) => list.indexOf(a) - list.indexOf(b));
-    const body = el("div");
-    body.append(...main.map((group) => row(group, more)), ...foldedRegulars(`${day}|${name}`, folds, groups.length));
-    if (name) part.append(partHead(`${day}|${name}`, name, list.length, body));
+    if (name) part.append(partHead(key, name, list.length, body));
     part.append(body);
+    fillPart(body, key, list, fold ? topRows(list) : list, more);
     return part;
   });
+}
+
+// The rows a group starts with: everything you've picked out, then one-off
+// shows before regulars, earliest first, up to TOP. Goofs are always shown, on
+// top of those. Kept in time order.
+const TOP = 2;
+function topRows(list) {
+  const rank = (group) => (group.some(pickedOut) ? 0 : group.every(regular) ? 2 : 1);
+  const goofs = list.filter((group) => group[0].source === "goofs");
+  const best = list.filter((group) => !goofs.includes(group)).sort((a, b) => rank(a) - rank(b)); // stays in time order within a rank
+  const top = new Set([...goofs, ...best.slice(0, Math.max(TOP, best.filter((g) => rank(g) === 0).length))]);
+  return list.length - top.size > 1 ? list.filter((g) => top.has(g)) : list; // no "Show 1 more"
+}
+
+function fillPart(body, key, list, top, more) {
+  const open = state.openParts.has(key);
+  const rows = new Map((open ? list : top).map((group) => [group, row(group, more)]));
+  body.replaceChildren(...rows.values());
+  if (top === list) return;
+  const rest = list.filter((group) => !top.includes(group));
+  const b = el("button", "part-more");
+  b.type = "button";
+  b.setAttribute("aria-expanded", String(open));
+  b.append(el("strong", "", open ? "Show fewer" : `Show ${rest.length} more`));
+  if (!open) b.append(el("span", "part-where", listWords([...new Set(rest.map((g) => venueName(g[0])))], 3)));
+  b.onclick = () => {
+    open ? state.openParts.delete(key) : state.openParts.add(key);
+    const fresh = fillPart(body, key, list, top, more);
+    if (!open) { fresh.rows.get(rest[0]).focus({ preventScroll: true }); return; }
+    // The list just got shorter: if its heading is off the top, bring it back.
+    const head = body.parentElement, above = head.getBoundingClientRect().top - ($("top").offsetHeight + 44); // 44: the pinned day name
+    if (above < 0) window.scrollBy({ top: above, behavior: "instant" });
+    fresh.button.focus({ preventScroll: true });
+  };
+  body.append(b);
+  return { rows, button: b };
 }
 
 // "▾ Listen 9": tap to fold that part of the day away.
@@ -1258,30 +1287,6 @@ function partHead(key, name, count, body) {
   show();
   head.append(b);
   return head;
-}
-
-function foldedRegulars(where, folds, total) {
-  const parts = [];
-  for (const [kind, list] of Object.entries(folds)) {
-    if (!list.length) continue;
-    const alone = list.length === total; // the day has nothing else, so it starts open
-    const key = `${where}|${kind}`, fold = el("details", "regulars"), head = el("summary");
-    const places = [...new Set(list.map((g) => venueName(g[0])))];
-    const trivia = list.filter((g) => g[0].category === "trivia").length;
-    const name = kind === "film" ? countText(list.length, "film") : trivia === list.length ? countText(list.length, "trivia night")
-      : `${list.length} ${trivia ? "trivia and " : ""}weekly events`;
-    head.append(el("strong", "", name), el("span", "regulars-where", listWords(places, 3)));
-    fold.append(head);
-    const fill = () => { if (fold.children.length === 1) fold.append(...list.map((group) => row(group))); };
-    fold.open = alone !== state.openFolds.has(key); // the set holds the ones you've switched
-    if (fold.open) fill();
-    fold.ontoggle = () => {
-      if (fold.open) fill();
-      fold.open !== alone ? state.openFolds.add(key) : state.openFolds.delete(key);
-    };
-    parts.push(fold);
-  }
-  return parts;
 }
 
 function days(items, { more, reverse = false, anchor = false, grouped = false, fold = false } = {}) {
@@ -1697,7 +1702,7 @@ function missNote() {
   return others ? note(`Nothing ${dateWords()}, but ${countText(others, "event")} on other dates.`, "Show all dates", () => setRange("")) : null;
 }
 
-// The All tab. Near dates: every day in full, regulars folded. Later: one-off
+// The All tab. Near dates: each day's groups start with their top rows. Later: one-off
 // shows first, then runs, with weekly events left out until asked for.
 function allContent(shown) {
   if (state.date === "later") {

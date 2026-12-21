@@ -153,6 +153,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-20 | Prices no longer shown or asked for on the site (still collected in the data) | Too few listings give one to be consistent |
 | 2026-12-20 | A category can be corrected from an event's details; it applies to every date of that show at that venue, and the daily update keeps it (`tag:` items, `social_calendar/tags.py`) | Asked for; keywords can't get everything right |
 | 2026-12-20 | Header: title, tabs and account share a line that scrolls away; search and filters share one; the day strip is one line | It took too much of the screen |
+| 2026-12-20 | Each day's group starts with 2 events and "Show N more", replacing the folded trivia/film/weekly lines; Goofs and anything picked out always show | Asked for; every group can be glanced at, with one kind of folding |
 
 ## Open questions
 

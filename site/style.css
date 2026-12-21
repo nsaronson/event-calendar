@@ -572,7 +572,7 @@ body:not(.admin) .admin-only { display: none !important; }
   .map-canvas { height: 100%; }
   .map-panel { margin: 0; overflow-y: auto; padding-right: 4px; }
 }
-/* All: which dates to show, and each day's regulars folded away. */
+/* All: which dates to show, and each day's groups. */
 .ranges { position: relative; display: flex; margin-top: 0; border-bottom: 1px solid var(--line); }
 .ranges > button { flex: 1; min-width: 0; padding: 9px 4px 8px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .ranges > button.on { color: var(--ink); border-bottom-color: var(--accent); }
@@ -591,17 +591,11 @@ body:not(.admin) .admin-only { display: none !important; }
 .part-fold[aria-expanded="false"]::before { content: "▸"; }
 .part-fold:hover .part-name { text-decoration: underline; }
 .part-count { color: var(--muted); font-size: 12.5px; font-weight: 500; }
-.day-part .regulars { border-left: 4px solid var(--cat, var(--line)); padding-left: 10px; }
-.day-part .regulars[open] { border-left: 0; padding-left: 0; }
-.day-part .regulars[open] > summary { padding-left: 18px; }
 .day + .day { margin-top: 26px; }
-.regulars { border-bottom: 1px solid var(--line); }
-.regulars > summary { display: flex; gap: 10px; align-items: baseline; padding: 11px 4px; cursor: pointer; font-size: 14px; list-style: none; }
-.regulars > summary::-webkit-details-marker { display: none; }
-.regulars > summary::before { content: "▸"; color: var(--muted); }
-.regulars[open] > summary::before { content: "▾"; }
-.regulars > summary strong { white-space: nowrap; font-weight: 600; }
-.regulars-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
+.part-more { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 10px 4px 10px 12px; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.part-more strong { flex: none; font-weight: 600; color: color-mix(in srgb, var(--cat, var(--muted)) 75%, var(--ink)); }
+.part-more:hover strong { text-decoration: underline; }
+.part-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
 .range-note { margin: 22px 0; text-align: center; color: var(--muted); font-size: 14px; }
 
 /* ------------------------------------------------------------ dashboard */

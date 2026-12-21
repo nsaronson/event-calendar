@@ -38,9 +38,10 @@ for 10 minutes, so they can be that far behind a sync.
 ## What the site does for you
 - **Opens on Upcoming, the next 14 days.** The row at the top of All is the one place to
   choose dates: Upcoming, Tonight (from 5 PM), This weekend, Later, or Pick dates
-  (tomorrow, weeknights, a from/to range and so on). Each day is split into daytime and
-  evening, with films, trivia and other weekly events folded at the end. Goofs and anything
-  you've starred or favorited are never folded. Later puts one-off shows first
+  (tomorrow, weeknights, a from/to range and so on). Each day is split into
+  Play, Listen, Watch and Explore. Each starts with two events (one-off shows before films,
+  trivia and weekly nights) and a "Show more" line; its heading closes it entirely. Goofs and
+  anything you've starred, favorited or are going to always show. Later puts one-off shows first
   and leaves weekly events out until you ask. A search that finds nothing in these dates
   says how many matches there are on others.
 - **Map** (All → Map): the events your filters leave, one marker per place, with the
