@@ -324,6 +324,10 @@ class PresentersTest(unittest.TestCase):
         data = {"events": [item("1", "Boston"), item("2", "Waltham")], "pagination": {}}
         with patch.dict("os.environ", {"EVENTBRITE_API_KEY": "k"}), patch.object(sources, "fetch_json", return_value=data):
             self.assertEqual([e.uid for e in sources.eventbrite("e", {"organizer_id": "9", "cities": ["Boston"]}, WINDOW)], ["1"])
+            full = {"organizer_id": "9", "cities": ["Boston"], "rename": {"Taproom": "The Tap, 1 Main Street, Boston, MA"}}
+            self.assertEqual(sources.eventbrite("e", full, WINDOW)[0].venue, "The Tap, 1 Main Street, Boston, MA")
+            short = {"organizer_id": "9", "cities": ["Boston"], "rename": {"Taproom": "The Tap"}}
+            self.assertEqual(sources.eventbrite("e", short, WINDOW)[0].venue, "The Tap, 1 Main St, Boston")
 
     def test_first_thursday_of_the_month(self):
         settings = {"title": "Quiz", "weekday": "thursday", "time": "19:00", "venue": "Pub", "url": "u", "week_of_month": 1}

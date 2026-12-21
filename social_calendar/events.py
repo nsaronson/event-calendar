@@ -5,6 +5,8 @@ Each event is one item, keyed by `id`. Rules when saving a day's results:
 - Changed event (time, title, category...): updated; `first_seen` is kept.
 - Event a working source stopped listing: marked `status = "gone"`, not deleted,
   so stars and hides attached to it survive if it comes back.
+- Same show (source, start, title, venue) under a new id, as when a source is read
+  from another site: it keeps the id it was first saved with, and so its stars.
 - Sources that failed or were skipped: their events are left untouched.
 - Past events are never changed, and expire a year after they happen.
 """
@@ -13,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from collections import Counter
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -72,6 +75,28 @@ def is_upcoming(item: dict, now: datetime) -> bool:
 WATCHED = ("start", "end", "title", "venue")
 
 
+def same_show(item: dict) -> tuple:
+    start = item["start"] if item["all_day"] else datetime.fromisoformat(item["start"]).timestamp()
+    return item["source"], start, re.sub(r"\W+", " ", item["title"]).strip().casefold(), item["venue"]
+
+
+def keep_ids(wanted: dict, existing: dict) -> tuple[dict, set]:
+    """`wanted` with shows whose id changed put back under the id they were saved
+    with (`listing` remembers the new one), and the ids matched up just now."""
+    known = {i["listing"]: key for key, i in existing.items() if i.get("listing")}
+    unlisted = {same_show(i): key for key, i in sorted(existing.items(), key=lambda kv: kv[1].get("status") == "active")
+                if key not in wanted and i.get("listing") not in wanted}
+    kept, moved = {}, set()
+    for key, item in wanted.items():
+        first = None
+        if key not in existing:
+            first = known.get(key) or unlisted.pop(same_show(item), None)
+            if first and key not in known:
+                moved.add(first)
+        kept[first or key] = {**item, "id": first, "listing": key} if first else item
+    return kept, moved
+
+
 def save(store, config: dict, results: list[SourceResult], now: datetime, only: set | None = None,
          changes: list | None = None, existing: dict | None = None) -> Counter:
     """Write what the sources found. With `only`, other sources' events are left alone.
@@ -92,6 +117,7 @@ def save(store, config: dict, results: list[SourceResult], now: datetime, only: 
     for result in results:
         for event in result.events:
             wanted[event.key] = to_item(event, config)
+    wanted, moved = keep_ids(wanted, existing)
 
     for event_id, item in wanted.items():
         old = existing.get(event_id)
@@ -103,7 +129,7 @@ def save(store, config: dict, results: list[SourceResult], now: datetime, only: 
             changed.append({**old, **item, "status": "active"})
             if old.get("status") == "gone":
                 changes.append({"id": event_id, "kind": "back", "old": old, "new": item})
-            elif any(old.get(k) != item.get(k) for k in WATCHED):
+            elif event_id not in moved and any(old.get(k) != item.get(k) for k in WATCHED):
                 changes.append({"id": event_id, "kind": "changed", "old": old, "new": item})
         else:
             counts["unchanged"] += 1

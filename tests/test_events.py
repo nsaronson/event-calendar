@@ -46,6 +46,27 @@ class SaveTest(unittest.TestCase):
         self.assertEqual(self.go(show("1"), show("2"))["back"], 1)
         self.assertEqual(self.item("2")["status"], "active")
 
+    def test_new_id_for_the_same_show_keeps_the_old_one(self):
+        def go(*events, days=0):
+            changes = []
+            return save(self.store, CONFIG, [SourceResult("club", list(events))], NOW + timedelta(days=days), changes=changes), changes
+        go(show("old", title="\u201cLive\u201d Band"), show("other", title="Other"))
+        counts, changes = go(show("new", title='"Live" Band'), show("other", title="Other"), days=1)  # read from another site
+        self.assertEqual((counts["added"], counts["gone"], changes), (0, 0, []))
+        self.assertNotIn(show("new").key, self.store.load())
+        self.assertEqual((self.item("old")["first_seen"], self.item("old")["title"]), ("2027-01-10", '"Live" Band'))
+        counts, _ = go(show("new", title='"Live" Band'), show("other", title="Other"), days=1)
+        self.assertEqual(counts["unchanged"], 2)
+        counts, changes = go(show("new", title="Band, late show"), show("other", title="Other"), days=1)  # later changes still follow it
+        self.assertEqual([(c["kind"], c["id"]) for c in changes], [("changed", show("old").key)])
+        self.assertEqual(go(show("other", title="Other"), days=1)[0]["gone"], 1)
+        self.assertEqual(go(show("new", title="Band, late show"), show("other", title="Other"), days=1)[0]["back"], 1)
+
+    def test_a_different_show_gets_its_own_id(self):
+        self.go(show("a"))
+        counts = self.go(show("b", title="Something else"))
+        self.assertEqual((counts["added"], counts["gone"]), (1, 1))
+
     def test_failed_or_skipped_source_keeps_events(self):
         self.go(show())
         self.go(error="site down")

@@ -827,7 +827,8 @@ def eventbrite(name: str, settings: dict, window: Window) -> list[Event]:
     """A venue's own events on Eventbrite, through Eventbrite's API with your key.
 
     Settings: organizer_id (from any of their event pages), optional
-    venue_names or cities to keep only some of the organizer's venues.
+    venue_names or cities to keep only some of the organizer's venues; rename
+    (their name for a venue -> ours, or our whole "name, address").
     """
     key = os.environ.get("EVENTBRITE_API_KEY")
     if not key:
@@ -855,11 +856,14 @@ def eventbrite(name: str, settings: dict, window: Window) -> list[Event]:
                 continue
             address = (venue.get("address") or {}).get("address_1")
             place = settings.get("rename", {}).get(venue.get("name"), venue.get("name") or settings.get("venue", ""))
+            city = (venue.get("address") or {}).get("city")
+            if "," in settings.get("rename", {}).get(venue.get("name"), ""):
+                address = city = None  # our name includes the address
             lat, lon = (venue.get("address") or {}).get("latitude"), (venue.get("address") or {}).get("longitude")
             events.append(Event(
                 source=name, uid=item["id"], title=clean(item["name"]["text"]),
                 start=start, end=end if end and end - start < timedelta(hours=12) else None,
-                venue=", ".join(p for p in (place, address, (venue.get("address") or {}).get("city")) if p),
+                venue=", ".join(p for p in (place, address, city) if p),
                 url=item["url"].split("?")[0],
                 details=clean(item.get("summary") or "")[:300],
                 geo=(float(lat), float(lon)) if lat and lon else None,
@@ -1106,7 +1110,7 @@ def parse_somerville_list(page: str) -> list[tuple]:
 
 def tribe(name: str, settings: dict, window: Window) -> list[Event]:
     """WordPress sites using The Events Calendar, through its public JSON feed
-    (Lizard Lounge, the Rockwell). settings: site, venue, skip, types."""
+    (the Rockwell, and ones added on the website). settings: site, venue, skip, types."""
     events, page = [], 1
     while page <= 40:
         query = urlencode({"per_page": settings.get("per_page", 50), "page": page, "start_date": f"{window.first} 00:00:00",

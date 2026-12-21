@@ -195,16 +195,16 @@ type = "passim"
 category = "music"
 
 [sources.lizard-lounge]
-type = "tribe"                # WordPress sites using The Events Calendar
-site = "https://lizardloungeclub.com"
-venue = "Lizard Lounge, 1667 Massachusetts Ave, Cambridge, MA"
+type = "eventbrite"           # its own site often times out
+organizer_id = "51802757613"
+site = "https://lizardloungeclub.com"   # not read; so Add a web page knows it's covered
+rename = { "Lizard Lounge" = "Lizard Lounge, 1667 Massachusetts Ave, Cambridge, MA" }
 category = "music"
 classify = true
-per_page = 20                 # the site times out on bigger requests
-skip = ["^no event tonight", "^closed\\b", "private event"]
+exclude = ["no event tonight", "closed for"]
 
 [sources.rockwell]
-type = "tribe"
+type = "tribe"                # WordPress sites using The Events Calendar
 site = "https://therockwell.org"
 venue = "The Rockwell, 255 Elm St, Somerville, MA"
 category = "theater"
