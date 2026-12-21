@@ -74,17 +74,17 @@ name = "Film"
 group = "Watch"
 keywords = ["film", "films", "movie", "movies", "screening", "cinema", "documentary", "35mm", "70mm", "double feature", "movie night", "film series", "outdoor movie"]
 
-# Things to join in with: games, karaoke, run clubs, mixers, house parties.
+# Things to join in with: games, karaoke, mixers, house parties.
 [categories.games]
 name = "Games & Socials"
 group = "Play"
-keywords = ["game night", "games night", "board game", "board games", "mahjong", "mah jong", "tile club", "bananagrams", "scrabble", "chess", "poker", "bingo", "drag bingo", "d&d", "dungeons & dragons", "arcade", "karaoke", "run club", "speed dating", "skip the small talk", "singles", "mingle", "mixer", "meetup", "meet-up", "house party", "pajama party", "speakeasy night", "scavenger hunt", "puzzle", "yoga"]
+keywords = ["game night", "games night", "board game", "board games", "mahjong", "mah jong", "tile club", "bananagrams", "scrabble", "chess", "poker", "bingo", "drag bingo", "d&d", "dungeons & dragons", "arcade", "karaoke", "speed dating", "skip the small talk", "singles", "mingle", "mixer", "meetup", "meet-up", "house party", "pajama party", "speakeasy night", "scavenger hunt", "puzzle", "yoga"]
 
-# Clubs, craft nights, talks, readings, markets, food events, festivals, classes and city events.
+# Clubs, run clubs, craft nights, talks, readings, markets, food events, festivals, classes and city events.
 [categories.community]
 name = "Community"
 group = "Explore"
-keywords = ["craft night", "fiber arts", "fiber crafts", "knitting", "sit 'n' knit", "stitch club", "open crafting", "collage night", "drink and draw", "crochet", "embroidery", "sewing", "lecture", "lectures", "author talk", "artist talk", "book talk", "book reading", "poetry reading", "poetry jam", "reading series", "book launch", "book club", "book group", "writing group", "panel", "in conversation", "conversation with", "library", "museum", "free night", "storytelling", "podcast", "podcasts", "true crime", "journalist", "community meeting", "farmers market", "market", "makers market", "flea", "pop-up", "popup", "food truck", "food trucks", "beer release", "can release", "release party", "tasting", "brunch", "supper club", "vendors", "festival", "fest", "parade", "street fair", "block party", "holiday market", "winter market", "craft fair", "first night", "lantern parade", "classes", "workshop", "workshops", "lesson", "lessons", "pottery", "ceramics", "learn to", "intro to", "dance class", "improv class", "pottery class", "cooking class", "paint and sip"]
+keywords = ["craft night", "fiber arts", "fiber crafts", "knitting", "sit 'n' knit", "stitch club", "open crafting", "collage night", "drink and draw", "run club", "running club", "crochet", "embroidery", "sewing", "lecture", "lectures", "author talk", "artist talk", "book talk", "book reading", "poetry reading", "poetry jam", "reading series", "book launch", "book club", "book group", "writing group", "panel", "in conversation", "conversation with", "library", "museum", "free night", "storytelling", "podcast", "podcasts", "true crime", "journalist", "community meeting", "farmers market", "market", "makers market", "flea", "pop-up", "popup", "food truck", "food trucks", "beer release", "can release", "release party", "tasting", "brunch", "supper club", "vendors", "festival", "fest", "parade", "street fair", "block party", "holiday market", "winter market", "craft fair", "first night", "lantern parade", "classes", "workshop", "workshops", "lesson", "lessons", "pottery", "ceramics", "learn to", "intro to", "dance class", "improv class", "pottery class", "cooking class", "paint and sip"]
 
 [categories.other]
 name = "Other"
@@ -418,7 +418,7 @@ weekday = "wednesday"
 time = "18:30"
 venue = "Winter Hill Brewing, 328 Broadway, Somerville, MA"
 url = "https://winterhillbrewing.com/"
-category = "games"
+category = "community"
 horizon_days = 14
 
 [sources.lilypad]
@@ -573,7 +573,7 @@ time = "18:15"
 venue = "Remnant Brewing, 2 Bow Market Way, Somerville, MA"
 url = "https://www.remnantsomerville.com/events"
 details = "Meet at 6:15 PM, run leaves at 6:30"
-category = "games"
+category = "community"
 horizon_days = 14
 
 [sources.druid]
