@@ -23,7 +23,7 @@ USER_AGENT = "Mozilla/5.0 (compatible; social-calendar/1.0; personal event calen
 ROBOTS_NAME = "social-calendar"
 RETRY = {429, 500, 502, 503, 504}
 MIN_GAP = 0.5  # seconds between requests to one host, unless robots.txt asks for more
-MAX_CRAWL_DELAY = 10
+MAX_CRAWL_DELAY = 20  # Somerville's library asks for 20
 MAX_WAIT = 60  # longest Retry-After we'll sit through
 
 _lock = threading.Lock()

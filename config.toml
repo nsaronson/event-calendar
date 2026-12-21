@@ -78,13 +78,13 @@ keywords = ["film", "films", "movie", "movies", "screening", "cinema", "document
 [categories.games]
 name = "Games & Socials"
 group = "Play"
-keywords = ["game night", "games night", "board game", "board games", "mahjong", "tile club", "bananagrams", "scrabble", "chess", "poker", "bingo", "drag bingo", "d&d", "dungeons & dragons", "arcade", "karaoke", "run club", "craft night", "fiber arts", "collage night", "drink and draw", "speed dating", "skip the small talk", "singles", "mingle", "mixer", "meetup", "meet-up", "house party", "pajama party", "speakeasy night", "scavenger hunt", "puzzle", "yoga"]
+keywords = ["game night", "games night", "board game", "board games", "mahjong", "mah jong", "tile club", "bananagrams", "scrabble", "chess", "poker", "bingo", "drag bingo", "d&d", "dungeons & dragons", "arcade", "karaoke", "run club", "craft night", "fiber arts", "fiber crafts", "knitting", "sit 'n' knit", "stitch club", "open crafting", "collage night", "drink and draw", "speed dating", "skip the small talk", "singles", "mingle", "mixer", "meetup", "meet-up", "house party", "pajama party", "speakeasy night", "scavenger hunt", "puzzle", "yoga"]
 
 # Talks, readings, markets, food events, festivals, classes and city events.
 [categories.community]
 name = "Community"
 group = "Explore"
-keywords = ["lecture", "lectures", "author talk", "artist talk", "book talk", "book reading", "poetry reading", "poetry jam", "reading series", "book launch", "book club", "panel", "in conversation", "conversation with", "library", "museum", "free night", "storytelling", "podcast", "podcasts", "true crime", "journalist", "community meeting", "farmers market", "market", "makers market", "flea", "pop-up", "popup", "food truck", "food trucks", "beer release", "can release", "release party", "tasting", "brunch", "supper club", "vendors", "festival", "fest", "parade", "street fair", "block party", "holiday market", "winter market", "craft fair", "first night", "lantern parade", "classes", "workshop", "workshops", "lesson", "lessons", "pottery", "ceramics", "learn to", "intro to", "dance class", "improv class", "pottery class", "cooking class", "paint and sip"]
+keywords = ["lecture", "lectures", "author talk", "artist talk", "book talk", "book reading", "poetry reading", "poetry jam", "reading series", "book launch", "book club", "book group", "writing group", "panel", "in conversation", "conversation with", "library", "museum", "free night", "storytelling", "podcast", "podcasts", "true crime", "journalist", "community meeting", "farmers market", "market", "makers market", "flea", "pop-up", "popup", "food truck", "food trucks", "beer release", "can release", "release party", "tasting", "brunch", "supper club", "vendors", "festival", "fest", "parade", "street fair", "block party", "holiday market", "winter market", "craft fair", "first night", "lantern parade", "classes", "workshop", "workshops", "lesson", "lessons", "pottery", "ceramics", "learn to", "intro to", "dance class", "improv class", "pottery class", "cooking class", "paint and sip"]
 
 [categories.other]
 name = "Other"
@@ -307,6 +307,44 @@ price = 0
 category = "community"
 allow_empty = true
 horizon_days = 28
+
+[sources.cambridge-library]
+type = "libcal"                 # the library calendar's own RSS feed, the coming month
+feed = "https://cambridgepl.libcal.com/rss.php?iid=3963&m=month&cid=7052"
+category = "community"
+classify = true
+audiences = ["Adult", "All Ages"]
+skip_kinds = ["ESOL", "Basic Tech", "Tech Help", "Technology Class", "Story Time", "Parenting", "Older Adults"]
+skip = ["resume", "medicare", "caregiver", "tutoring", "55+", "older adults", "safety training", "open shop", "kids", "kids'", "virtual only"]
+allow_empty = true
+
+[sources.cambridge-library.branches]
+"Main Library" = "Cambridge Main Library, 449 Broadway, Cambridge, MA"
+"Central Square Branch" = "Central Square Library, 45 Pearl St, Cambridge, MA"
+"Boudreau Branch" = "Boudreau Library, 245 Concord Ave, Cambridge, MA"
+"Collins Branch" = "Collins Library, 64 Aberdeen Ave, Cambridge, MA"
+"O'Connell Branch" = "O'Connell Library, 48 Sixth St, Cambridge, MA"
+"O'Neill Branch" = "O'Neill Library, 70 Rindge Ave, Cambridge, MA"
+"Valente Branch" = "Valente Library, 826 Cambridge St, Cambridge, MA"
+
+[sources.cambridge-library.elsewhere]
+"Lamplighter" = "Lamplighter Broadway (Central Square), 284 Broadway, Cambridge, MA"
+
+[sources.somerville-library]
+type = "assabet"                # the library calendar's month pages (it asks for 20 seconds between requests)
+site = "https://somervillepubliclibrary.assabetinteractive.com"
+category = "community"
+classify = true
+skip = ["library closed", "social work", "ell", "citizenship", "clinic", "meeting", "commission", "playgroup", "lapsit",
+        "little groove", "matt heaton", "rockabye beats", "half day", "steam team", "playful engineers", "lego", "creative drama", "comic crew"]
+skip_rooms = ["children", "teen room", "zoom"]
+allow_empty = true
+
+[sources.somerville-library.branches]
+"Aeronaut" = "Aeronaut Brewing Company, 14 Tyler St, Somerville, MA"
+"Central Library" = "Somerville Central Library, 79 Highland Ave, Somerville, MA"
+"West Branch" = "Somerville West Branch Library, 40 College Ave, Somerville, MA"
+"East Branch" = "Somerville East Branch Library, 115 Broadway, Somerville, MA"
 
 [sources.somerville-city]
 type = "somerville_city"        # the City of Somerville's events calendar

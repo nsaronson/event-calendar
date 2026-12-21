@@ -117,7 +117,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-19 | Site renamed "Event Calendar"; UI redesigned (4 tabs, filter panel, details card) | |
 | 2026-12-19 | New categories: Film, Open Mic & DJ, Markets & Food, Talks & Community, Classes, Festivals | Asked for; each has its own color and keywords |
 | 2026-12-19 | Added Brattle, Coolidge (film pages; dated showtime pages are robots-disallowed), Harvard Film Archive, Comedy Studio, Boch Center (Wang/Shubert/Cutler Majestic), ICA calendar, Somerville city calendar (meetings filtered out), Somerville Winter Farmers Market | Each venue's own pages, robots.txt checked |
-| 2026-12-19 | Not added: Somerville Theatre, Harvard Book Store, Porter Square Books, Brookline Booksmith, Gardner (block bots); Boston Calendar (terms ban scrapers); libraries and CCAE (private APIs); Boston.gov feed (mostly meetings); orpheumtheatremaboston.com (resale site, no times) | Respect site rules; saved as reminders where useful |
+| 2026-12-19 | Not added: Somerville Theatre, Harvard Book Store, Porter Square Books, Brookline Booksmith, Gardner (block bots); Boston Calendar (terms ban scrapers); CCAE (private API); Boston.gov feed (mostly meetings); orpheumtheatremaboston.com (resale site, no times) | Respect site rules; saved as reminders where useful |
 | 2026-12-19 | Eventbrite area search not used | The public search API was removed in 2020; the site's internal search endpoint isn't for outside use |
 | 2026-12-19 | Free/cheap tags only from what listings say; dollar amounts only from a source's price field (descriptions mention prizes and drink specials) | Keeps the tags trustworthy |
 | 2026-12-19 | Sync saves source by source; Goofs remembers show titles between runs | The polite pace made a full sync take 12 minutes; now about 1, and the site fills in as sources finish |
@@ -162,6 +162,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-20 | The Dashboard asks "Still happening?" about weekly events not checked in 60 days (`weekly_checked` in config.toml, `checked:` items) | They never update themselves |
 | 2026-12-20 | Delete protection on both DynamoDB tables | Stars and hand-added events can't be recollected |
 | 2026-12-20 | Site renamed "Go Do Something" | Asked for |
+| 2026-12-20 | Cambridge and Somerville public libraries added: Cambridge's RSS feed (LibCal), Somerville's month pages (Assabet, 20 seconds between requests as it asks). Left out: children's and teens' programs, English classes, tech help, appointments, older-adult programs, online-only, cancelled | Asked for; an earlier look had missed the public feeds |
 
 ## Open questions
 
