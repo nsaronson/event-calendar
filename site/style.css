@@ -336,6 +336,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
 }
 .home-dialog::backdrop { background: rgb(0 0 0 / 0.4); }
 .home-dialog h2 { margin: 0 0 4px; font-size: 18px; }
+.home-dialog h2.dialog-title { margin-bottom: 14px; font-size: 21px; }
 .home-dialog h2.second { margin-top: 20px; }
 .home-dialog .hint { color: var(--muted); font-size: 13px; margin: 4px 0 10px; min-height: 1em; }
 .home-dialog input, .home-dialog select, .home-dialog textarea {

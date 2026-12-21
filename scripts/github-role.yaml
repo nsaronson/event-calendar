@@ -1,0 +1,67 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "Lets GitHub Actions publish Event Calendar's code and pages, and nothing else"
+
+# Used by scripts/setup_github.sh. GitHub proves which repository and branch a
+# run belongs to and gets a login that lasts an hour; no AWS password is stored
+# there. It can replace the two functions' code and the site's files. It can't
+# read or change the database, settings, permissions or anything else directly.
+
+Parameters:
+  Subject:
+    Type: String
+    Description: The repository and branch, as GitHub names them in its tokens
+  ApiFunction: { Type: String }
+  SyncFunction: { Type: String }
+  SiteBucket: { Type: String }
+  DistributionId: { Type: String }
+  DeployedParameter: { Type: String }
+
+Resources:
+  GitHub:
+    Type: AWS::IAM::OIDCProvider
+    DeletionPolicy: Retain          # other projects may come to use it
+    UpdateReplacePolicy: Retain
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  Publish:
+    Type: AWS::IAM::Role
+    Properties:
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Federated: !Ref GitHub }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Ref Subject
+      Policies:
+        - PolicyName: publish
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [lambda:UpdateFunctionCode, lambda:GetFunctionConfiguration]
+                Resource:
+                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${ApiFunction}
+                  - !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${SyncFunction}
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub arn:${AWS::Partition}:s3:::${SiteBucket}
+              - Effect: Allow
+                Action: [s3:PutObject, s3:DeleteObject]
+                Resource: !Sub arn:${AWS::Partition}:s3:::${SiteBucket}/*
+              - Effect: Allow
+                Action: cloudfront:CreateInvalidation
+                Resource: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${DistributionId}
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DeployedParameter}
+
+Outputs:
+  RoleArn:
+    Value: !GetAtt Publish.Arn

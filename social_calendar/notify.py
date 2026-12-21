@@ -1,7 +1,7 @@
 """Email people when something they starred or are going to changes.
 
 Sent with Amazon SES from NOTIFY_FROM (the alert address). Without it (on this
-computer) the emails are printed instead. People can turn these off in Settings.
+computer) the emails are printed instead. People can turn these off in their Profile.
 """
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def send_all(changes: list[dict], flags, ses=None) -> int:
         subject = f"Event Calendar: {len(items)} change{'s' if len(items) != 1 else ''} to your plans"
         body = ("Something you starred or are going to has changed:\n\n" + "\n\n".join(items)
                 + (f"\n\nSee everything: {site}" if site else "")
-                + "\n\nTurn these emails off in Settings on the site.")
+                + "\n\nTurn these emails off in your Profile on the site.")
         if not sender:
             print(f"--- email to {user}: {subject}\n{body}\n")
             continue

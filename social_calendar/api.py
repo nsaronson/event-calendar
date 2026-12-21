@@ -287,7 +287,7 @@ def calendar_feed(token: str, events, flags) -> dict:
     if user not in allowed_emails() and not (os.environ.get("DEV_USER") == user and not on_aws()):
         return reply(404, {"error": "not found"})
     if version != int(profile.get("feed_version", 0)):
-        return reply(404, {"error": "this link was replaced; copy the new one from Settings"})
+        return reply(404, {"error": "this link was replaced; copy the new one from your Profile"})
     now = datetime.now(timezone.utc)
     stored = events.load()
     wanted = []

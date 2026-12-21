@@ -3,7 +3,9 @@
 #   ALERT_EMAIL=you@example.com SIGNIN_EMAILS=you@gmail.com \
 #   GOOGLE_CLIENT_ID=xxxx.apps.googleusercontent.com ./scripts/deploy.sh
 # GOOGLE_CLIENT_ID can be left out on the very first deploy (see README).
-# Safe to rerun; do so after every change.
+# Safe to rerun. Pushing to main publishes changes to the code and the site by
+# itself (scripts/release.sh, on GitHub); this is for changes to template.yaml
+# or .secrets/, and for setting up.
 set -eu
 cd "$(dirname "$0")/.."
 : "${ALERT_EMAIL:?Set ALERT_EMAIL to the address that should get failure alerts}"
@@ -51,12 +53,13 @@ output() {
   $AWS cloudformation describe-stacks --stack-name "$STACK" \
     --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
 }
-# Stamp the page's links to style.css and app.js with this version, so
-# browsers fetch the new copies instead of using ones they kept.
-rm -rf build/site && cp -R site build/site && rm -f build/site/_*
-VERSION=$(cat site/*.js site/*.css | shasum | cut -c1-10)
-sed -i.bak "s/style\.css\"/style.css?v=$VERSION\"/; s/app\.js\"/app.js?v=$VERSION\"/" build/site/*.html
-rm build/site/*.bak
-$AWS s3 sync build/site/ "s3://$(output SiteBucket)/" --delete --cache-control "no-cache"
-$AWS cloudfront create-invalidation --distribution-id "$(output DistributionId)" --paths "/*" >/dev/null
-echo "Site: $(output SiteUrl)"
+resource() {
+  $AWS cloudformation describe-stack-resource --stack-name "$STACK" --logical-resource-id "$1" \
+    --query StackResourceDetail.PhysicalResourceId --output text
+}
+# What scripts/release.sh needs to know, there or on GitHub.
+$AWS ssm put-parameter --name "$PREFIX/deployed" --type String --overwrite --value "$(printf \
+  '{"template":"%s","api":"%s","sync":"%s","bucket":"%s","distribution":"%s","url":"%s"}' \
+  "$(shasum -a 256 template.yaml | cut -c1-64)" "$(resource Api)" "$(resource Sync)" \
+  "$(output SiteBucket)" "$(output DistributionId)" "$(output SiteUrl)")" >/dev/null
+./scripts/release.sh

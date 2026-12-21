@@ -1,13 +1,10 @@
-# Runs on every push and pull request. Needs no keys and touches nothing live.
-name: Test
+# Every push and pull request is tested. When a push to main passes, it goes live.
+name: Test and deploy
 on:
   push:
   pull_request:
 permissions:
   contents: read
-concurrency:
-  group: test-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -22,5 +19,36 @@ jobs:
         run: ./run.sh test
       - name: The page's code parses
         run: for f in site/*.js; do node --check "$f"; done
-      - name: The AWS template is valid
-        run: uvx cfn-lint --non-zero-exit-code error template.yaml
+      - name: The AWS templates are valid
+        run: uvx cfn-lint --non-zero-exit-code error template.yaml scripts/github-role.yaml
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency: deploy        # one at a time, in order
+    permissions:
+      contents: read
+      id-token: write          # proves to AWS which repository and branch this is
+    env:
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      AWS_WEB_IDENTITY_TOKEN_FILE: ${{ github.workspace }}/../aws-token
+      AWS_ROLE_SESSION_NAME: github
+      AWS_REGION: us-east-1
+      AWS_CLI: aws
+    steps:
+      - name: Is AWS set up?
+        run: '[ -n "$AWS_ROLE_ARN" ] || { echo "::error::Add the AWS_ROLE_ARN secret (see README)"; exit 1; }'
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install uv
+        run: pipx install uv
+      - name: Sign in to AWS
+        run: |
+          umask 077
+          curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -er .value > "$AWS_WEB_IDENTITY_TOKEN_FILE"
+      - name: Publish
+        run: ./scripts/release.sh

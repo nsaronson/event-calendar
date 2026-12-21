@@ -19,12 +19,12 @@
     </div>
   </div>
   <div class="hide-menu account mine-only" id="accountMenu">
-    <button type="button" class="avatar menu-toggle" id="accountButton" aria-haspopup="menu" aria-expanded="false" aria-label="Account and settings"></button>
+    <button type="button" class="avatar menu-toggle" id="accountButton" aria-haspopup="menu" aria-expanded="false" aria-label="Your account"></button>
     <div class="menu-list right" role="menu" hidden>
       <div class="menu-who" id="who"></div>
       <button type="button" role="menuitem" id="openMine">My events</button>
-      <button type="button" role="menuitem" id="homeButton">Settings</button>
-      <button type="button" role="menuitem" id="openAdmin" class="admin-only">Admin</button>
+      <button type="button" role="menuitem" id="homeButton">Profile</button>
+      <button type="button" role="menuitem" id="openAdmin" class="admin-only">Manage sources</button>
       <button type="button" role="menuitem" id="signOutMenu">Sign out</button>
     </div>
   </div>
@@ -83,7 +83,7 @@
           <option value="5">Within 5 mi</option><option value="10">Within 10 mi</option>
         </select>
       </div>
-      <p class="hint mine-only" id="distanceHint" hidden>Set a home address in Settings to filter by distance.</p>
+      <p class="hint mine-only" id="distanceHint" hidden>Set a home address in your Profile to filter by distance.</p>
     </div>
     <div class="pop" id="popMore" role="dialog" aria-label="Price" hidden>
       <div class="seg" id="priceSeg">
@@ -139,8 +139,9 @@
   <div id="detailBody"></div>
 </dialog>
 
-<dialog id="homeDialog" class="home-dialog">
+<dialog id="homeDialog" class="home-dialog" aria-labelledby="profileTitle">
   <form id="homeForm" method="dialog">
+    <h2 id="profileTitle" class="dialog-title">Profile</h2>
     <h2>Home address</h2>
     <p class="hint">Used to show how far each event is, and for directions. Only you can see it.</p>
     <input id="homeInput" type="text" autocomplete="street-address" placeholder="123 Main St, Somerville, MA">
@@ -203,7 +204,7 @@
 </dialog>
 
 <dialog id="adminDialog" class="home-dialog sources-dialog" aria-labelledby="adminTitle">
-  <div class="admin-head"><h2 id="adminTitle">Admin</h2><button type="button" id="adminDone">Done</button></div>
+  <div class="admin-head"><h2 id="adminTitle">Manage sources</h2><button type="button" id="adminDone">Done</button></div>
   <section id="lastRun" class="last-run" aria-label="Last update"></section>
   <details class="fold">
   <summary>Source health <span class="fold-count" id="healthCount"></span></summary>

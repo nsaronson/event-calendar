@@ -30,7 +30,7 @@ and deploy it is in `README.md`.
   triggers an alert email: what failed first, in plain words, then a short summary.
 
 **The site**
-- Admin page for the owner: last update, source health, reminders, adding sources.
+- Manage sources, for the owner: last update, source health, reminders, adding sources.
 - Anyone can browse events; personal features appear after signing in.
 - Three tabs (All, For you, Sources; visitors see All and Sources), plus My events in the profile menu, each with its own search and filters.
 - Filter bar: Category, When, Where, Price. Categories and
