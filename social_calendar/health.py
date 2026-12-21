@@ -79,17 +79,19 @@ def clear_new(flags, at: str) -> None:
 
 
 def overview(flags, config: dict) -> list[dict]:
-    from .added import all_sources
+    from .added import all_sources, hand_events
     from .digest import explain, label
 
     known = load(flags)
     names = all_sources(flags, config)
+    typed = {k.split(":", 1)[1]: v.get("name") for k, v in flags.for_user(SITE).items() if k.startswith("source:")}
+    typed.update({h["key"]: h["title"] for h in hand_events(flags, config) if not h["built_in"]})
     rows = []
     for name in names:
         item = known.get(name, {})
         status = ("never run" if not item else "skipped" if item.get("skipped")
                   else "failing" if item.get("error") else "ok")
-        rows.append({"name": name, "label": label(name), "status": status, "count": int(item.get("count", 0)),
+        rows.append({"name": name, "label": typed.get(name) or label(name), "status": status, "count": int(item.get("count", 0)),
                      "last_ok": item.get("last_ok"), "last_run": item.get("last_run"),
                      "problem": explain(item["error"]) if item.get("error") else item.get("skipped") or ""})
     return rows

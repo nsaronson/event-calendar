@@ -135,6 +135,8 @@ class WebSourcesTest(unittest.TestCase):
                    "venue": "The Pub, 2 Elm St, Cambridge, MA", "url": "https://pub.example/", "category": "music"}
             self.assertGreaterEqual(self.call("POST", "/api/sources", new)[1]["collected"], 1)
             self.assertEqual(self.call("PUT", "/api/hand/web-jazz", {**new, "week_of_month": "", "name": "Jazz Night"})[0], 200)
+            row = next(r for r in self.call("GET", "/api/admin")[1]["sources"] if r["name"] == "web-jazz")
+            self.assertEqual((row["label"], row["status"], row["count"] >= 4), ("Jazz Night", "ok", True))
             self.assertEqual({e["title"] for e in self.call("GET", "/api/events")[1]["events"]}, {"Jazz Night"})
             self.assertEqual(self.call("DELETE", "/api/hand/web-jazz")[0], 200)
         self.assertEqual(self.call("GET", "/api/events")[1]["events"], [])

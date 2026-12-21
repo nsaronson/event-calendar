@@ -388,6 +388,7 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
         if result.ok:
             locate(result.events, config, get_places())
             save(events, config, [result], now, only={key})
+        health.record([result], flags, now, {})
         return reply(200, {"id": f"source:{key}", "collected": len(result.events), "error": result.error})
 
     if method == "POST" and path == "/api/reminders":
@@ -421,6 +422,7 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
             if not result.ok:
                 return reply(200, {"collected": 0, "error": result.error})
             locate(result.events, config, get_places())
+            health.record([result], flags, now, {})
         else:
             result = SourceResult(key, events=[])
         save(events, config, [result], now, only={key})

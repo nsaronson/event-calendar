@@ -2301,9 +2301,27 @@ function showLastRun(run) {
   $("lastRun").replaceChildren(...content);
 }
 
+// A card that folds away; this browser remembers which.
+function dashGroup(key, title, count, list) {
+  const card = dashCard("", ""), head = card.firstChild, b = el("button", "fold-head"), id = `dash|${key}`;
+  b.type = "button";
+  b.append(title, el("span", "", String(count)));
+  head.append(b);
+  const show = (open) => { b.setAttribute("aria-expanded", String(open)); list.hidden = !open; };
+  show(!folded.has(id));
+  b.onclick = () => {
+    const open = list.hidden;
+    if (open) folded.delete(id); else folded.add(id);
+    try { localStorage.setItem("folded", JSON.stringify([...folded])); } catch { /* not remembered */ }
+    show(open);
+  };
+  card.append(list);
+  return card;
+}
+
 // Every source, the ones needing attention first.
 function showHealth() {
-  const groups = [["failing", "Needs a look"], ["never run", "Waiting for its first update"], ["ok", "Working"], ["skipped", "Not set up"]];
+  const groups = [["failing", "Needs a look"], ["never run", "Added since the last update"], ["ok", "Working"], ["skipped", "Not set up"]];
   const day = (at) => new Date(at).toLocaleDateString("en-US", { timeZone: TZ, month: "short", day: "numeric" });
   const kinds = { jsonld: "Event page", squarespace_events: "Squarespace page", tribe: "WordPress calendar", ical: "Calendar feed" };
   $("healthList").replaceChildren(...groups.map(([status, title]) => {
@@ -2317,11 +2335,15 @@ function showHealth() {
       const about = [src.problem, status === "failing" && src.last_ok ? `Last worked ${day(src.last_ok)}.` : "", mine ? `${kinds[mine.type] || mine.type}, added here` : ""];
       if (about.some(Boolean)) text.append(el("span", "muted", about.filter(Boolean).join(" ")));
       li.append(el("i", `dot ${status.replace(" ", "-")}`), text);
+      if (status === "never run") {
+        const showing = state.events.filter((e) => e.source === src.name && e.status !== "gone").length;
+        li.append(el("span", "dash-side", showing ? countText(showing, "event") : "Checked at 6 AM"));
+      }
       if (status === "ok") li.append(el("span", "dash-side", src.count ? countText(src.count, "event") : "None right now"));
       if (mine) li.append(removeButton(mine.id, `Remove ${mine.name}? Its upcoming events will disappear.`));
       return li;
     }));
-    return dashCard(title, String(here.length), list);
+    return dashGroup(status, title, here.length, list);
   }).filter(Boolean));
 }
 
