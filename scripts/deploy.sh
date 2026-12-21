@@ -13,7 +13,9 @@ cd "$(dirname "$0")/.."
 export AWS_REGION="${AWS_REGION:-us-east-1}" AWS_DEFAULT_REGION="${AWS_REGION:-us-east-1}"
 export SAM_CLI_TELEMETRY=0
 # The site's domain, which must be in this account's Route 53. DOMAIN= for none.
-DOMAIN="${DOMAIN-nathancalendar.com}"
+DOMAIN="${DOMAIN-godosmth.com}"
+# An earlier domain that still works, by redirecting. OLD_DOMAIN= for none.
+OLD_DOMAIN="${OLD_DOMAIN-nathancalendar.com}"
 PREFIX=/social-calendar
 STACK=social-calendar
 AWS="uvx --from awscli aws"
@@ -36,18 +38,22 @@ for address in $(echo "$ALERT_EMAIL,$SIGNIN_EMAILS" | tr ',' ' '); do
     echo "Sent an SES verification email to $address (click the link in it)"
   fi
 done
-ZONE=""
-if [ -n "$DOMAIN" ]; then
-  ZONE=$($AWS route53 list-hosted-zones-by-name --dns-name "$DOMAIN" \
-    --query "HostedZones[?Name=='$DOMAIN.' && !(Config.PrivateZone)].Id | [0]" --output text | sed 's#.*/##')
-  [ "$ZONE" != "None" ] || { echo "No Route 53 hosted zone for $DOMAIN in this account"; exit 1; }
-fi
+zone() {
+  [ -n "$1" ] || return 0
+  id=$($AWS route53 list-hosted-zones-by-name --dns-name "$1" \
+    --query "HostedZones[?Name=='$1.' && !(Config.PrivateZone)].Id | [0]" --output text | sed 's#.*/##')
+  [ "$id" != "None" ] || { echo "No Route 53 hosted zone for $1 in this account" >&2; return 1; }
+  echo "$id"
+}
+ZONE=$(zone "$DOMAIN")
+OLD_ZONE=$(zone "$OLD_DOMAIN")
 uvx --from aws-sam-cli sam deploy \
   --template-file template.yaml --stack-name "$STACK" \
   --resolve-s3 --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset \
   --parameter-overrides "AlertEmail=$ALERT_EMAIL" "SsmPrefix=$PREFIX" \
     "SignInEmails=$SIGNIN_EMAILS" "GoogleClientId=${GOOGLE_CLIENT_ID:-}" \
-    "DomainName=$DOMAIN" "HostedZoneId=$ZONE"
+    "DomainName=$DOMAIN" "HostedZoneId=$ZONE" \
+    "OldDomainName=$OLD_DOMAIN" "OldHostedZoneId=$OLD_ZONE"
 
 output() {
   $AWS cloudformation describe-stacks --stack-name "$STACK" \

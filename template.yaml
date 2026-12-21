@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: "Event Calendar - collects local events daily and serves a website to browse them"
+Description: "Go Do Something - collects local events daily and serves a website to browse them"
 
 Parameters:
   AlertEmail:
@@ -23,9 +23,18 @@ Parameters:
     Type: String
     Default: ""
     Description: The Route 53 hosted zone for DomainName
+  OldDomainName:
+    Type: String
+    Default: ""
+    Description: An earlier domain that redirects to DomainName (empty for none)
+  OldHostedZoneId:
+    Type: String
+    Default: ""
+    Description: The Route 53 hosted zone for OldDomainName
 
 Conditions:
   HasDomain: !Not [!Equals [!Ref DomainName, ""]]
+  HasOldDomain: !Not [!Equals [!Ref OldDomainName, ""]]
 
 Resources:
   Sync:
@@ -206,13 +215,18 @@ Resources:
     Condition: HasDomain
     Properties:
       DomainName: !Ref DomainName
-      SubjectAlternativeNames: [!Sub "www.${DomainName}"]
+      SubjectAlternativeNames:
+        - !Sub www.${DomainName}
+        - !If [HasOldDomain, !Ref OldDomainName, !Ref AWS::NoValue]
+        - !If [HasOldDomain, !Sub "www.${OldDomainName}", !Ref AWS::NoValue]
       ValidationMethod: DNS
       DomainValidationOptions:
         - DomainName: !Ref DomainName
           HostedZoneId: !Ref HostedZoneId
         - DomainName: !Sub www.${DomainName}
           HostedZoneId: !Ref HostedZoneId
+        - !If [HasOldDomain, { DomainName: !Ref OldDomainName, HostedZoneId: !Ref OldHostedZoneId }, !Ref AWS::NoValue]
+        - !If [HasOldDomain, { DomainName: !Sub "www.${OldDomainName}", HostedZoneId: !Ref OldHostedZoneId }, !Ref AWS::NoValue]
 
   # One address for everything: www and the CloudFront address go to the domain.
   # (Google sign-in and the browser's saved login belong to a single address.)
@@ -233,7 +247,7 @@ Resources:
                    headers: { location: { value: "https://${DomainName}" + request.uri } } };
         }
 
-  DomainRecords:
+  NewDomainRecords:
     Type: AWS::Route53::RecordSetGroup
     Condition: HasDomain
     Properties:
@@ -243,6 +257,19 @@ Resources:
         - { Name: !Ref DomainName, Type: AAAA, AliasTarget: { DNSName: !GetAtt Cdn.DomainName, HostedZoneId: Z2FDTNDATAQYW2 } }
         - { Name: !Sub "www.${DomainName}", Type: A, AliasTarget: { DNSName: !GetAtt Cdn.DomainName, HostedZoneId: Z2FDTNDATAQYW2 } }
         - { Name: !Sub "www.${DomainName}", Type: AAAA, AliasTarget: { DNSName: !GetAtt Cdn.DomainName, HostedZoneId: Z2FDTNDATAQYW2 } }
+
+  # The address before that: it still works, and redirects. (Kept under its first
+  # name here so CloudFormation leaves the existing records in place.)
+  DomainRecords:
+    Type: AWS::Route53::RecordSetGroup
+    Condition: HasOldDomain
+    Properties:
+      HostedZoneId: !Ref OldHostedZoneId
+      RecordSets:
+        - { Name: !Ref OldDomainName, Type: A, AliasTarget: { DNSName: !GetAtt Cdn.DomainName, HostedZoneId: Z2FDTNDATAQYW2 } }
+        - { Name: !Ref OldDomainName, Type: AAAA, AliasTarget: { DNSName: !GetAtt Cdn.DomainName, HostedZoneId: Z2FDTNDATAQYW2 } }
+        - { Name: !Sub "www.${OldDomainName}", Type: A, AliasTarget: { DNSName: !GetAtt Cdn.DomainName, HostedZoneId: Z2FDTNDATAQYW2 } }
+        - { Name: !Sub "www.${OldDomainName}", Type: AAAA, AliasTarget: { DNSName: !GetAtt Cdn.DomainName, HostedZoneId: Z2FDTNDATAQYW2 } }
 
   # The API's Cache-Control header sets how long; the address alone picks the copy.
   PublicCache:
@@ -265,11 +292,17 @@ Resources:
     Properties:
       DistributionConfig:
         Enabled: true
-        Comment: Event Calendar
+        Comment: Go Do Something
         DefaultRootObject: index.html
         HttpVersion: http2and3
         PriceClass: PriceClass_100
-        Aliases: !If [HasDomain, [!Ref DomainName, !Sub "www.${DomainName}"], !Ref AWS::NoValue]
+        Aliases: !If
+          - HasDomain
+          - - !Ref DomainName
+            - !Sub www.${DomainName}
+            - !If [HasOldDomain, !Ref OldDomainName, !Ref AWS::NoValue]
+            - !If [HasOldDomain, !Sub "www.${OldDomainName}", !Ref AWS::NoValue]
+          - !Ref AWS::NoValue
         ViewerCertificate: !If
           - HasDomain
           - { AcmCertificateArn: !Ref Certificate, SslSupportMethod: sni-only, MinimumProtocolVersion: TLSv1.2_2021 }
