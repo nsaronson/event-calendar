@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from . import http, ical, prices  # noqa: F401  (ical adds its own source type)
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .model import Event, SourceResult
 from .sources import SOURCE_TYPES, Skip, Window
@@ -138,18 +139,27 @@ def same_place(a: Event, b: Event) -> bool:
     return words(a.venue.split(",")[0]) & words(b.venue.split(",")[0]) != set()
 
 
+def on_eventbrite(event: Event) -> bool:
+    return urlsplit(event.url).netloc.endswith("eventbrite.com")
+
+
 def same_show(a: Event, b: Event) -> bool:
     if a.start != b.start or not same_place(a, b):
         return False
     venue_words = words(a.venue.split(",")[0]) | words(b.venue.split(",")[0])
+    if on_eventbrite(a) and on_eventbrite(b) and words(a.venue.split(",")[0]) & words(b.venue.split(",")[0]):
+        return True  # one ticketed event at a time, though its two titles can differ
     x, y = words(a.title) - venue_words, words(b.title) - venue_words
     if not x or not y:  # e.g. "Trivia at X" vs "Trivia Night": the time and place already match
         return True
     return len(x & y) / len(x | y) >= 0.5 or x <= y or y <= x
 
 
-def is_listing_site(result: SourceResult, config: dict) -> bool:
-    return config["sources"].get(result.name, {}).get("type") in LISTING_SITES
+def turn(result: SourceResult, config: dict) -> int:
+    """Who keeps a shared event: 0 (venues' own sources) before 1 (backup = true
+    in config.toml) before 2 (listing sites)."""
+    source = config["sources"].get(result.name, {})
+    return 2 if source.get("type") in LISTING_SITES else 1 if source.get("backup") else 0
 
 
 def absorb_twin(twin: Event, event: Event) -> None:
@@ -165,8 +175,8 @@ def absorb_twin(twin: Event, event: Event) -> None:
 
 class Deduper:
     """merge_duplicates, one source at a time: events that duplicate one
-    already kept (from another source) are dropped. Feed venue sites first and
-    listing sites last, so a venue's own listing wins."""
+    already kept (from another source) are dropped. Feed results in order of
+    turn(), so a venue's own listing wins."""
 
     def __init__(self):
         self.kept: dict = {}
@@ -192,9 +202,8 @@ def merge_duplicates(results: list[SourceResult], config: dict) -> int:
     order = list(config["sources"])
 
     def rank(result):
-        kind = config["sources"].get(result.name, {}).get("type")
         place = order.index(result.name) if result.name in order else len(order)
-        return (kind in LISTING_SITES, place)
+        return (turn(result, config), place)
 
     kept: dict = {}
     merged = 0

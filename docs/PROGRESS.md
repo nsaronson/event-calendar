@@ -18,7 +18,7 @@ and deploy it is in `README.md`.
 - Sources by type:
   - Comedy: Goofs, Laugh Boston, Comedy Studio, Improv Asylum, the Wilbur, Chevalier
   - Music: Sinclair, Passim, Lizard Lounge, Middle East, Lilypad, Cantab, the Jungle,
-    Big Night Live, Fenway concerts, Aeronaut, Lamplighter, the Druid
+    Big Night Live, Fenway concerts, Aeronaut (Eventbrite and its own calendar), Lamplighter, the Druid
   - Theater: Boch Center, Broadway In Boston, Boston Ballet, Huntington, A.R.T.,
     Lyric Stage, the Rockwell
   - Film: Brattle, Coolidge, Harvard Film Archive

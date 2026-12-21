@@ -135,6 +135,10 @@ blocks in `config.toml` with the venue's organizer ID (from the organizer link
 on any of its Eventbrite event pages). `cities = ["Boston"]` keeps only some of an
 organizer's locations.
 
+Aeronaut's free nights (music, trivia, clubs) come from a second source,
+`aeronaut-calendar`: the public data file behind the calendar on its own page.
+It is marked `backup = true`, so an event on both keeps its Eventbrite listing.
+
 For a monthly night, add `week_of_month = 1` (first such weekday) to a `weekly` source.
 
 ## Adding sources from the website

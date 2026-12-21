@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 from .added import SITE, all_sources
 from . import digest, health, notify
-from .collect import Deduper, collect, collect_each, is_listing_site, load_config
+from .collect import Deduper, collect, collect_each, load_config, turn
 from .flags import get_flags
 from .events import get_store, is_upcoming, save
 from .geo import get_places, locate
@@ -83,10 +83,10 @@ def run() -> tuple[str, str, bool]:
         print(f"{word:<8}{result.name}: {status} ({result.seconds:.0f}s)", flush=True)
 
     for result in collect_each(config, now):
-        # Listing sites wait until the venues' own sites are in, so duplicates
-        # keep the venue's version.
-        (later.append if is_listing_site(result, config) else finish)(result)
-    for result in later:
+        # Backups and listing sites wait until the venues' own sites are in, so
+        # duplicates keep the same version every day.
+        (later.append if turn(result, config) else finish)(result)
+    for result in sorted(later, key=lambda r: turn(r, config)):
         finish(result)
     order = list(config["sources"])
     results.sort(key=lambda r: order.index(r.name))

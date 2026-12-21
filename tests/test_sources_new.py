@@ -335,6 +335,47 @@ class PresentersTest(unittest.TestCase):
             main.preview([])
         self.assertIn("6:00pm", out.call_args_list[0].args[0])
 
+    AERONAUT = {"page": "https://a.test/#events", "location": "somerville", "venue": "Aeronaut Brewing Company, 14 Tyler St",
+                "skip": ["closed"], "types": {"music": "music", "trivia": "trivia"}, "series": {"INDIE TRIVIA": "Indie Trivia at Aeronaut"}}
+
+    @staticmethod
+    def aeronaut_row(name, day, start="20:00", end="22:00", kind="music", **more):
+        return {"name": name, "date": day, "start": start, "end": end, "category": kind, "venue_slug": "somerville",
+                "description": "", "extlink": "", "tickets": "", **more}
+
+    def test_aeronaut_calendar(self):
+        row = self.aeronaut_row
+        rows = [
+            row("The Placeholders ", "2027-01-17", "14:30", "17:30", extlink="https://band.test/", description="Folk\n\nand &amp; more"),
+            row("INDIE TRIVIA with Pat!", "2027-01-19", kind="trivia", description="Every Tuesday"),
+            row("Drag Party", "2027-01-22", "21:00", "01:00", kind="ticketed", tickets="https://www.eventbrite.com/e/x-tickets-12?aff=z"),
+            row("Singles Night", "2027-01-23", kind="ticketed", extlink="https://www.eventbrite.com/e/13?aff=z"),
+            row("No Time Yet", "2027-01-24", "", ""),
+            row("Closed for a Holiday", "2027-01-25", kind="closed"),
+            row("Elsewhere", "2027-01-26", venue_slug="allston"),
+            row("Last Week", "2027-01-02"),
+            row("Next Winter", "2027-12-02"),
+        ]
+        with patch.object(sources, "fetch_json", return_value=rows):
+            found = sources.aeronaut("a", {**self.AERONAUT, "url": "https://a.test/events.json"}, WINDOW)
+        band, quiz, drag, singles, untimed = found
+        self.assertEqual((band.title, band.start, band.end), ("The Placeholders", datetime(2027, 1, 17, 14, 30, tzinfo=TZ), datetime(2027, 1, 17, 17, 30, tzinfo=TZ)))
+        self.assertEqual((band.url, band.details, band.category), ("https://a.test/#events", "Folk and & more", "music"))
+        self.assertEqual((quiz.title, quiz.details, quiz.category), ("Indie Trivia at Aeronaut", "with Pat! Every Tuesday", "trivia"))
+        self.assertEqual((drag.url, drag.category, drag.end), ("https://www.eventbrite.com/e/x-tickets-12", "", datetime(2027, 1, 23, 1, tzinfo=TZ)))
+        self.assertEqual(singles.url, "https://www.eventbrite.com/e/13")
+        self.assertFalse(untimed.timed)  # so the site hides it
+
+    def test_aeronaut_keeps_its_id_when_the_host_or_time_changes(self):
+        first, second = (sources.parse_aeronaut("a", self.AERONAUT, [self.aeronaut_row(name, "2027-01-19", start)], WINDOW)[0]
+                         for name, start in (("INDIE TRIVIA with Pat!", "20:00"), ("INDIE TRIVIA with Sam!", "19:30")))
+        self.assertEqual(first.key, second.key)
+
+    def test_aeronaut_layout_change_is_an_error(self):
+        for rows in ({"events": []}, [], [{"title": "Band"}], [self.aeronaut_row("X", "2027-01-19", venue_slug="allston")]):
+            with self.assertRaisesRegex(ValueError, "Aeronaut"):
+                sources.parse_aeronaut("a", self.AERONAUT, rows, WINDOW)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -107,6 +107,7 @@ category = "other"
 # classify       true = pick a category per event using the keywords above
 # favorite       true = star everything from this source
 # exclude        extra title words to drop, for this source only
+# backup         true = when another venue source lists the same event, keep that one
 # allow_empty    true = zero events is normal (off-season), so don't alert
 
 [sources.red-sox]
@@ -401,6 +402,22 @@ type = "eventbrite"
 organizer_id = "6684718757"
 category = "other"
 classify = true
+
+# Everything else at the Somerville taproom: the data file behind the calendar on
+# its own page (the page's script reads it; no key). Ticketed nights that are also
+# on its Eventbrite keep the Eventbrite copy (backup).
+[sources.aeronaut-calendar]
+type = "aeronaut"
+url = "https://d3izki9aezxlkr.cloudfront.net/public_events.json"
+page = "https://www.aeronautbrewing.com/visit/somerville/#events"
+location = "somerville"
+venue = "Aeronaut Brewing Company, 14 Tyler St, Somerville, MA"
+category = "community"
+classify = true                        # for its "ticketed" type, which says nothing more
+types = { music = "music", trivia = "trivia", community = "community", meetup = "community", bike = "community" }
+skip = ["closed", "modified hours"]    # notices, not events
+series = { "INDIE TRIVIA" = "Indie Trivia at Aeronaut" }   # its title names a new host each week
+backup = true
 
 [sources.lamplighter]
 type = "eventbrite"

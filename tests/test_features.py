@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from social_calendar import api, auth, health, notify
-from social_calendar.collect import merge_duplicates
+from social_calendar.collect import Deduper, merge_duplicates, turn
 from social_calendar.events import LocalStore, save
 from social_calendar.flags import LocalFlags
 from social_calendar.model import TZ, Event, SourceResult
@@ -128,6 +128,27 @@ class DuplicateTest(unittest.TestCase):
         self.assertEqual(merge_duplicates(results, config), 1)
         self.assertEqual([e.uid for e in results[0].events], ["3"])
         self.assertEqual(own.details, "Hosted by Ponder")
+
+    def test_backup_loses_to_eventbrite_and_beats_listing_sites(self):
+        config = {"sources": {"cal": {"type": "aeronaut", "backup": True}, "trivia": {"type": "trivianearme"}, "tickets": {"type": "eventbrite"}}}
+        drag, quiz = datetime(2027, 2, 10, 20, tzinfo=TZ), datetime(2027, 2, 9, 20, tzinfo=TZ)
+        place = "Aeronaut Brewing Company, 14 Tyler St"
+
+        def results():
+            return [
+                SourceResult("trivia", [Event("trivia", "1", "Trivia at Aeronaut Brewing Company", quiz, place, "https://t.test")]),
+                SourceResult("cal", [Event("cal", "2", "Indie Trivia at Aeronaut", quiz, place, "https://a.test"),
+                                     Event("cal", "3", "Glitter Valentine", drag, place, "https://www.eventbrite.com/e/5"),
+                                     Event("cal", "4", "Drink and Draw", drag, place, "https://a.test")]),
+                SourceResult("tickets", [Event("tickets", "5", "2027 Drag Nights", drag, "Aeronaut Brewing Co.", "https://www.eventbrite.com/e/6")]),
+            ]
+
+        whole, streamed, dedupe = results(), results(), Deduper()
+        merge_duplicates(whole, config)
+        for result in sorted(streamed, key=lambda r: turn(r, config)):  # as the sync does
+            dedupe.add(result)
+        for done in (whole, streamed):
+            self.assertEqual([[e.uid for e in r.events] for r in done], [[], ["2", "4"], ["5"]])
 
     def test_different_shows_same_time_kept(self):
         when = datetime(2027, 1, 12, 20, tzinfo=TZ)

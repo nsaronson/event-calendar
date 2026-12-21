@@ -145,6 +145,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-18 | Suggestions computed in the browser from your stars and history | No extra data or services; explains every suggestion |
 | 2026-12-18 | Bruins switch to Ticketmaster automatically once there's a key; Cantab stays on TuneHatch | NHL data terms are unclear; TuneHatch's list is the venue's own public calendar |
 | 2026-12-18 | Not added: Remnant's calendar (Elfsight requires a widget token); the Jungle's full calendar waited for an Eventbrite key (added 12-19) | Don't get around access controls; Eventbrite's terms forbid scraping |
+| 2026-12-20 | Aeronaut's Somerville calendar added (`aeronaut-calendar`), read from the public JSON file its page loads. The Eventbrite source stays and wins shared events (`backup = true`) | The page now answers our normal requests and robots.txt allows it; no terms page, key or token. The sync used to keep whichever duplicate arrived first, which could change daily and lose stars |
 | 2026-12-20 | Category and Where options can be included or excluded (closest rule wins between a city and its neighborhoods); Venues can be grouped by area, and its grid filters | Asked for |
 
 ## Open questions
