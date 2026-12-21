@@ -1,0 +1,26 @@
+# Runs on every push and pull request. Needs no keys and touches nothing live.
+name: Test
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install uv
+        run: pipx install uv
+      - name: Tests
+        run: ./run.sh test
+      - name: The page's code parses
+        run: for f in site/*.js; do node --check "$f"; done
+      - name: The AWS template is valid
+        run: uvx cfn-lint --non-zero-exit-code error template.yaml

@@ -165,6 +165,9 @@ Only add sites whose terms allow automated reading; the app can check
 robots.txt but not a site's terms.
 
 ## Deploying to AWS
+
+GitHub runs the tests on every push (`.github/workflows/test.yml`). Deploying is
+still a command run from this computer, which runs the same tests first.
 You need working AWS credentials. Then:
 
 1. **First deploy** (creates everything and prints the site address):
