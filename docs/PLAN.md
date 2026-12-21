@@ -165,6 +165,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-20 | Cambridge and Somerville public libraries added: Cambridge's RSS feed (LibCal), Somerville's month pages (Assabet, 20 seconds between requests as it asks). Left out: children's and teens' programs, English classes, tech help, appointments, older-adult programs, online-only, cancelled | Asked for; an earlier look had missed the public feeds |
 | 2026-12-21 | Moved to godosmth.com; nathancalendar.com (and www, and the CloudFront address) redirect there | Matches the new name; old links and the iPhone shortcut keep working |
 | 2026-12-21 | Lizard Lounge read from its Eventbrite page, not its own site. A show whose id changes but not its source, start, title or venue keeps its first id | Asked for; its site kept timing out. Stars carry over, with no "no longer listed" emails |
+| 2026-12-21 | Added from Eventbrite: the Mad Monkfish (its jazz presenter's page), the Phoenix Landing (elements, Thursdays), Carrie Nation | Asked for. The Phoenix Landing's other nights aren't on that page |
 
 ## Open questions
 

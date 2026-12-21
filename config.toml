@@ -475,6 +475,27 @@ category = "other"
 classify = true
 rename = { "Lamplighter Brewing Co. - Broadway" = "Lamplighter Broadway (Central Square)", "Lamplighter Brewing Co. - CX" = "Lamplighter Cambridge Crossing" }
 
+[sources.mad-monkfish]
+type = "eventbrite"
+organizer_id = "9009650147"            # Jamme K. Chantler, who presents the jazz there
+venue_names = ["The Mad Monkfish"]
+category = "music"
+title_drop = ['\(Monkfish Concert Series\)$', ' at The Mad Monkfish$']
+
+[sources.phoenix-landing]
+type = "eventbrite"
+organizer_id = "47151384333"           # elements, the Thursday drum and bass night
+venue_names = ["The Phoenix Landing"]
+category = "music"
+allow_empty = true                     # listed a few weeks ahead at most
+
+[sources.carrie-nation]
+type = "eventbrite"
+organizer_id = "18250056358"
+category = "games"
+classify = true
+title_drop = ['^[a-z]+ \d+(st|nd|rd|th), \d{4}', '@ Carrie Nation$']   # "January 10th, 2027- Drag Me To..."
+
 [sources.side-quest]
 type = "eventbrite"
 organizer_id = "73153292453"           # bookstore and game shop in Bow Market; also runs Bow Market's fairs

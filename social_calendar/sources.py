@@ -828,7 +828,7 @@ def eventbrite(name: str, settings: dict, window: Window) -> list[Event]:
 
     Settings: organizer_id (from any of their event pages), optional
     venue_names or cities to keep only some of the organizer's venues; rename
-    (their name for a venue -> ours, or our whole "name, address").
+    (their name for a venue -> ours, or our whole "name, address"); title_drop.
     """
     key = os.environ.get("EVENTBRITE_API_KEY")
     if not key:
@@ -861,7 +861,7 @@ def eventbrite(name: str, settings: dict, window: Window) -> list[Event]:
                 address = city = None  # our name includes the address
             lat, lon = (venue.get("address") or {}).get("latitude"), (venue.get("address") or {}).get("longitude")
             events.append(Event(
-                source=name, uid=item["id"], title=clean(item["name"]["text"]),
+                source=name, uid=item["id"], title=tidy_title(clean(item["name"]["text"]), settings),
                 start=start, end=end if end and end - start < timedelta(hours=12) else None,
                 venue=", ".join(p for p in (place, address, city) if p),
                 url=item["url"].split("?")[0],

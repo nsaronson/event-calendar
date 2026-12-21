@@ -425,3 +425,14 @@ class LibraryTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EventbriteTitlesTest(unittest.TestCase):
+    def test_dates_and_venues_left_out_of_titles(self):
+        config = main.load_config()["sources"]
+        for source, title, tidy in [
+            ("carrie-nation", "February 21st, 2027- Drag Me To Bunch @ Carrie Nation", "Drag Me To Bunch"),
+            ("carrie-nation", "New Year's Eve Party at Carrie Nation", "New Year's Eve Party at Carrie Nation"),
+            ("mad-monkfish", "Eli Block Quintet (Monkfish Concert Series)", "Eli Block Quintet"),
+        ]:
+            self.assertEqual(sources.tidy_title(title, config[source]), tidy)
