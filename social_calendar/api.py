@@ -201,8 +201,9 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
 
     if method == "GET" and path == "/api/events":
         profile, mine = split_profile(flags.for_user(user))
+        hand = added.hand_events(flags, load_config()) if is_admin(user) else []
         return reply(200, {"user": user, "admin": is_admin(user), "flags": mine, **settings(profile, user), **listing(events, mine),
-                           **({"hand": [h["key"] for h in added.hand_events(flags, load_config())],
+                           **({"hand": [h["key"] for h in hand], "ask": sum(h["ask"] for h in hand),
                               "once": [o["event"] for o in posts.listing(flags)]} if is_admin(user) else {})})
 
     if path in ("/api/admin", "/api/admin/clear-new", "/api/sources") or path.startswith(("/api/sources/", "/api/reminders", "/api/hand/", "/api/posts", "/api/once", "/api/tag")):
@@ -308,7 +309,7 @@ def calendar_feed(token: str, events, flags) -> dict:
         item = stored.get(event_id) or ({"id": event_id, **flag["event"]} if flag.get("event") else None)
         if item and item["start"][:10] >= (now - timedelta(days=60)).date().isoformat():
             wanted.append(item)
-    body = ics.feed(sorted(wanted, key=lambda i: i["start"]), "Event Calendar", now)
+    body = ics.feed(sorted(wanted, key=lambda i: i["start"]), "Go Do Something", now)
     return {"statusCode": 200, "body": body, "headers": {
         "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "private, max-age=900"}}
 
@@ -453,12 +454,15 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
         save(events, config, [result], now, only={posts.SOURCE})
         return reply(200, {"id": item_id, "error": result.error})
 
-    found = re.fullmatch(r"/api/hand/([A-Za-z0-9_-]+)(/reset)?", path)
-    if found and (method, found.group(2)) in (("PUT", None), ("DELETE", None), ("POST", "/reset")):
+    found = re.fullmatch(r"/api/hand/([A-Za-z0-9_-]+)(/reset|/still-on)?", path)
+    if found and (method, found.group(2)) in (("PUT", None), ("DELETE", None), ("POST", "/reset"), ("POST", "/still-on")):
         key, item = found.group(1), f"edit:{found.group(1)}"
         current = next((h for h in added.hand_events(flags, config) if h["key"] == key), None)
         if current is None:
             return reply(404, {"error": "no such weekly event"})
+        if found.group(2) == "/still-on":
+            flags.put(added.SITE, f"checked:{key}", {"at": now.isoformat(timespec="seconds")})
+            return reply(200, {})
         if method == "PUT":
             try:
                 change = added.weekly_details(data, config, known_url=current["url"])
@@ -470,8 +474,8 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
         elif current["built_in"]:  # it's in config.toml, so remember that it's off
             flags.change(added.SITE, item, lambda old: {**(old or {}), "off": True})
         else:
-            flags.put(added.SITE, f"source:{key}", None)
-            flags.put(added.SITE, item, None)
+            for kind in ("source", "edit", "checked"):
+                flags.put(added.SITE, f"{kind}:{key}", None)
         config["sources"] = added.all_sources(flags, config)
         if key in config["sources"]:
             result = run_source(key, config, Window(now, config.get("horizon_days", 270)))

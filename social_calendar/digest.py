@@ -111,9 +111,9 @@ def email(found: dict, site: str = "") -> tuple[str, str]:
     if site:
         lines += ["", site]
     if len(problems) == 1:
-        subject = f"Event Calendar: {problems[0]['name']} needs a look"
+        subject = f"Go Do Something: {problems[0]['name']} needs a look"
     elif problems:
-        subject = f"Event Calendar: {len(problems)} things need a look"
+        subject = f"Go Do Something: {len(problems)} things need a look"
     else:
-        subject = "Event Calendar: all good"
+        subject = "Go Do Something: all good"
     return subject[:99], "\n".join(lines)

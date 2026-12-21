@@ -157,6 +157,11 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-20 | iPhone shortcut: a screenshot's words open the site as `/#post=…`, which fills in the add form; the part after # never reaches a server in the address, and nothing is saved until checked | Instagram's share menu passes only a link, and captions can't be copied in its app |
 | 2026-12-20 | Each category has a small icon beside its name; on phones the venue has its own line | Long names were cut off |
 | 2026-12-20 | GitHub publishes every push to main once the tests pass (`AWS_ROLE_ARN` is set) | No more publishing by hand |
+| 2026-12-20 | Tabs and events have their own addresses (`#sources/favorites`, `#event/<id>`); an open event or window is one step, so Back closes it. Filters survive a reload | Back used to leave the site; links to one event can be shared |
+| 2026-12-20 | Added by hand moved from Sources to the Dashboard | Sources is for choosing venues; the Dashboard is for upkeep |
+| 2026-12-20 | The Dashboard asks "Still happening?" about weekly events not checked in 60 days (`weekly_checked` in config.toml, `checked:` items) | They never update themselves |
+| 2026-12-20 | Delete protection on both DynamoDB tables | Stars and hand-added events can't be recollected |
+| 2026-12-20 | Site renamed "Go Do Something" | Asked for |
 
 ## Open questions
 

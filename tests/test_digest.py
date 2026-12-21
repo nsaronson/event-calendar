@@ -27,12 +27,12 @@ class DigestTest(unittest.TestCase):
         sns = type("Sns", (), {"publish": lambda self, **kw: sent.append(kw)})()
         fake = type("Boto", (), {"client": staticmethod(lambda name: sns)})
         with patch.dict("os.environ", {"ALERT_TOPIC": "t"}), patch.dict("sys.modules", {"boto3": fake}), patch("builtins.print"):
-            with patch.object(main, "run", lambda: ("Event Calendar: all good", "ALL GOOD", False)):
+            with patch.object(main, "run", lambda: ("Go Do Something: all good", "ALL GOOD", False)):
                 main.handler({}, None)
             self.assertEqual(sent, [])
-            with patch.object(main, "run", lambda: ("Event Calendar: Café needs a look", "NEEDS A LOOK (1)", True)):
+            with patch.object(main, "run", lambda: ("Go Do Something: Café needs a look", "NEEDS A LOOK (1)", True)):
                 main.handler({}, None)
-        self.assertEqual(sent, [{"TopicArn": "t", "Subject": "Event Calendar: Caf needs a look", "Message": "NEEDS A LOOK (1)"}])
+        self.assertEqual(sent, [{"TopicArn": "t", "Subject": "Go Do Something: Caf needs a look", "Message": "NEEDS A LOOK (1)"}])
 
     def test_failures_come_first_in_plain_words(self):
         results = [worked("goofs", 3), SourceResult("lizard-lounge", error="HTTPError: HTTP Error 504: Gateway Timeout"),
@@ -40,7 +40,7 @@ class DigestTest(unittest.TestCase):
         known = {"lizard-lounge": {"last_ok": "2026-12-19T22:56:00+00:00"}}
         subject, text = compose(results, Counter(added=1, unchanged=2), [item("Band", "2026-12-21T20:00:00-05:00")],
                                 Counter({"lizard-lounge": 20, "goofs": 3}), 23, known)
-        self.assertEqual(subject, "Event Calendar: Lizard Lounge needs a look")
+        self.assertEqual(subject, "Go Do Something: Lizard Lounge needs a look")
         self.assertTrue(text.startswith("NEEDS A LOOK (1)\n\nLizard Lounge\n  Its website took too long to answer (error 504)."))
         self.assertIn("Last worked Sat, Dec 19. Still showing 20 saved events.", text)
         self.assertIn("1 source updated normally. 23 upcoming events", text)
@@ -50,7 +50,7 @@ class DigestTest(unittest.TestCase):
 
     def test_all_good(self):
         subject, text = compose([worked("goofs"), SourceResult("red-sox")], Counter(unchanged=1), [], Counter(goofs=1), 1, {})
-        self.assertEqual(subject, "Event Calendar: all good")
+        self.assertEqual(subject, "Go Do Something: all good")
         self.assertTrue(text.startswith("ALL GOOD"))
         self.assertIn("no changes", text)
         self.assertIn("Nothing listed right now: Red Sox.", text)
@@ -64,7 +64,7 @@ class DigestTest(unittest.TestCase):
 
     def test_mail_problem_is_a_problem(self):
         subject, text = compose([worked("club")], Counter(), [], Counter(), 1, {}, mail_error="MessageRejected: no")
-        self.assertEqual(subject, "Event Calendar: Emails about changed plans needs a look")
+        self.assertEqual(subject, "Go Do Something: Emails about changed plans needs a look")
         self.assertTrue(text.startswith("NEEDS A LOOK (1)"))
 
     def test_unknown_errors_are_kept(self):

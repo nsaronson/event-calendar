@@ -82,6 +82,7 @@ Resources:
     UpdateReplacePolicy: Retain
     Properties:
       BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: true   # deleting it takes turning this off first
       AttributeDefinitions:
         - AttributeName: id
           AttributeType: S
@@ -100,6 +101,7 @@ Resources:
     UpdateReplacePolicy: Retain
     Properties:
       BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: true   # deleting it takes turning this off first
       AttributeDefinitions:
         - AttributeName: user
           AttributeType: S

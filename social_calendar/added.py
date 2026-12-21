@@ -588,9 +588,14 @@ def all_sources(flags, config: dict) -> dict:
     return found
 
 
-def hand_events(flags, config: dict) -> list[dict]:
-    """Every weekly event, for the website's list and its form."""
+CHECK_DAYS = 60  # weekly events never update themselves, so ask this often whether they're still on
+
+
+def hand_events(flags, config: dict, today: date | None = None) -> list[dict]:
+    """Every weekly event, for the website's list and its form. `ask`: it's
+    been a while since anyone said it's still happening."""
     items, rows = flags.for_user(SITE), []
+    today = today or datetime.now(TZ).date()
     for name, original in {**web_sources(flags, config), **config["sources"]}.items():
         if original.get("type") != "weekly":
             continue
@@ -604,6 +609,13 @@ def hand_events(flags, config: dict) -> list[dict]:
             row["week_of_month"] = int(row["week_of_month"])
         rows.append({"key": name, **row, "off": bool(change.get("off")), "edited": bool(change.get("title")),
                      "built_in": name in config["sources"]})
+        said = [items.get(f"source:{name}", {}).get("added_at"), change.get("edited_at"), items.get(f"checked:{name}", {}).get("at")]
+        if name in config["sources"]:
+            said.append(str(config.get("weekly_checked", "")))
+        checked = max((s[:10] for s in said if s), default="")
+        over = now.get("until") and str(now["until"]) < today.isoformat()
+        rows[-1].update(checked=checked, ask=bool(checked) and not change.get("off") and not over
+                        and checked <= (today - timedelta(days=CHECK_DAYS)).isoformat())
     return sorted(rows, key=lambda r: r["title"].lower())
 
 

@@ -1,4 +1,4 @@
-# Event Calendar: progress
+# Go Do Something: progress
 
 Last updated 2026-12-19. Decisions and their reasons are in `PLAN.md`; how to use
 and deploy it is in `README.md`.

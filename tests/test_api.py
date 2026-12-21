@@ -90,7 +90,7 @@ class ApiTest(unittest.TestCase):
         health.record_run(self.flags, datetime.now(timezone.utc), {"problems": [], "updated": "1 source"})
         everything = (("GET", "/api/admin"), ("POST", "/api/admin/clear-new"), ("POST", "/api/posts"), ("POST", "/api/tag"), ("POST", "/api/once"), ("DELETE", "/api/once/20261220-0a0a0a0a"), ("GET", "/api/sources"), ("POST", "/api/sources"), ("POST", "/api/sources/check"),
                       ("POST", "/api/reminders"), ("DELETE", "/api/sources/reminder:x"),
-                      ("PUT", "/api/hand/druid"), ("DELETE", "/api/hand/druid"), ("POST", "/api/hand/druid/reset"))
+                      ("PUT", "/api/hand/druid"), ("DELETE", "/api/hand/druid"), ("POST", "/api/hand/druid/reset"), ("POST", "/api/hand/druid/still-on"))
         with patch.dict("os.environ", {"ADMIN_EMAILS": "owner@example.com"}):
             self.assertFalse(self.call("GET", "/api/events")[1]["admin"])
             self.assertNotIn("hand", self.call("GET", "/api/events")[1])

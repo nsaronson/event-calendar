@@ -2,7 +2,7 @@ import json
 import os
 import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -127,6 +127,18 @@ class WebSourcesTest(unittest.TestCase):
             self.assertEqual(self.call("POST", "/api/hand/remnant-karaoke/reset")[0], 200)
             self.assertEqual({e["title"] for e in mine()}, {"Sunday Karaoke"})
             self.assertEqual(self.call("PUT", "/api/hand/ica", change)[0], 404)  # not a weekly event
+            # Asked about after two months, until someone says it's still on.
+            def ask(days):
+                rows = added.hand_events(self.flags, api.load_config(), date.today() + timedelta(days=days))
+                return next(h for h in rows if h["key"] == "remnant-karaoke")["ask"]
+            self.flags.put("_site", "edit:remnant-karaoke", {**self.flags.for_user("_site").get("edit:remnant-karaoke", {}), "edited_at": date.today().isoformat()})
+            self.assertEqual([ask(0), ask(59), ask(61)], [False, False, True])
+            self.flags.put("_site", "checked:remnant-karaoke", {"at": (date.today() + timedelta(days=61)).isoformat()})
+            self.assertEqual([ask(61), ask(122)], [False, True])
+            self.assertEqual(self.call("POST", "/api/hand/remnant-karaoke/still-on", {})[0], 200)
+            self.assertEqual(self.flags.for_user("_site")["checked:remnant-karaoke"]["at"][:4], str(date.today().year))
+            for item in ("edit", "checked"):
+                self.flags.put("_site", f"{item}:remnant-karaoke", None)
 
     def test_edit_weekly_added_on_the_site(self):
         with patch.object(api, "get_places", type("P", (), {"load": lambda s: {}, "save": lambda s, p: None})), \

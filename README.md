@@ -1,4 +1,4 @@
-# Event Calendar
+# Go Do Something
 
 Every morning at 6:00 (Boston time) this collects events from the venues and
 teams in `config.toml` into a DynamoDB table. A small website lets you browse
@@ -64,7 +64,7 @@ for 10 minutes, so they can be that far behind a sync.
   Picking a venue opens All with just that venue. Favorites and Hidden: everything
   you've favorited or hidden (venues, shows, single events), each with a button to
   undo it. Opening something there shows its events even if it's hidden.
-- **Added by hand** (in Sources, owner only): weekly events, including the ones
+- **Added by hand** (in the Dashboard): weekly events, including the ones
   typed into `config.toml`, can be added, edited, removed and put back. An event's
   own page has Edit too. Edits are kept with the site's data and win over
   `config.toml` until you use "Undo my edits".

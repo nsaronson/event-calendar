@@ -619,7 +619,7 @@ body:not(.admin) .admin-only { display: none !important; }
 .dash-close { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--chip); color: var(--muted); cursor: pointer; }
 .dash-close:hover { color: var(--ink); }
 .dash-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.dash-tabs { display: flex; flex: none; gap: 22px; padding: 0 24px; box-shadow: inset 0 -1px var(--line); overflow-x: auto; scrollbar-width: none; }
+.dash-tabs { display: flex; flex: none; gap: 20px; padding: 0 24px; box-shadow: inset 0 -1px var(--line); overflow-x: auto; scrollbar-width: none; }
 .dash-tabs button { flex: none; padding: 9px 0 10px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .dash-tabs button:hover { color: var(--ink); }
 .dash-tabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
@@ -676,7 +676,15 @@ body:not(.admin) .admin-only { display: none !important; }
 @media (max-width: 480px) {
   .dash { height: calc(100dvh - 24px); }
   .dash-head { padding: 18px 16px 10px; }
-  .dash-tabs { gap: 18px; padding: 0 16px; }
+  .dash-tabs { gap: 13px; padding: 0 16px; } .dash-tabs button { font-size: 13px; }
   .dash-body { padding: 16px; }
   .dash-tiles { grid-template-columns: 1fr 1fr; }
 }
+
+/* Something in the Dashboard is waiting for an answer. */
+.ask-count { margin-left: auto; min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--accent); color: var(--bg); font-size: 12px; font-weight: 700; text-align: center; }
+.avatar { position: relative; }
+.avatar.has-news::after { content: ""; position: absolute; top: -1px; right: -1px; width: 10px; height: 10px; border: 2px solid var(--bg); border-radius: 50%; background: var(--accent); }
+#stillOn { margin: 0 0 22px; }
+#healthList { margin-top: 24px; }
+#handPanel .block-head { font-size: 15px; }

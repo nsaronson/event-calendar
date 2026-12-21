@@ -1,5 +1,5 @@
 "use strict";
-// Event Calendar: browse events, keep stars/hides/going, add events to your calendar.
+// Go Do Something: browse events, keep stars/hides/going, add events to your calendar.
 
 const TZ = "America/New_York";
 // New: found in the past week, but not in the batch that came when its source was added.
@@ -180,7 +180,7 @@ async function loadSources() {
   sourcesState.categories = data.categories;
   sourcesState.hand = data.hand;
   sourcesState.once = data.once;
-  if (state.tab === "venues" && state.prefs === "hand") render();
+  showHand();
   for (const select of document.querySelectorAll(".category-select")) {
     const keep = select.value;
     select.replaceChildren(...[...new Set(data.categories.map((c) => c.group))].map((name) => {
@@ -309,7 +309,7 @@ function handLists() {
   if (!all) return [line, el("p", "block-empty", "Loading…")];
   const off = all.filter((h) => h.off);
   return [
-    el("p", "venues-note", "Events entered by hand. They don't update themselves, so correct them here when something changes."),
+    el("p", "dash-lead", "Events entered by hand. They don't update themselves, so correct them here when something changes."),
     line,
     choiceList("One-time events", "None coming up. Paste a post or fill one in with Add an event.", sourcesState.once.filter((o) => o.date >= today()).map((o) => ({
       name: o.title, category: o.category, undoWord: "Edit", undo: () => openOnce(o), open: () => openOnce(o),
@@ -543,7 +543,7 @@ async function changeHand(path, method, body, done) {
     if (post.drafts.length > 1) { post.added += 1; nextDraft(); for (const b of buttons) b.disabled = false; return; }
     const inDash = $("adminDialog").open, words = inDash ? say : tell;
     await Promise.all([loadSources(), load()]);
-    if (inDash) { await loadAdmin(); showDashTab("health"); }
+    if (inDash) { await loadAdmin(); }
     words(data.error ? `Saved, but its dates couldn't be updated (${data.error}). The next daily update will try again.` : done(data));
   } catch (error) {
     if ($("handDialog").open) $("handMessage").textContent = error.message; else ($("adminDialog").open ? say : tell)(error.message);
@@ -657,6 +657,7 @@ async function load() {
     document.body.classList.toggle("admin", Boolean(data.admin));
     state.handKeys = new Set(data.hand || []);
     state.onceKeys = new Set(data.once || []);
+    showAskCount(data.ask || 0);
     if (!mine && !["all", "venues"].includes(state.tab)) await setTab("all");
     state.events = data.events; state.flags = data.flags || {};
     state.categoryInfo = data.categories || {};
@@ -668,6 +669,7 @@ async function load() {
     $("accountButton").textContent = (data.user || "?").slice(0, 1).toUpperCase();
     pruneAreas();
     render();
+    await openPlace();
     openShared();
   } catch (error) { if (turn === loads) setStatus(error.message); }
 }
@@ -1477,7 +1479,13 @@ function renderDetail() {
   main.append(cal.menu, route);
   parts.push(main);
 
-  const more = el("div", "detail-more");
+  const more = el("div", "detail-more"), share = el("button", "small-button", "Share");
+  share.type = "button";
+  share.onclick = async () => {
+    const url = eventLink(e.id);
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) { try { await navigator.share({ title: e.title, url }); } catch { /* closed */ } return; }
+    try { await navigator.clipboard.writeText(url); share.textContent = "Link copied"; } catch { prompt("Copy this link:", url); }
+  };
   if (signedIn()) more.append(favMenu(e, series), hideMenu(e, flag, series));
   if (state.onceKeys?.has(e.id)) {
     const change = el("button", "small-button", "Edit");
@@ -1491,7 +1499,9 @@ function renderDetail() {
     change.onclick = () => editByKey(e.source);
     more.append(change);
   }
-  if (more.children.length) parts.push(more);
+  more.append(share);
+  parts.push(more);
+  syncSoon();
   const dates = datesSection(e);
   if (dates) parts.push(dates);
   body.replaceChildren(...parts);
@@ -1793,6 +1803,7 @@ function allContent(shown) {
 }
 
 function render() {
+  rememberFilters();
   showFilterBar();
   // Near dates show everything on each day, so there's nothing to fold by series.
   $("repeats").hidden = state.tab !== "all" || state.display === "map" || nearDates();
@@ -1890,7 +1901,9 @@ function trackHeader() {
 async function setTab(tab) {
   closePops();
   if (tab !== state.tab) swapFilters(state.tab, tab);
+  if (tab !== state.tab) address.scroll[wantedPlace().route] = window.scrollY;
   state.tab = tab;
+  syncSoon();
   for (const b of $("views").children) b.classList.toggle("on", b.dataset.view === tab);
   $("openMine").classList.toggle("on", tab === "mine");
   if (tab === "mine" && !state.historyLoaded) {
@@ -2015,7 +2028,7 @@ $("repeats").onclick = (event) => {
   render();
 };
 // Sources: which section, and the venue list's own choices.
-$("prefsSections").onclick = (event) => { const b = event.target.closest("button"); if (!b) return; state.prefs = b.dataset.v; render(); window.scrollTo(0, 0);
+$("prefsSections").onclick = (event) => { const b = event.target.closest("button"); if (!b) return; state.prefs = b.dataset.v; render(); syncSoon(); window.scrollTo(0, 0);
   if (b.dataset.v === "hand") loadSources().catch((error) => setStatus(error.message)); };
 $("venueSearch").oninput = (event) => { state.venueSearch = event.target.value; render(); };
 $("venuesBy").onclick = (event) => {
@@ -2362,7 +2375,7 @@ function coverageGrid(types, cities, events) {
 // The tab itself: the venue list, and for the signed-in owner of these choices
 // what's been favorited and hidden. Visitors only get the venues.
 function renderPrefs() {
-  const section = !signedIn() || (state.prefs === "hand" && !state.handKeys?.size && !document.body.classList.contains("admin")) ? "venues" : state.prefs;
+  const section = !signedIn() ? "venues" : state.prefs;
   const mark = (box, value) => {
     for (const b of $(box).querySelectorAll("button")) {
       const on = b.dataset.v === value;
@@ -2374,7 +2387,7 @@ function renderPrefs() {
   $("venueTools").hidden = section !== "venues";
   if (section === "venues") { renderVenues(); return; }
   setStatus("");
-  $("list").replaceChildren(...(section === "hand" ? handLists() : section === "hidden" ? hiddenLists() : favoriteLists()));
+  $("list").replaceChildren(...(section === "hidden" ? hiddenLists() : favoriteLists()));
   labelFoldAll();
 }
 
@@ -2516,6 +2529,7 @@ $("feedReset").onclick = () => {
 $("signOut").onclick = () => {
   saveToken(null);
   window.google?.accounts?.id?.disableAutoSelect();
+  sessionStorage.removeItem("filters");
   location.reload();
 };
 
@@ -2543,7 +2557,7 @@ function dashCard(title, extra, ...inside) {
 // The last update: problems first, then what's new, then the rest in brief.
 function showLastRun(run) {
   const failing = dash.sources.filter((x) => x.status === "failing");
-  const working = dash.sources.filter((x) => x.status === "ok").length;
+  const working = dash.sources.filter((x) => x.status === "ok" && !byHand(x)).length;
   const upcoming = state.events.filter((e) => e.status !== "gone").length;
   const problems = run ? run.problems : failing.map((x) => ({ name: x.label, what: x.problem, more: "" }));
   const at = run && new Date(run.at);
@@ -2606,6 +2620,41 @@ function showLastRun(run) {
   $("lastRun").replaceChildren(...content);
 }
 
+// Hand-added events: the Dashboard's list, and the weekly ones nobody has
+// confirmed for a while, at the top of its Overview.
+function showHand() {
+  $("handPanel").replaceChildren(...handLists());
+  const ask = (sourcesState.hand || []).filter((h) => h.ask);
+  showAskCount(ask.length);
+  document.getElementById("stillOn")?.remove();
+  if (!ask.length) return;
+  const list = el("ul", "dash-list");
+  list.append(...ask.map((h) => {
+    const li = el("li"), text = el("div", "dash-main");
+    text.append(el("strong", "", h.title), el("span", "muted", `${handWhen(h)} · ${h.venue.split(",")[0]} · last checked ${shortDate(h.checked)}`));
+    const yes = el("button", "dash-edit", "Yes"), change = el("button", "dash-remove", "Change");
+    yes.type = change.type = "button";
+    yes.setAttribute("aria-label", `Yes, ${h.title} is still happening`);
+    change.setAttribute("aria-label", `Edit or remove ${h.title}`);
+    yes.onclick = async () => {
+      yes.disabled = true;
+      try { await send(`/api/hand/${h.key}/still-on`, "POST", {}); await loadSources(); say(`${h.title}: still on. You'll be asked again in two months.`); $("adminDone").focus(); }
+      catch (error) { yes.disabled = false; say(error.message); }
+    };
+    change.onclick = () => openHand(h);
+    li.append(text, yes, change);
+    return li;
+  }));
+  const card = dashCard("Still happening?", "", list);
+  card.id = "stillOn";
+  $("lastRun").before(card);
+}
+function showAskCount(n) {
+  $("askCount").textContent = n || "";
+  $("askCount").hidden = !n;
+  $("accountButton").classList.toggle("has-news", n > 0);
+}
+
 // A card that folds away; this browser remembers which.
 function dashGroup(key, title, count, list) {
   const card = dashCard("", ""), head = card.firstChild, b = el("button", "fold-head"), id = `dash|${key}`;
@@ -2624,13 +2673,16 @@ function dashGroup(key, title, count, list) {
   return card;
 }
 
+// Events added by hand have their own list; they only show here if something's wrong.
+const byHand = (src) => src.name === "one-time" || state.handKeys?.has(src.name);
+
 // Every source, the ones needing attention first.
 function showHealth() {
   const groups = [["failing", "Needs a look"], ["never run", "Added since the last update"], ["ok", "Working"], ["skipped", "Not set up"]];
   const day = (at) => new Date(at).toLocaleDateString("en-US", { timeZone: TZ, month: "short", day: "numeric" });
   const kinds = { jsonld: "Event page", squarespace_events: "Squarespace page", tribe: "WordPress calendar", ical: "Calendar feed" };
   $("healthList").replaceChildren(...groups.map(([status, title]) => {
-    const here = dash.sources.filter((x) => x.status === status).sort((a, b) => a.label.localeCompare(b.label));
+    const here = dash.sources.filter((x) => x.status === status && (status === "failing" || !byHand(x))).sort((a, b) => a.label.localeCompare(b.label));
     if (!here.length) return null;
     const list = el("ul", "dash-list");
     list.append(...here.map((src) => {
@@ -2684,7 +2736,6 @@ $("openAdmin").onclick = async () => {
 $("signOutMenu").onclick = () => $("signOut").click();
 $("homeCancel").onclick = () => $("homeDialog").close();
 $("dashTabs").onclick = (event) => { const b = event.target.closest("button"); if (b) { say(""); showDashTab(b.dataset.v); } };
-$("dashPost").onclick = () => { say(""); openPost(); };
 $("openPost").onclick = openPost;
 $("shareAddress").textContent = `${location.origin}/#post=`;
 $("copyShare").onclick = async () => {
@@ -2713,7 +2764,6 @@ $("onVenue").oninput = $("onDate").onchange = showSame;
 $("adminDone").onclick = () => $("adminDialog").close();
 // A click outside one of these closes it (but not a drag that only ends there),
 // unless that would lose what you've typed.
-const typedIn = { handDialog: handChanged, onceDialog: onceChanged, postDialog: () => Boolean($("postText").value.trim()) };
 for (const dialog of [$("homeDialog"), $("adminDialog"), $("handDialog"), $("postDialog"), $("onceDialog")]) {
   const outside = (event) => {
     const box = dialog.getBoundingClientRect();
@@ -2763,12 +2813,118 @@ $("reminderForm").onsubmit = async (event) => {
   if (text && await saveReminder({ note: text })) $("reminderText").value = "";
 };
 
+// ------------------------------------------------- addresses and Back
+//
+// Each tab has an address (#foryou, #saved, #sources/favorites), and so does an
+// event (#event/<id>), which works as a link for anyone. An open event or
+// window counts as one step on top of its tab, so Back closes it first.
+
+const typedIn = { handDialog: handChanged, onceDialog: onceChanged, postDialog: () => Boolean($("postText").value.trim()) };
+
+const PLACES = { all: "", foryou: "foryou", mine: "saved", venues: "sources" };
+const address = { timer: 0, returning: false, scroll: {}, open: [], asked: null };
+history.scrollRestoration = "manual";
+
+function wantedPlace() {
+  const sub = state.tab === "venues" && state.prefs !== "venues" ? `/${state.prefs}` : "";
+  return { route: PLACES[state.tab] + sub, overlay: address.open.length > 0,
+    event: $("detail").open && state.detail ? state.detail.ids[state.detail.index] : "" };
+}
+const placeUrl = (p) => location.pathname + location.search + (p.event ? `#event/${p.event}` : p.route ? `#${p.route}` : "");
+const eventLink = (id) => `${location.origin}/#event/${id}`;
+function placeIn(hash) {
+  const event = hash.match(/^#event\/([0-9a-f]{40})$/);
+  if (event) return { route: "", overlay: true, event: event[1] };
+  const [name, sub] = hash.slice(1).split("/"), known = Object.values(PLACES).includes(name);
+  return { route: known ? name + (name === "sources" && ["favorites", "hidden"].includes(sub) ? `/${sub}` : "") : "", overlay: false, event: "" };
+}
+
+// Bring the address in line with the screen. It waits a moment, so that one
+// form closing as the next one opens isn't a step.
+function syncSoon() { clearTimeout(address.timer); address.timer = setTimeout(syncPlace, 60); }
+function syncPlace() {
+  if (address.asked || address.returning) return; // still arriving somewhere
+  const now = history.state || { route: "", overlay: false, event: "" }, want = wantedPlace();
+  if (now.overlay && !want.overlay && now.route === want.route) { address.returning = true; history.back(); }
+  else if (now.overlay ? now.overlay !== want.overlay || now.route !== want.route || now.event !== want.event : now.event !== want.event && !want.overlay) history.replaceState(want, "", placeUrl(want));
+  else if (now.overlay !== want.overlay || now.route !== want.route) history.pushState(want, "", placeUrl(want));
+}
+
+async function goTo(route) {
+  const [name, sub] = route.split("/");
+  let tab = Object.keys(PLACES).find((t) => PLACES[t] === name) || "all";
+  if (!signedIn() && tab !== "venues") tab = "all";
+  if (tab === "venues") state.prefs = sub || "venues";
+  await setTab(tab);
+}
+function openLinked(id) {
+  if (eventById(id)) openDetail([id], 0);
+  else setStatus("That event is over or no longer listed.");
+}
+
+// Where the page was opened, or reloaded: a tab, or an event on top of one.
+async function openPlace() {
+  const place = address.asked;
+  if (!place) return;
+  if (place.route !== wantedPlace().route) await goTo(place.route);
+  address.asked = null;
+  if (place.event) openLinked(place.event);
+  syncSoon();
+}
+
+window.addEventListener("popstate", async (event) => {
+  if (address.returning) { address.returning = false; syncSoon(); return; }
+  if (location.hash.startsWith("#post=")) return;
+  const place = event.state || placeIn(location.hash); // no state: an address typed or pasted in
+  if (!event.state) history.replaceState({ ...place, overlay: false, event: "" }, "", placeUrl({ route: place.route }));
+  const top = address.open.at(-1);
+  if (top && !place.event) {
+    if (typedIn[top.id]?.() && !confirm("Close this without saving?")) { syncSoon(); return; }
+    top.close();
+  }
+  if (place.route !== wantedPlace().route) {
+    await goTo(place.route);
+    window.scrollTo(0, address.scroll[place.route] || 0);
+  }
+  if (place.event && state.events.length) openLinked(place.event);
+  syncSoon();
+});
+
+// Every dialog, in the order they were opened.
+new MutationObserver((changes) => {
+  for (const { target } of changes) {
+    address.open = address.open.filter((d) => d !== target);
+    if (target.open) address.open.push(target);
+  }
+  syncSoon();
+}).observe(document.body, { subtree: true, attributeFilter: ["open"] });
+
+// Filters survive a reload, but not a new visit.
+function rememberFilters() {
+  tabFilters[state.tab] = Object.fromEntries(Object.keys(noFilters()).map((k) => [k, state[k]]));
+  try { sessionStorage.setItem("filters", JSON.stringify(tabFilters, (k, v) => (v instanceof Set ? { set: [...v] } : v))); } catch { /* not remembered */ }
+}
+function recallFilters() {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem("filters") || "{}", (k, v) => (v && Array.isArray(v.set) ? new Set(v.set) : v));
+    for (const [tab, filters] of Object.entries(kept)) {
+      if (tab in PLACES && !(filters.dateFrom && filters.dateFrom < today()) && !(filters.dateTo && filters.dateTo < today())) tabFilters[tab] = { ...startFilters(tab), ...filters };
+    }
+  } catch { /* start fresh */ }
+  if (tabFilters.all) { Object.assign(state, tabFilters.all); syncFilters(); }
+}
+
 window.addEventListener("hashchange", () => { if (takeShared() && state.events.length) openShared(); });
 
 trackHeader();
 (async function start() {
+  if (!location.hash.startsWith("#post=")) {
+    address.asked = history.state ? { ...history.state, overlay: Boolean(history.state.event) } : placeIn(location.hash);
+    if (!history.state || !history.state.event) history.replaceState({ route: address.asked.route, overlay: false, event: "" }, "", placeUrl({ route: address.asked.route }));
+  }
   takeShared();
   state.token = storedToken();
+  recallFilters();
   document.body.classList.toggle("guest", !state.token);
   const config = await (await fetch("/api/config")).json();
   state.dev = config.dev;
