@@ -1317,14 +1317,12 @@ function whenCell(group) {
     } else cell.append(el("span", "", "All day"));
     return cell;
   }
-  if (theaterLines(group).length > 1) { // its lines have every time
-    cell.append(el("span", "", timeText(e)), el("span", "small", `till ${timeText(group[group.length - 1]).split(/\s/)[0]}`));
-    return cell;
-  }
-  // Up to three times stack. With more: the first, then "+3 till 7:15".
-  for (const x of group.length > 3 ? group.slice(0, 1) : group) cell.append(el("span", "", timeText(x)));
-  if (group.length > 3) {
-    cell.append(el("span", "small", `+${group.length - 1} till ${timeText(group[group.length - 1]).split(/\s/)[0]}`));
+  // Up to three times stack. With more, or a film at several theaters (its lines
+  // have every time): the first, then "+3 more".
+  const short = group.length > 3 || theaterLines(group).length > 1;
+  for (const x of short ? group.slice(0, 1) : group) cell.append(el("span", "", timeText(x)));
+  if (short) {
+    cell.append(el("span", "small", `+${group.length - 1} more`));
     cell.title = group.map(timeText).join(", ");
   }
   return cell;
