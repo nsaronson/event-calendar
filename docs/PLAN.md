@@ -189,6 +189,10 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-23 | Lists live under Saved (Events, Lists) at `#saved/lists`. Adding an event adds that one date; the list's page can add more or all. "Add events" browses Do Smth with an Add button on each row, replacing the search box on the list | Asked for: a list usually means one night, and the main page already has the search and filters |
 | 2026-12-23 | A list can hold events typed in by its maker (title, place, optional date, time and link), kept only inside that list as a pick with `own` | Asked for: a film at AMC belongs on a list without joining the site |
 | 2026-12-23 | A light/dark switch in the header, remembered per browser. Light until you pick, even on a device set to dark. On phones, visitors get it, How this works and Sign in under one gear | Asked for; before, the site only followed the device |
+| 2026-12-23 | The page is 920px wide (the map still uses up to 1180), with the neighborhood beside the venue instead of in its own column | Wide rows left a big gap between an event and where it is |
+| 2026-12-23 | Three or more times in a day: the first in the time column, the rest on one line under the title | Film rows were twice as tall as the others |
+| 2026-12-23 | Once today is over, the strip starts on the next day with events, under "Nothing left tonight". Somewhere's type and area table starts folded, without the pink gaps, and only the owner sees source names | Today looked switched off; the table looked like errors to visitors |
+| 2026-12-23 | Links and highlights are the logo's green; Explore moves from green to ochre; categories in wide lists are an icon and a word, not a filled pill; seven text sizes; one drawn arrow | Asked for. Rust sat too close to Watch's red |
 | 2026-12-23 | "Closed" notices venues post as events ("club closed", "Closed Dec 24 & 25") are left out, from every source (`closure` in `collect.py`) | Asked for. Goes by the words around "closed", so a show called "Case Closed" stays |
 
 ## Open questions
