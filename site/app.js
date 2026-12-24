@@ -1090,9 +1090,9 @@ function pickRow({ key, name, count, on, off, color, within, gone, some, glyphFo
 }
 
 // Redraw a menu's options, keeping the keyboard focus where it was.
-// "▸ 4 neighborhoods" under a city, "▸ 2 categories" under a group.
+// "4 neighborhoods" under a city, "2 categories" under a group.
 function insideToggle(key, open, locked, words, label) {
-  const b = el("button", "hood-toggle", `${open ? "▾" : "▸"} ${words}`);
+  const b = el("button", "hood-toggle", words);
   b.type = "button";
   b.dataset.city = key;
   b.disabled = locked; // stays open while something in it is picked
@@ -1811,7 +1811,7 @@ function hideMenu(e, flag, series) {
 // A small button-and-list menu.
 function dropdown(text, on, buttonClass = "small-button") {
   const menu = el("div", "hide-menu" + (on ? " on" : ""));
-  const toggle = el("button", `menu-toggle ${buttonClass}`, text + " ▾");
+  const toggle = el("button", `menu-toggle opens-menu ${buttonClass}`, text);
   toggle.type = "button";
   toggle.setAttribute("aria-haspopup", "menu");
   toggle.setAttribute("aria-expanded", "false");

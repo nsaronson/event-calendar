@@ -11,7 +11,7 @@ hide_unknown_times = true
 
 # The headings categories are listed under, in order, each with its color (any CSS
 # color). Every category names its group and is shown in that group's color.
-category_groups = { Play = "#2f80ed", Listen = "#8b5cf6", Watch = "#e0483e", Explore = "#12946a" }
+category_groups = { Play = "#2f80ed", Listen = "#8b5cf6", Watch = "#e0483e", Explore = "#b7791f" }
 
 # Titles containing any of these are dropped, from every source.
 exclude = ["parking", "suite rental", "gift card", "vip upgrade", "private event"]
