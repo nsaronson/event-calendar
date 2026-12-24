@@ -188,6 +188,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-23 | Change emails only for the accounts in `SIGNIN_EMAILS`; one address that fails no longer stops the rest | Amazon SES sends only to addresses it has verified |
 | 2026-12-23 | Lists live under Saved (Events, Lists) at `#saved/lists`. Adding an event adds that one date; the list's page can add more or all. "Add events" browses Do Smth with an Add button on each row, replacing the search box on the list | Asked for: a list usually means one night, and the main page already has the search and filters |
 | 2026-12-23 | A list can hold events typed in by its maker (title, place, optional date, time and link), kept only inside that list as a pick with `own` | Asked for: a film at AMC belongs on a list without joining the site |
+| 2026-12-23 | A light/dark switch in the header, remembered per browser. Light until you pick, even on a device set to dark. On phones, visitors get it, How this works and Sign in under one gear | Asked for; before, the site only followed the device |
 
 ## Open questions
 
@@ -273,7 +274,7 @@ About 700 events is a lot. In rough order of value:
 - **Same show listed twice.** If two sources ever overlap (e.g. a venue site and Ticketmaster),
   match on venue, time and title.
 - **Sharing.** Each category calendar can be shared with friends from Google Calendar settings.
-- **Version control.** The project isn't a git repo yet. It should be before deploying.
+- **Version control.** Done: it's on GitHub, and changes reach `main` by pull request.
 - **Tests on real pages.** Save one copy of each site's page and test against it, so a site
   change shows up as a failing test, not a 6am email.
 - **Politeness.** Each site is fetched once a day, a few pages at a time, with an honest

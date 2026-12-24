@@ -5,7 +5,7 @@ from pathlib import Path
 
 SITE = Path(__file__).resolve().parent.parent / "site"
 BUILT_IN = set("""if for while switch catch function return typeof await async super import of in new
-    Array Boolean Date Error Map Math Number Object Promise Set String URL URLSearchParams Blob ResizeObserver
+    Array Boolean Date Error Event Map Math Number Object Promise Set String URL URLSearchParams Blob ResizeObserver
     constructor delete confirm prompt fetch parseInt encodeURIComponent decodeURIComponent getSelection matchMedia MutationObserver requestAnimationFrame setTimeout clearTimeout""".split())
 
 
