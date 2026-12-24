@@ -6,7 +6,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 export AWS_DEFAULT_REGION="${AWS_REGION:-us-east-1}"
-SUBJECT="repo:nsaronson@12642983/event-calendar@1503776659:ref:refs/heads/main"
+SUBJECT="repo:nsaronson@12642983/godosmth@1503776659:ref:refs/heads/main"
 STACK=social-calendar-github DEPLOYED=/social-calendar/deployed
 AWS="uvx --quiet --from awscli aws"
 value() { $AWS ssm get-parameter --name $DEPLOYED --query Parameter.Value --output text |
