@@ -345,8 +345,10 @@ main { max-width: var(--page); margin: 0 auto; padding: 0 16px 48px; }
 }
 .seg button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
 /* The Time slider: two range inputs on one bar; only their handles take the pointer. */
-.time-head { display: flex; justify-content: space-between; margin: 12px 4px 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
-.time-head output { color: var(--ink); font-variant-numeric: tabular-nums; }
+.time-head { display: flex; align-items: center; gap: 10px; margin: 12px 4px 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+#timeClear { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 4px 12px; font: inherit; cursor: pointer; }
+#timeClear:disabled { color: var(--muted); opacity: 0.6; cursor: default; }
+.time-head output { margin-left: auto; color: var(--ink); font-variant-numeric: tabular-nums; }
 .time-bar { --from: 0; --to: 1; position: relative; height: 32px; margin: 0 4px; }
 .time-bar::before, .time-bar::after { content: ""; position: absolute; top: 14px; height: 4px; border-radius: 2px; }
 .time-bar::before { left: 0; right: 0; background: var(--line); }
