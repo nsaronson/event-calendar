@@ -586,9 +586,9 @@ function saveHand(event) {
 
 // ---------------------------------------------------------------- dates
 
-const parts = (date) => Object.fromEntries(
-  new Intl.DateTimeFormat("en-US", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" })
-    .formatToParts(date).map((p) => [p.type, p.value]));
+// Made once: making a formatter is slow, and every redraw asks for thousands of days.
+const dayFormat = new Intl.DateTimeFormat("en-US", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" });
+const parts = (date) => Object.fromEntries(dayFormat.formatToParts(date).map((p) => [p.type, p.value]));
 const localDay = (date) => { const p = parts(date); return `${p.year}-${p.month}-${p.day}`; };
 const today = () => localDay(new Date());
 const addDays = (day, n) => {
@@ -701,29 +701,39 @@ async function load() {
   } catch (error) { if (turn === loads) setStatus(error.message); }
 }
 
-// Star, Going or Hide on one event: shown at once, undone if it can't be saved.
-async function setFlag(id, change) {
-  if ((change.star || change.going) && state.flags[id]?.hide) change = { ...change, hide: false }; // keeping it unhides it
-  const before = state.flags[id];
-  state.flags[id] = { ...(before || {}), ...change };
+// Star, Going or Hide on some events: shown at once, undone where it can't be
+// saved. The page is redrawn once for all of them, not once each.
+const setFlag = (id, change) => setFlags([id], change);
+async function setFlags(ids, change) {
+  if (!ids.length) return;
+  const saves = ids.map((id) => {
+    const before = state.flags[id];
+    // keeping it unhides it
+    const mine = (change.star || change.going) && before?.hide ? { ...change, hide: false } : change;
+    state.flags[id] = { ...(before || {}), ...mine };
+    return { id, before, mine };
+  });
   render();
-  try {
-    const data = await api(`/api/flags/${id}`, { method: "PUT", body: JSON.stringify(change) });
-    state.flags[id] = data.flag;
-    if ("going" in change) state.historyLoaded = false;
-  } catch (error) {
-    state.flags[id] = before;
-    render();
-    setStatus(error.message);
-  }
+  let problem = "";
+  await Promise.all(saves.map(async ({ id, before, mine }) => {
+    try {
+      const data = await api(`/api/flags/${id}`, { method: "PUT", body: JSON.stringify(mine) });
+      state.flags[id] = data.flag;
+      if ("going" in mine) state.historyLoaded = false;
+    } catch (error) {
+      state.flags[id] = before;
+      problem = error.message;
+    }
+  }));
+  if (problem) { render(); setStatus(problem); }
 }
 
 // Hide one row (all its times that day) from the list, by × or by swiping. For
 // something that repeats, the message also offers to hide every date.
 function hideRow(group) {
   const e = group[0], keys = [...new Set(group.map(seriesKey))], ids = group.map((x) => x.id).filter((id) => !state.flags[id]?.hide);
-  const back = () => { for (const id of ids) setFlag(id, { hide: false }); };
-  for (const id of ids) setFlag(id, { hide: true });
+  const back = () => setFlags(ids, { hide: false });
+  setFlags(ids, { hide: true });
   const repeats = keys.reduce((n, key) => n + (state.series.get(key)?.count || 1), 0) > group.length;
   const flip = (list) => { for (const key of list) toggleHidden("series", key, true); };
   toast(e.title, back, undefined, repeats ? () => {
@@ -738,9 +748,9 @@ function hideRow(group) {
 // Undo Hide on a row's events. If something else hides them too, say so.
 function unhideRow(group) {
   const ids = group.map((x) => x.id).filter((id) => state.flags[id]?.hide);
-  for (const id of ids) setFlag(id, { hide: false });
+  setFlags(ids, { hide: false });
   const still = hiddenWith(group[0]);
-  toast("", () => { for (const id of ids) setFlag(id, { hide: true }); }, still ? `Still off your lists: ${still.toLowerCase()}` : `Unhidden: ${group[0].title}`);
+  toast("", () => setFlags(ids, { hide: true }), still ? `Still off your lists: ${still.toLowerCase()}` : `Unhidden: ${group[0].title}`);
 }
 
 // Swipe a row left to hide it. Up and down still scrolls (touch-action in
@@ -1441,7 +1451,7 @@ function row(group, more) {
   star.setAttribute("aria-label", `${star.title} ${e.title}`);
   star.onclick = (event) => {
     event.stopPropagation();
-    if (starred) group.forEach((x, i) => flags[i].star && setFlag(x.id, { star: false }));
+    if (starred) setFlags(group.filter((x, i) => flags[i].star).map((x) => x.id), { star: false });
     else if (shared) openRow(group); // which theater? Choose there
     else setFlag(e.id, { star: true });
   };
