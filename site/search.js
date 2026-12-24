@@ -2,9 +2,10 @@
 // Which events match what's typed in the search box. Nothing here touches the page.
 //
 // Every word typed must match something: the beginning of a word in the title, venue,
-// area, category or details, a whole word in the description, or a kind of event
-// (SEARCH_KINDS). Failing that, street addresses count; and a word found nowhere is
-// taken for a misspelling of one that is.
+// area, category or details, or a kind of event (SEARCH_KINDS). Descriptions (`about`)
+// say a lot in passing, so they count least: only whole words, and never the name of a
+// kind of event, unless nothing else has the word. Failing that, street addresses
+// count; and a word found nowhere is taken for a misspelling of one that is.
 
 // Everyday words for kinds of event. They find these as well as the word itself.
 // `strict`: too common to look for in the details or as part of a longer word
@@ -79,7 +80,8 @@ function searchIndex(events) {
     if (!spellings.has(word[0])) spellings.set(word[0], []);
     spellings.get(word[0]).push(word);
   }
-  searchIndexes.set(events, index = { events, places, texts, streets, sorted, spellings, query: null, found: null });
+  const categoryWords = new Set([...new Set(events.map((e) => e.category_name))].flatMap(searchWords));
+  searchIndexes.set(events, index = { events, categoryWords, places, texts, streets, sorted, spellings, query: null, found: null });
   return index;
 }
 
@@ -88,12 +90,13 @@ function eventsWith(index, word, { whole = false, streets = false, others = fals
   const { places, sorted, texts } = index, kind = searchKind(word), found = new Set();
   const take = (w, wheres) => { const at = places.get(w); if (at) for (const where of wheres) for (const i of at[where]) found.add(i); };
   const wheres = ["name", ...(kind?.strict ? [] : ["details"]), ...(streets ? ["address"] : [])];
-  if (whole || kind?.strict) take(word, wheres);
-  else {
+  const takeBeginning = (wheres) => {
     let from = 0, to = sorted.length; // the first word that could begin with it
     while (from < to) { const mid = (from + to) >> 1; if (sorted[mid] < word) from = mid + 1; else to = mid; }
     for (; from < sorted.length && sorted[from].startsWith(word); from++) take(sorted[from], wheres);
-  }
+  };
+  if (whole || kind?.strict) take(word, wheres);
+  else takeBeginning(wheres);
   // "openmic" is "open mic"; and "openmi" on the way there, if it's nothing else.
   const partly = !found.size;
   for (let cut = 2; cut <= word.length - 2; cut++) {
@@ -101,8 +104,9 @@ function eventsWith(index, word, { whole = false, streets = false, others = fals
     if (at) for (const i of new Set([...at.name, ...at.details])) if (texts[i].includes(pair)) found.add(i);
   }
   if (kind) index.events.forEach((e, i) => { if (isOfKind(e, kind)) found.add(i); });
-  if (!kind?.strict) for (const w of [word, `${word}s`]) take(w, ["about"]);
+  if (!kind && !index.categoryWords.has(word)) for (const w of [word, `${word}s`]) take(w, ["about"]);
   if (!found.size && singular(word)) take(singular(word), [...wheres, "about"]); // "puppets", if there's only a "puppet"
+  if (!found.size && !whole && word.length > 2) takeBeginning(["about"]);
   // "somerville theater" is the Somerville Theatre; "theater" alone is only the kind of event.
   if (others && word === "theater") take("theatre", wheres);
   return found;

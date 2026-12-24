@@ -11,7 +11,7 @@ from .added import SITE, all_sources
 from . import digest, health, notify, tags
 from .collect import Deduper, collect, collect_each, load_config, turn
 from .flags import get_flags
-from .events import get_store, is_upcoming, save
+from .events import add_abouts, get_store, is_upcoming, save
 from .geo import get_places, locate
 from .model import TZ
 from .store import read_keys
@@ -93,6 +93,7 @@ def run() -> tuple[str, str, bool]:
     order = list(config["sources"])
     for result in sorted(later, key=lambda r: (turn(r, config), order.index(r.name))):
         finish(result)
+    add_abouts(store, dedupe.described, existing)
     results.sort(key=lambda r: order.index(r.name))
     mail_error = ""
     try:

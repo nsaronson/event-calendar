@@ -51,6 +51,12 @@ def parse_time(value: str) -> datetime | date:
     return parsed.astimezone(TZ) if parsed.tzinfo else parsed.replace(tzinfo=TZ)
 
 
+def meta_description(page: str) -> str:
+    """The page's description of itself, as search engines are given it."""
+    found = re.search(r'<meta (?:name|property)="(?:og:)?description"\s+content="([^"]*)"', page)
+    return found.group(1) if found else ""
+
+
 def fetch_all(urls: list[str], *, tolerant: bool = False) -> list[str]:
     """Fetch several pages; tolerant=True gives "" for any page that fails."""
     def one(url):
@@ -142,12 +148,14 @@ def goofs(name: str, settings: dict, window: Window) -> list[Event]:
     titles = memory.setdefault("titles", {}) if memory is not None else {}
     soon = window.first + timedelta(days=2)
     wanted = [url for url, start in shows.items() if url not in titles or start.date() <= soon]
+    abouts = {}  # only of the pages read this time; events.save() keeps the ones it has
     for url, page in zip(wanted, fetch_all(wanted)):
         found = re.search(r"<title>(.*?)</title>", page, re.S)
         if not found:
             raise ValueError(f"no title on {url}")
         # "Name - Dec 18, 2026 | Goofs Comedy Club"
         titles[url] = re.sub(r" - \w{3} \d{1,2}, \d{4} \|.*$", "", clean(found.group(1)))
+        abouts[url] = goofs_about(page, titles[url])
     for url in [u for u in titles if u not in shows]:
         del titles[url]  # past or cancelled
     events = []
@@ -161,9 +169,23 @@ def goofs(name: str, settings: dict, window: Window) -> list[Event]:
                 start=start,
                 venue="Goofs Comedy Club, 432 McGrath Hwy, Somerville, MA",
                 url=url,
+                about=abouts.get(url, ""),
             )
         )
     return events
+
+
+def goofs_about(page: str, title: str) -> str:
+    """The show's own description, from the data its page is drawn from. Its stock
+    texts are left out: one fits any night, the other is also on shows that do name their headliner."""
+    found = re.search(r'\\"showType\\":(?:null|\\"[^"]*\\"),\\"description\\":\\"(.*?)(?<!\\)\\"[,}]', page)
+    try:
+        about = json.loads(json.loads(f'"\\"{found.group(1)}\\""')) if found else ""
+    except ValueError:
+        return ""
+    if about.startswith("Experience live stand-up") or "surprise headliner" in about and "secret" not in title.lower():
+        return ""
+    return about
 
 
 def wilbur(name: str, settings: dict, window: Window) -> list[Event]:
@@ -207,6 +229,7 @@ def wilbur(name: str, settings: dict, window: Window) -> list[Event]:
                     url=url,
                     details="Sold out" if "sold-out" in row else "",
                     text=clean(body.group(1)) if body else "",
+                    about=body.group(1) if body else "",
                 )
             )
     return events
@@ -268,6 +291,7 @@ def parse_jsonld(name: str, settings: dict, page: str) -> list[Event]:
                 url=url,
                 details=f"From ${price}" if price else "",
                 text=clean(node.get("description") or ""),
+                about=node.get("description") or "",
                 price=money(f"${price}") if price not in (None, "") else None,
             )
         )
@@ -480,6 +504,7 @@ def trivianearme(name: str, settings: dict, window: Window) -> list[Event]:
                             venue=f"{host}, {street}",
                             url=url,
                             details=clean(night.get("description", ""))[:300],
+                            about=night.get("description", ""),
                             geo=geo,
                         )
                     )
@@ -615,7 +640,12 @@ def broadway_in_boston(name: str, settings: dict, window: Window) -> list[Event]
     pages = fetch_all([run[0] for run in runs])
     return [e for (url, title, where, first, last), page in zip(runs, pages)
             for e in performances(first, last, broadway_times(page, first, last), window,
-                                  source=name, uid=url, title=title, venue=where, url=url)]
+                                  source=name, uid=url, title=title, venue=where, url=url, about=broadway_story(page))]
+
+
+def broadway_story(page: str) -> str:
+    found = re.search(r"<h2[^>]*>\s*The Story\s*</h2>(.*?)</div>", page, re.S)
+    return found.group(1) if found else ""
 
 
 def broadway_times(page: str, first: date, last: date) -> list[datetime]:
@@ -643,8 +673,9 @@ def boston_ballet(name: str, settings: dict, window: Window) -> list[Event]:
             continue  # tours, student nights and extra pages about a production
         title, first, last, stamps = found
         seen.add(title)
+        about = next((d["description"] for d in find_typed(ld_blocks(page), {"EventSeries", "DanceEvent"}) if d.get("description")), "")
         events += performances(first, last, stamps, window, source=name, uid=title, title=f"Boston Ballet: {title}",
-                               venue="Citizens Opera House, 539 Washington St, Boston, MA", url=link)
+                               venue="Citizens Opera House, 539 Washington St, Boston, MA", url=link, about=about)
     if not events and links:
         raise ValueError("no productions found; the site may have changed")
     return events
@@ -703,7 +734,11 @@ def bostix(name: str, settings: dict, window: Window) -> list[Event]:
     shows = bostix_shows(settings["page"], window)
     return [e for url, title, first, last, page in shows
             for e in performances(first, last, bostix_times(page), window, source=name, uid=url,
-                                  title=title, venue=settings["venue"], url=url)]
+                                  title=title, venue=settings["venue"], url=url, about=bostix_about(page))]
+
+
+def bostix_about(page: str) -> str:
+    return next((e["description"] for e in find_typed(ld_blocks(page), {"Event"}) if e.get("description")), "")
 
 
 def bostix_shows(listing: str, window: Window) -> list[tuple]:
@@ -796,6 +831,7 @@ def parse_squarespace(name: str, settings: dict, page: str, window: Window) -> l
                 venue=settings["venue"],
                 url=root + link.group(1) if link.group(1).startswith("/") else link.group(1),
                 details=clean(excerpt.group(1))[:300] if excerpt else "",
+                about=excerpt.group(1) if excerpt else "",
             )
         )
     return events
@@ -882,6 +918,7 @@ def tunehatch(name: str, settings: dict, window: Window) -> list[Event]:
                         venue=f"{room}, {show.get('streetAddress') or settings['address']}, Cambridge, MA",
                         url=show.get("externalTicketURL") or f"https://tunehatch.com/shows/{show['slug']}",
                         details=" · ".join(n for n in notes if n)[:300],
+                        about=show.get("about") or "",
                         geo=(show["venueLatitude"], show["venueLongitude"])
                         if show.get("venueLatitude") and show.get("venueLongitude") else None,
                     )
@@ -906,15 +943,17 @@ def huntington(name: str, settings: dict, window: Window) -> list[Event]:
     runs = parse_huntington(name, page, window)
     if not settings.get("bostix"):
         return runs
-    posted = {}
+    posted, abouts = {}, {}
     for *_, theirs in bostix_shows(settings["bostix"], window):
         site = re.search(r'data-activity="click-official-website"[^>]*>\s*([^<\s]+)', theirs)
         if site:
             # Weekday mornings are matinees for school groups.
+            abouts[site.group(1).rstrip("/")] = bostix_about(theirs)
             posted[site.group(1).rstrip("/")] = [t for t in bostix_times(theirs) if t.hour >= 12 or t.weekday() >= 5]
     return [e for run in runs
             for e in performances(run.start, run.last_day, posted.get(run.url.rstrip("/"), []), window,
-                                  source=name, uid=run.uid, title=run.title, venue=run.venue, url=run.url)]
+                                  source=name, uid=run.uid, title=run.title, venue=run.venue, url=run.url,
+                                  about=abouts.get(run.url.rstrip("/"), ""))]
 
 
 def parse_huntington(name: str, page: str, window: Window) -> list[Event]:
@@ -1002,6 +1041,7 @@ def eventbrite(name: str, settings: dict, window: Window) -> list[Event]:
                 venue=", ".join(p for p in (place, address, city) if p),
                 url=item["url"].split("?")[0],
                 details=clean(item.get("summary") or "")[:300],
+                about=item.get("summary") or "",
                 geo=(float(lat), float(lon)) if lat and lon else None,
                 price=eventbrite_price(item),
             ))
@@ -1048,6 +1088,7 @@ def parse_boch_show(name, url, title, hall, page, window) -> list[Event]:
     hall = hall or (clean(m.group(1)) if (m := re.search(r'<div class="label">Venue</div>\s*<span>(.*?)</span>', page, re.S)) else "")
     prices = re.search(r'<div class="label">Ticket Prices</div>\s*<span>(.*?)</span>', page, re.S)
     price = money(clean(prices.group(1))) if prices else None
+    about = re.search(r'<div class="event_description[^>]*>(.*?)</div>', page, re.S)
     events = []
     for m in re.finditer(r'<div id="showing_(\d+)"(.*?)<span class="time">\s*(.*?)\s*</span>', page, re.S):
         parts = {k: clean(v) for k, v in re.findall(r'class="m-date__(month|day|year)">(.*?)</span>', m.group(2))}
@@ -1066,7 +1107,7 @@ def parse_boch_show(name, url, title, hall, page, window) -> list[Event]:
             source=name, uid=m.group(1), title=title, start=start,
             venue=f"{hall}, Boston, MA" if hall else "Boch Center, 270 Tremont St, Boston, MA",
             url=url, price=price,
-            details=f"From ${price:g}" if price is not None else "",
+            details=f"From ${price:g}" if price is not None else "", about=about.group(1) if about else "",
         ))
     return events
 
@@ -1093,6 +1134,7 @@ def parse_coolidge_film(name: str, path: str, page: str, window: Window) -> list
     if len(listing) < 2:
         return []
     program = [clean(x) for x in re.findall(r'<span class="film-program__title">(.*?)</span>', page.split('class="node__content"')[0], re.S)]
+    about = meta_description(page)
     events, day = [], None
     for m in re.finditer(r'<span class="datepicker__date">(\d+)/(\d+)</span>|<span class="showtime-ticket__time">\s*([\d:]+\s*[ap]m)\s*</span>',
                          listing[1].split("</section>")[0], re.I):
@@ -1107,7 +1149,7 @@ def parse_coolidge_film(name: str, path: str, page: str, window: Window) -> list
         events.append(Event(
             source=name, uid=f"{path}|{start.isoformat()}", title=title, start=start,
             venue="Coolidge Corner Theatre, 290 Harvard St, Brookline, MA",
-            url="https://coolidge.org" + path, details=" · ".join(dict.fromkeys(program)),
+            url="https://coolidge.org" + path, details=" · ".join(dict.fromkeys(program)), about=about,
         ))
     return events
 
@@ -1259,7 +1301,8 @@ def parse_wp_theatre(name: str, settings: dict, url: str, page: str, window: Win
     film = bool(article and re.search(r"\bcategory-movies?\b", article.group(1)))
     minutes = re.search(r"Duration: (\d+)", page)
     blurb = re.search(r'class="production-synopis">(.*?)<!-- \.entry-content', page, re.S)
-    blurb = clean(blurb.group(1)) if blurb else ""
+    about = blurb.group(1) if blurb else ""
+    blurb = clean(about)
 
     # The structured dates have the year; the ticket list beside them has the
     # format or captions, the room, and whether it's sold out or cancelled.
@@ -1292,7 +1335,7 @@ def parse_wp_theatre(name: str, settings: dict, url: str, page: str, window: Win
             source=name, uid=f"{urlsplit(url).path}|{item['startDate']}", title=calm_title(clean(item["name"])), start=start,
             end=start + timedelta(minutes=int(minutes.group(1))) if minutes and int(minutes.group(1)) else None,
             venue=settings["venue"], url=url, details=" · ".join(dict.fromkeys(n for n in notes if n)),
-            text="" if film else blurb, category="film" if film else "",
+            text="" if film else blurb, category="film" if film else "", about=about,
         )
     return list(events.values())
 
@@ -1440,7 +1483,7 @@ def somerville_city(name: str, settings: dict, window: Window) -> list[Event]:
         venue = ", ".join(dict.fromkeys(parts + ["MA"]))
         events.append(Event(
             source=name, uid=path, title=title, start=start, end=end, venue=venue,
-            url=f"https://www.somervillema.gov{path}", details=blurb[:200], text=blurb,
+            url=f"https://www.somervillema.gov{path}", details=blurb[:200], text=blurb, about=blurb,
         ))
     return events
 
@@ -1483,6 +1526,7 @@ def tribe(name: str, settings: dict, window: Window) -> list[Event]:
                 end=end if not item.get("all_day") and timedelta(0) < end - start < timedelta(hours=12) else None,
                 venue=settings["venue"], url=item["url"], details=cost,
                 text=" ".join([*kinds, clean(item.get("description") or "")]),
+                about=item.get("description") or "",
                 price=0.0 if cost.lower() == "free" else money(cost),
             )
             if category:
@@ -1524,6 +1568,7 @@ def parse_passim(name: str, page: str, window: Window) -> list[Event]:
             source=name, uid=f"{found['link']}|{start.isoformat()}", title=title, start=start,
             venue=away or "Club Passim, 47 Palmer St, Cambridge, MA", url=found["link"],
             details=" · ".join(unescape(found[k]).replace(",", ", ") for k in ("detail", "categories") if found.get(k)),
+            about=unescape(found.get("detail", "")),
         )
     if not events:
         raise ValueError("Passim's calendar wasn't found in the page; the site may have changed")
@@ -1541,7 +1586,10 @@ def sinclair(name: str, settings: dict, window: Window) -> list[Event]:
     key = lambda show: f"{show['day']} {show['doors']}"
     wanted = [url for url, show in shows.items()
               if known.get(url, {}).get("listed") != key(show) or show["day"] <= soon]
+    abouts = {}  # only of the pages read this time; events.save() keeps the ones it has
     for url, page in zip(wanted, fetch_all(wanted, tolerant=True)):
+        # About the night, then about the artist.
+        abouts[url] = "<p>".join(re.findall(r'(?:Event|Artist) Information</h3>\s*<div class="collapse-wrapper">(.*?)</div>', page, re.S))
         found = re.search(r'class="event_time">Time</label>\s*<span>\s*(\d{1,2}:\d\d [AP]M)', page)
         if found:
             known[url] = {"listed": key(shows[url]), "time": found.group(1)}
@@ -1558,6 +1606,7 @@ def sinclair(name: str, settings: dict, window: Window) -> list[Event]:
             source=name, uid=url.rsplit("/", 1)[1], title=show["title"], start=start,
             venue="The Sinclair, 52 Church St, Cambridge, MA", url=url,
             details=" · ".join(x for x in (show["support"], f"Doors {show['doors']}" if show["doors"] else "", show["age"]) if x),
+            about=abouts.get(url, ""),
         ))
     return events
 
@@ -1596,8 +1645,10 @@ def american_rep(name: str, settings: dict, window: Window) -> list[Event]:
     each production's page for which of its two theaters it's in."""
     shows = parse_art(fetch("https://americanrepertorytheater.org/calendar"), window)
     pages = {slug: f"https://americanrepertorytheater.org/shows-events/{slug}/" for slug in dict.fromkeys(s[0] for s in shows)}
-    halls = {slug: art_hall(page) for slug, page in zip(pages, fetch_all(list(pages.values())))}
-    return [Event(source=name, uid=uid, title=title, start=start, venue=halls[slug], url=pages[slug])
+    read = dict(zip(pages, fetch_all(list(pages.values()))))
+    halls = {slug: art_hall(page) for slug, page in read.items()}
+    abouts = {slug: meta_description(page) for slug, page in read.items()}
+    return [Event(source=name, uid=uid, title=title, start=start, venue=halls[slug], url=pages[slug], about=abouts[slug])
             for slug, title, uid, start in shows]
 
 
@@ -1642,6 +1693,7 @@ def parse_lyric(name: str, show_id: str, url: str, page: str, window: Window) ->
     title = re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)
     if not title:
         return []
+    tagline = re.search(r"</h1>\s*<p[^>]*>(.*?)</p>", page, re.S)
     events = []
     for block in re.split(r"<h3", page)[1:]:
         head, _, rest = block.partition("</h3>")
@@ -1655,7 +1707,7 @@ def parse_lyric(name: str, show_id: str, url: str, page: str, window: Window) ->
             start = at(when, datetime.strptime(clock.upper().replace(" ", ""), "%I:%M%p").strftime("%H:%M"))
             events.append(Event(
                 source=name, uid=f"{show_id}|{start.isoformat()}", title=clean(title.group(1)), start=start,
-                venue="Lyric Stage, 140 Clarendon St, Boston, MA", url=url,
+                venue="Lyric Stage, 140 Clarendon St, Boston, MA", url=url, about=tagline.group(1) if tagline else "",
             ))
     return events
 
@@ -1705,7 +1757,7 @@ def global_arts_live(name: str, settings: dict, window: Window) -> list[Event]:
                 events.append(Event(
                     source=name, uid=f"{show['url'].rsplit('/', 1)[1]}-{start:%Y%m%d%H%M}", title=show["title"],
                     start=start, venue=settings.get("venues", {}).get(show["venue"], show["venue"]),
-                    url=show["url"], details=show["blurb"],
+                    url=show["url"], details=show["blurb"], about=show["blurb"],
                     category="theater" if DANCE.search(f"{show['title']} {show['blurb']}") else "",
                 ))
     return events
@@ -1750,6 +1802,7 @@ def parse_handel_haydn(name: str, url: str, page: str, settings: dict, window: W
     dates = re.search(r"<h6>Dates</h6>(.*?)<h6>", page, re.S)
     if not (title and hall and dates):
         return []
+    overview = re.search(r"<h2>Overview</h2>(.*?)<div", page, re.S)
     events = []
     for day, clock in re.findall(r"(\w+ \d{1,2}, \d{4}) at (\d{1,2}(?::\d\d)? ?[ap]m)", clean(dates.group(1)), re.I):
         clock = clock.replace(" ", "").upper()
@@ -1761,7 +1814,7 @@ def parse_handel_haydn(name: str, url: str, page: str, settings: dict, window: W
             events.append(Event(
                 source=name, uid=f"{url.rstrip('/').rsplit('/', 1)[1]}-{start:%Y%m%d%H%M}", title=calm_title(clean(title.group(1))),
                 start=start, venue=settings.get("venues", {}).get(clean(hall.group(1)), clean(hall.group(1))),
-                url=url, details="Handel and Haydn Society",
+                url=url, details="Handel and Haydn Society", about=overview.group(1) if overview else "",
             ))
     return events
 
@@ -1806,7 +1859,7 @@ def parse_aeronaut(name: str, settings: dict, rows: list, window: Window) -> lis
             source=name, uid=uid, title=title, start=start,
             end=end if end and end - start < timedelta(hours=12) else None,
             venue=settings["venue"], url=link if link.startswith("https://") else settings["page"],
-            details=blurb[:300], text=blurb, category=settings.get("types", {}).get(kind, ""),
+            details=blurb[:300], text=blurb, about=blurb, category=settings.get("types", {}).get(kind, ""),
         )
     return list(events.values())
 
@@ -1854,6 +1907,7 @@ def libcal(name: str, settings: dict, window: Window) -> list[Event]:
         events.append(Event(
             source=name, uid=field(item, "libcal:eventid"), title=title, start=start, end=end if end and end > start else None,
             venue=venue, url=field(item, "link"), details=blurb[:300], text=f"{' '.join(sorted(kinds))} {blurb}",
+            about=field(item, "libcal:description"),
             category=next((ours for kind, ours in settings.get("types", {}).items() if kind in kinds), ""),
         ))
     return events
@@ -1888,7 +1942,7 @@ def assabet(name: str, settings: dict, window: Window) -> list[Event]:
             events[item["url"]] = Event(
                 source=name, uid=item["url"].rstrip("/").rsplit("/", 1)[-1], title=title, start=start,
                 end=start + timedelta(seconds=int(seconds.group(1))) if seconds else None,
-                venue=venue, url=item["url"], details=blurb[:300], text=blurb,
+                venue=venue, url=item["url"], details=blurb[:300], text=blurb, about=blurb,
             )
     return list(events.values())
 
@@ -1920,6 +1974,7 @@ def parse_ticketure(name: str, settings: dict, data: dict, window: Window) -> li
             end=parse_time(showing["end_datetime"]) if showing.get("end_datetime") else None,
             venue=settings["venue"], url=f"{settings['site']}/events/{show['id']}", price=price,
             details=" · ".join(n for n in (f"${price:g}" if price else "", "Sold out" if showing.get("sold_out") else "") if n),
+            about=show.get("description") or "",
         ))
     return events
 

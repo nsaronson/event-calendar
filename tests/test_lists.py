@@ -69,6 +69,27 @@ class ListsTest(unittest.TestCase):
         missing = self.raw("GET", f"/api/public/lists/{made}")
         self.assertEqual((missing["statusCode"], missing["headers"]["Cache-Control"]), (404, "no-store"))
 
+    def test_a_list_link_previews_only_once_published(self):
+        page = lambda list_id: self.raw("GET", f"/api/public/list/{list_id}")
+        made = self.make(title="<b>Best</b> films", intro="")
+        nothing = page("0" * 12)
+        self.assertEqual((nothing["statusCode"], nothing["headers"]["Cache-Control"]), (404, "no-store"))
+        self.assertEqual(page(made), nothing)  # a draft looks like no list at all
+        self.change(made, {"public": True, "intro": 'Worth "the" trip'})
+        found = page(made)
+        self.assertEqual(found["statusCode"], 200)
+        self.assertIn("s-maxage=60", found["headers"]["Cache-Control"])
+        self.assertIn('og:title" content="&lt;b&gt;Best&lt;/b&gt; films"', found["body"])
+        self.assertIn('og:description" content="1 pick by Sam: Worth &quot;the&quot; trip"', found["body"])
+        self.assertIn(f'href="/#list/{made}"', found["body"])
+        for private in ("sam@x.com", "Surname", "<b>"):
+            self.assertNotIn(private, found["body"])
+        self.change(made, {"intro": ""})
+        self.assertIn("1 pick by Sam: Stalker", page(made)["body"])
+        self.call("PUT", f"/api/admin/lists/{made}", {"blocked": True}, self.me)
+        self.assertEqual(page(made), nothing)
+        self.assertEqual(page("x" * 12)["statusCode"], 404)
+
     def test_the_site_owner_can_take_a_list_down(self):
         made = self.make()
         seen = lambda: self.call("GET", "/api/admin", token=self.me)[1]["published"]

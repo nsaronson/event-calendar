@@ -31,6 +31,7 @@ EVENTS = [
     event("Quartet", "music", "Coogan’s Café, 171 Milk St, Boston, MA", about="Modern jazz with a magical singer"),
     event("Yo La Tengo", "music", "Paradise, 967 Commonwealth Ave, Boston, MA"),
     event("Open Mic Night", "community", "Harvard Hall, 5 Church St, Cambridge, MA", neighborhood="Harvard Square"),
+    event("The Magic Show", "community", about="Comedy and music in a theater, with juggling"),
     event("Stories", "community", "Book Room, 290 Harvard St, Brookline, MA"),
 ]
 
@@ -109,9 +110,12 @@ class SearchTest(unittest.TestCase):
         self.assertCountEqual(self.titles("gig"), ["The Freestyle Clinic", "Irish Session", "Quartet", "Yo La Tengo"])
         self.assertEqual(self.titles("somerville theater"), ["Behemoth!"])
 
-    def test_descriptions_count_by_whole_word(self):
+    def test_descriptions_count_least(self):
         self.assertEqual(self.titles("jazz"), ["Quartet"])
-        self.assertEqual(self.titles("magic"), [])
+        self.assertEqual(self.titles("magic"), ["The Magic Show"])  # not "magical"
+        self.assertEqual(self.titles("juggl"), ["The Magic Show"])  # nothing else has it
+        for query in ("comedy", "music", "theater", "gig"):  # what it mentions, not what it is
+            self.assertNotIn("The Magic Show", self.titles(query), query)
 
     def test_nothing_typed(self):
         for query in ("", "  ", "?!"):

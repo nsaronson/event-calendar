@@ -5,6 +5,8 @@ POST /api/session         swap a Google sign-in (1 hour) for our own 30-day logi
 GET  /api/feed/<t>.ics    my starred and going events as a calendar feed (the link is the key)
 GET  /api/public/events   upcoming events, for anyone (no sign-in needed)
 GET  /api/public/lists/<id>  a published list of picks, for anyone with its link
+GET  /api/public/event/<id>, /api/public/list/<id>  small web pages: what a texted link
+                          previews as, which send people on to the site (previews.py)
 POST /api/suggest         leave a suggestion or a note (no sign-in needed); the owner
                           reads them in GET /api/sources, and DELETE /api/suggest/<id>
 GET  /api/events          upcoming events, my flags and settings
@@ -50,7 +52,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import auth, health, http, ics, inbox, lists, posts, tags
+from . import auth, health, http, ics, inbox, lists, posts, previews, tags
 from .auth import AuthError
 from . import added
 from .collect import categorise, category_list, load_config as read_config, run_source
@@ -66,6 +68,7 @@ PUBLIC_FIELDS = (
     "category", "category_name", "favorite", "first_seen", "status", "source", "geo",
     "city", "neighborhood", "price", "deal", "auto_category",
 )
+ABOUT = "about"  # the description; sent only for events that have one
 _last_good: dict = {}
 
 
@@ -153,7 +156,7 @@ def listing(events, mine: dict) -> dict:
     now = datetime.now(timezone.utc)
     stored = events.load().values()
     listed = [
-        {k: e.get(k) for k in PUBLIC_FIELDS}
+        {k: e.get(k) for k in PUBLIC_FIELDS} | ({ABOUT: e[ABOUT]} if e.get(ABOUT) else {})
         for e in stored
         if is_upcoming(e, now) and (e.get("status") == "active" or e["id"] in mine)
     ]
@@ -192,7 +195,15 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
     events = events or get_store()
     if method == "GET" and path == "/api/public/events":
         return public_events(events)
+    found = re.fullmatch(r"/api/public/event/([0-9a-f]{40})", path)
+    if method in ("GET", "HEAD") and found:
+        return previews.event_page(events.load().get(found.group(1)), datetime.now(timezone.utc))
     flags = flags or get_flags()
+    found = re.fullmatch(rf"/api/public/list/({lists.ID})", path)
+    if method in ("GET", "HEAD") and found:
+        return previews.list_page(lists.public(flags, found.group(1)))
+    if method in ("GET", "HEAD") and path.startswith(("/api/public/event/", "/api/public/list/")):
+        return previews.nothing_here()  # a link cut short, say
     if method == "POST" and path == "/api/suggest":
         try:
             data = json.loads(body or "{}") if len(body) < 12_000 else None

@@ -34,7 +34,7 @@ Going, Saved, hidden things, distance and Profile need a
 sign-in. Visitors get a separate
 list (`/api/public/events`) that never reads personal data; CloudFront keeps a copy
 for 10 minutes, so they can be that far behind a sync. A published list
-(`/api/public/lists/<id>`) is the one other thing visitors can read. Lists are kept apart
+(`/api/public/lists/<id>`) is the one other thing visitors can read. The preview pages for links show only what's in those two. Lists are kept apart
 from stars and hides, and the owner's email is never sent out.
 
 **Anyone with a Google account can sign in**, once the Google project is published (see
@@ -61,6 +61,7 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
   "free" what costs nothing; the list is `SEARCH_KINDS`, at the top of that file). A word found nowhere is
   taken for a misspelling, and the page says "Showing results for karaoke". Street addresses
   count only if nothing else matches or the search looks like one ("harvard st", "328 broadway").
+  Descriptions count least: by whole word, and not for the name of a kind of event.
 - **Map** (All → Map): the events your filters leave, one marker per place, with the
   places listed beside it. It follows the same dates. The background
   comes from [OpenFreeMap](https://openfreemap.org) (free, no key, OpenStreetMap data) and
@@ -75,6 +76,13 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
 - **Filter bar**: Category, Time (when it starts), Where (cities and
   neighborhoods, plus distance from home).
   Each button shows its current value. Every tab keeps its own filters and search.
+- **Links**: what Do Smth is filtered to is in its address, such as
+  `#events?category=comedy&where=somerville&when=weekend`, and a venue has its own, such as
+  `#venue/the-druid`. Share, beside Clear filters, copies it (or opens a phone's share sheet).
+  "weekend" means the coming one for whoever opens it; picked dates that have passed fall back to Upcoming. Distance from
+  home and anything hidden, starred or favorited are never in a link.
+  Share on an event, and Copy link on a list, give `/api/public/event/<id>` and `/api/public/list/<id>`:
+  small pages that show a name and details when texted, then open the event or list (`social_calendar/previews.py`).
 - **Include or exclude** (Category and Where): tap a name for only that, or
   Exclude for everything but that. A neighborhood's own choice beats its city's,
   so you can have Cambridge but not Inman Square.
@@ -113,6 +121,11 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
 - **Event details**: tap an event for Going, Star, Add to calendar, Directions,
   Favorite and Hide. A repeating event also lists all its dates there, with each
   one's times and notes; pick one to see it in full. The same show twice in a night is one row with both times.
+- **What it is**: where the venue's site describes a show, its details start with a short
+  excerpt (up to 300 characters, in the venue's own words, without ticket policies and the like;
+  see `social_calendar/about.py`). One-off shows also get one line of it in the main list;
+  films, trivia and weekly nights don't. Search looks in it too. It comes only from pages the
+  sync already reads, so some venues have none.
 - **Neighborhoods**: every venue is tagged with its city and neighborhood,
   worked out from its map position (Boston, Cambridge and Somerville
   neighborhood maps; the Census town elsewhere). Fix an odd one in

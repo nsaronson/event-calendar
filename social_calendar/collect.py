@@ -7,7 +7,7 @@ import re
 import tomllib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from . import http, ical, prices  # noqa: F401  (ical adds its own source type)
+from . import about, http, ical, prices  # noqa: F401  (ical adds its own source type)
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -125,6 +125,7 @@ def run_source(name: str, config: dict, window: Window) -> SourceResult:
         event.favorite = bool(
             source.get("favorite") or mentions(event.title, config.get("favorites", []))
         )
+    about.settle(kept)  # last: prices and categories read the details as the source gave them
     return SourceResult(name, events=sorted(kept, key=lambda e: (e.day, str(e.start), e.title)))
 
 
@@ -200,9 +201,18 @@ def turn(result: SourceResult, config: dict) -> int:
     return 2 if source.get("type") in LISTING_SITES else 1 if source.get("backup") else 0
 
 
+def lends_about(twin: Event, event: Event) -> bool:
+    """Whether the kept copy should get the duplicate's description. Not from a
+    neighbor under another name: two open mics next door can pass for one."""
+    names = [words(e.venue.split(",")[0]) for e in (twin, event)]
+    return bool(event.about and not twin.about and names[0] & names[1])
+
+
 def absorb_twin(twin: Event, event: Event) -> None:
     """Fill gaps in the kept copy from the duplicate being dropped."""
     twin.details = twin.details or event.details
+    if lends_about(twin, event):
+        twin.about = event.about
     twin.geo = twin.geo or event.geo
     twin.city = twin.city or event.city
     twin.neighborhood = twin.neighborhood or event.neighborhood
@@ -218,6 +228,7 @@ class Deduper:
 
     def __init__(self):
         self.kept: dict = {}
+        self.described: list[Event] = []  # kept ones that got their description from a duplicate
 
     def add(self, result: SourceResult) -> int:
         if not result.ok:
@@ -227,6 +238,8 @@ class Deduper:
             slot = self.kept.setdefault(event.day, [])
             twin = next((k for k in slot if k.source != event.source and same_show(k, event)), None)
             if twin:
+                if lends_about(twin, event):
+                    self.described.append(twin)
                 absorb_twin(twin, event)
                 merged += 1
             else:

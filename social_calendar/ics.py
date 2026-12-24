@@ -42,7 +42,7 @@ def feed(items: list[dict], name: str, now: datetime) -> str:
         title = ("[No longer listed] " if gone else "") + item["title"]
         lines += ["BEGIN:VEVENT", f"UID:{item['id']}@going-out", f"DTSTAMP:{stamp(now)}",
                   f"SUMMARY:{esc(title)}", f"LOCATION:{esc(item.get('venue'))}",
-                  f"DESCRIPTION:{esc(chr(10).join(x for x in (item.get('details'), item.get('url')) if x))}"]
+                  f"DESCRIPTION:{esc(chr(10).join(x for x in (item.get('about'), item.get('details'), item.get('url')) if x))}"]
         if item.get("url"):
             lines.append(f"URL:{item['url']}")
         if item.get("all_day"):
