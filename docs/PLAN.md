@@ -187,6 +187,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-23 | Anyone with a Google account can sign in and make lists. Replaces "restricted to my email". The Dashboard stays the owner's, and lists published lists with Take down; readers can report one. Google rather than no sign-in at all, so a list has someone behind it and can be edited from any device | Asked for: making a list shouldn't need an invitation |
 | 2026-12-23 | Change emails only for the accounts in `SIGNIN_EMAILS`; one address that fails no longer stops the rest | Amazon SES sends only to addresses it has verified |
 | 2026-12-23 | A light/dark switch in the header, remembered per browser. Light until you pick, even on a device set to dark. On phones, visitors get it, How this works and Sign in under one gear | Asked for; before, the site only followed the device |
+| 2026-12-23 | "Closed" notices venues post as events ("club closed", "Closed Dec 24 & 25") are left out, from every source (`closure` in `collect.py`) | Asked for. Goes by the words around "closed", so a show called "Case Closed" stays |
 
 ## Open questions
 

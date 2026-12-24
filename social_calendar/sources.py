@@ -250,6 +250,8 @@ def parse_jsonld(name: str, settings: dict, page: str) -> list[Event]:
         if isinstance(address, dict):
             parts = ("streetAddress", "addressLocality", "addressRegion")
             address = ", ".join(address[p] for p in parts if address.get(p))
+        if "," in settings["venue"]:
+            address = ""  # config.toml already gives it
         offers = node.get("offers") or {}
         offers = offers[0] if isinstance(offers, list) and offers else offers
         price = offers.get("price") if isinstance(offers, dict) else None
