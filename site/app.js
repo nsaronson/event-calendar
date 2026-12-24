@@ -25,7 +25,7 @@ class NameSet {
   [Symbol.iterator]() { return this.names.values(); }
 }
 const state = {
-  sourceStarted: {}, token: null, open: new Set(), events: [], flags: {}, history: [],
+  lists: [], sourceStarted: {}, token: null, open: new Set(), events: [], flags: {}, history: [],
   tab: "all", display: "list", search: "", categories: new Set(), notCategories: new Set(), showHidden: false,
   expanded: new Set(), detail: null, historyLoaded: false, mineShowsPast: false,
   home: null, maxMiles: 0,
@@ -673,7 +673,8 @@ async function load() {
     state.handKeys = new Set(data.hand || []);
     state.onceKeys = new Set(data.once || []);
     showAskCount(data.ask || 0);
-    if (!mine && !["all", "venues", "suggest"].includes(state.tab)) await setTab("all");
+    state.lists = data.lists || [];
+    if (!mine && !["all", "venues", "suggest"].includes(state.tab) && !(state.tab === "lists" && listsPage.id)) await setTab("all");
     state.events = data.events; state.flags = data.flags || {};
     state.categoryInfo = data.categories || {};
     applySettings(data);
@@ -1666,7 +1667,7 @@ function renderDetail() {
     if (navigator.share && matchMedia("(pointer: coarse)").matches) { try { await navigator.share({ title: e.title, url }); } catch { /* closed */ } return; }
     try { await navigator.clipboard.writeText(url); share.textContent = "Link copied"; } catch { prompt("Copy this link:", url); }
   };
-  if (signedIn()) more.append(favMenu(e, series), hideMenu(e, flag, series));
+  if (signedIn()) more.append(favMenu(e, series), listMenu(e), hideMenu(e, flag, series));
   if (state.onceKeys?.has(e.id)) {
     const change = el("button", "small-button", "Edit");
     change.type = "button";
@@ -2028,9 +2029,12 @@ function render() {
   $("mapView").hidden = !asMap;
   // Sources has its own search and choices, so the shared ones go.
   const prefs = state.tab === "venues", suggesting = state.tab === "suggest";
-  $("finder").hidden = prefs || suggesting;
+  const listing = state.tab === "lists";
+  if (!listing) { listsPage.drawn = ""; document.title = PAGE_TITLE; }
+  $("finder").hidden = prefs || suggesting || listing;
+  $("listsView").hidden = !listing;
   $("suggestView").hidden = !suggesting;
-  $("list").hidden = suggesting;
+  $("list").hidden = suggesting || listing;
   $("prefs").hidden = !prefs;
   $("hiddenShown").hidden = !state.showHidden || prefs;
   const list = $("list");
@@ -2040,6 +2044,13 @@ function render() {
     setStatus("");
     showSuggest();
     buildWeek();
+    return;
+  }
+  if (listing) {
+    list.replaceChildren();
+    renderLists();
+    buildWeek();
+    if ($("detail").open) renderDetail();
     return;
   }
   if (state.tab === "venues") {
@@ -3033,6 +3044,7 @@ $("openAdmin").onclick = async () => {
   $("adminDialog").showModal();
   try { await Promise.all([loadAdmin(), loadSources()]); } catch (error) { say(error.message); }
 };
+$("openLists").onclick = () => { closeMenus(); openList(""); };
 $("signOutMenu").onclick = () => $("signOut").click();
 $("homeCancel").onclick = () => $("homeDialog").close();
 $("dashTabs").onclick = (event) => { const b = event.target.closest("button"); if (b) { say(""); showDashTab(b.dataset.v); } };
@@ -3230,6 +3242,364 @@ function showInbox() {
   box.append(dashCard("Suggestions", "", list));
 }
 
+// ------------------------------------------------------- lists of picks
+//
+// Someone signed in puts together a list of shows, with a note on each, and sends
+// out its link (#list/<id>), which anyone can open once it's published. A pick
+// is a show, so its times always come from the events now on the site.
+
+const listsPage = { id: "", preview: false, shared: null, drawn: "", expanded: new Set() };
+const PICK_TIMES = 6; // times shown before "more"
+const myList = (id) => state.lists.find((l) => l.id === id);
+const listLink = (id) => `${location.origin}/#list/${id}`;
+const redrawLists = () => { listsPage.drawn = ""; render(); };
+
+function button(className, text, act) {
+  const b = el("button", className, text);
+  b.type = "button";
+  b.onclick = act;
+  return b;
+}
+
+async function openList(id) {
+  address.scroll[wantedPlace().route] = window.scrollY;
+  Object.assign(listsPage, { id, preview: false, drawn: "", expanded: new Set() });
+  if ($("detail").open) $("detail").close();
+  await setTab("lists");
+  window.scrollTo(0, 0);
+}
+
+// Saves go one after another. Words are saved shortly after you stop typing, and
+// before anything else you do; they never redraw the page under you.
+const wording = new Map(); // what's typed but not yet sent, by field
+let listSaves = Promise.resolve(), listSavesLeft = 0;
+function saveWords(field, value, act) {
+  clearTimeout(wording.get(field)?.timer);
+  const send = async () => {
+    clearTimeout(wording.get(field)?.timer);
+    wording.delete(field);
+    // Couldn't save: keep the words, to try again with the next change.
+    if (await act() === null && !wording.has(field)) wording.set(field, { send, value });
+  };
+  wording.set(field, { send, value, timer: setTimeout(send, 900) });
+  listNews("Saving…");
+}
+const flushWords = () => { for (const { send } of [...wording.values()]) send(); };
+function listNews(text) { const box = document.querySelector(".list-saved"); if (box) box.textContent = text; }
+
+function changeLists(path, method, body, { quiet = false } = {}) {
+  listSavesLeft++;
+  listNews("Saving…");
+  const saved = listSaves.then(async () => {
+    let answer = null, problem = "";
+    try { answer = await send(path, method, body); } catch (error) { problem = error.message; }
+    listSavesLeft--;
+    if (answer) state.lists = answer.lists;
+    if (!quiet) redrawLists();
+    listNews(problem ? `Not saved: ${problem}` : listSavesLeft || wording.size ? "Saving…" : "Saved");
+    if (problem && !document.querySelector(".list-saved")) tell(`Not saved: ${problem}`);
+    return answer;
+  });
+  listSaves = saved;
+  return saved;
+}
+function changeList(id, change, options) {
+  if (!options?.quiet) flushWords();
+  return changeLists(`/api/lists/${id}`, "PUT", change, options);
+}
+async function newList(event) {
+  flushWords();
+  const made = await changeLists("/api/lists", "POST", { title: "My picks", ...(event ? { add: event.id } : {}) }, { quiet: true });
+  if (made) openList(made.id);
+}
+window.addEventListener("beforeunload", (event) => { if (wording.size || listSavesLeft) { flushWords(); event.preventDefault(); } });
+
+// In an event's details: put its show on a list, or take it off.
+const pickOf = (list, e) => list.picks.find((p) => nameKey(p.key) === nameKey(seriesKey(e)));
+function listMenu(e) {
+  const on = state.lists.some((l) => pickOf(l, e));
+  const { menu, choice } = dropdown(on ? "On a list" : "Add to list", on);
+  for (const list of state.lists) {
+    const there = pickOf(list, e);
+    choice(there ? `Remove from ${list.title}` : `Add to ${list.title}`, async () => {
+      if (there?.note && !confirm(`Remove it from ${list.title}, with your note?`)) return;
+      if (await changeList(list.id, there ? { remove: there.key } : { add: e.id })) tell(`${there ? "Removed from" : "Added to"} ${list.title}`);
+    });
+  }
+  choice("New list…", () => newList(e));
+  return menu;
+}
+
+// ---- What's on
+
+// A pick's coming times. If its title was changed since, the event it was picked from leads to it.
+function showingsOf(pick, all = false) {
+  const now = eventById(pick.event), keys = [nameKey(pick.key), now && nameKey(seriesKey(now))];
+  return state.events.filter((x) => keys.includes(nameKey(seriesKey(x))) && x.status !== "gone"
+    && (all || !pick.only.length || pick.only.includes(x.id))
+    && (x.all_day ? lastDay(x) >= today() : new Date(x.start).getTime() >= Date.now() - 30 * 60e3))
+    .sort((a, b) => a.start.localeCompare(b.start));
+}
+const showingText = (x) => `${shortDay(firstDay(x))}, ${timeText(x)}`;
+function pastDates(pick) {
+  const [from, to] = [pick.first, pick.last].map((at) => (at.length > 10 ? localDay(new Date(at)) : at));
+  const year = to.slice(0, 4) === today().slice(0, 4) ? "" : `, ${to.slice(0, 4)}`;
+  return (from === to ? shortDate(to) : `${shortDate(from)} – ${shortDate(to)}`) + year;
+}
+
+function listAsText(list) {
+  const picks = list.picks.map((p) => [p, showingsOf(p)]).filter(([, times]) => times.length);
+  const lines = [list.title, ...(list.intro ? ["", list.intro] : [])];
+  picks.forEach(([pick, times], i) => {
+    const more = times.length - 4;
+    lines.push("", `${i + 1}. ${pick.title} (${venueName(pick)})`, ...(pick.note ? [pick.note] : []),
+      times.slice(0, 4).map(showingText).join("; ") + (more > 0 ? `; and ${countText(more, "more time")}` : ""), ...(pick.url ? [pick.url] : []));
+  });
+  if (list.public) lines.push("", `The list, with current times: ${listLink(list.id)}`);
+  return lines.join("\n");
+}
+async function copyFrom(b, text, done) {
+  try { await navigator.clipboard.writeText(text); } catch { prompt("Copy this:", text); return; }
+  const before = b.textContent;
+  b.textContent = done;
+  setTimeout(() => { b.textContent = before; }, 2500);
+}
+
+// ---- Drawing
+
+function renderLists() {
+  $("count").textContent = "";
+  $("clearFilters").hidden = $("hiddenShown").hidden = true;
+  const { id, preview } = listsPage, own = myList(id);
+  const drawn = [id, preview, loads, state.events.length, signedIn()].join("|");
+  if (drawn === listsPage.drawn) return; // don't redraw while someone's typing
+  if (!state.events.length) { $("listsView").replaceChildren(); return; } // still loading
+  listsPage.drawn = drawn;
+  setStatus("");
+  document.title = own?.title || PAGE_TITLE;
+  if (!id) { $("listsView").replaceChildren(...listIndex()); return; }
+  if (own) { $("listsView").replaceChildren(...(preview ? [previewBar(own), readList(own)] : editList(own))); return; }
+  $("listsView").replaceChildren();
+  setStatus("Loading…");
+  showShared(id);
+}
+const PAGE_TITLE = document.title;
+
+async function showShared(id) {
+  let list = null, problem = "";
+  try { list = await send(`/api/public/lists/${id}`, "GET"); } catch (error) { problem = error.message; }
+  if (state.tab !== "lists" || listsPage.id !== id || myList(id)) return; // gone elsewhere meanwhile
+  setStatus("");
+  listsPage.shared = list;
+  if (list) document.title = list.title;
+  $("listsView").replaceChildren(list ? readList(list) : emptyList("This list isn't here", problem));
+}
+function emptyList(title, text) {
+  const box = el("div", "list-none");
+  box.append(el("h2", "", title), el("p", "", text), button("small-button", "See what's on", () => setTab("all")));
+  return box;
+}
+
+function listIndex() {
+  const head = el("div", "list-top");
+  head.append(el("h2", "", "My lists"), button("small-button primary", "New list", () => newList()));
+  const lead = el("p", "list-lead", "Pick some shows, say why they're worth going to, and send out the link. Only you can see a list until you publish it.");
+  const rows = state.lists.map((list) => {
+    const row = button("list-row", undefined, () => openList(list.id));
+    row.append(el("strong", "", list.title), el("span", "", `${countText(list.picks.length, "pick")} · ${list.public ? "Published" : "Draft"}`));
+    return row;
+  });
+  return [head, lead, ...rows];
+}
+
+// A list as everyone else sees it.
+function readList(list) {
+  const page = el("article", "list-page"), coming = [], over = [];
+  for (const pick of list.picks) (showingsOf(pick).length ? coming : over).push(pick);
+  const updated = `Updated ${shortDate(localDay(new Date(list.updated)))}`;
+  page.append(el("h2", "list-title", list.title), el("p", "list-by", list.by ? `By ${list.by} · ${updated}` : updated));
+  if (list.intro) page.append(el("p", "list-intro", list.intro));
+  for (const pick of coming) page.append(readPick(pick, list));
+  if (over.length) {
+    page.append(el("h3", "list-over", "Been and gone"));
+    for (const pick of over) page.append(readPick(pick, list));
+  }
+  const foot = el("div", "list-foot");
+  foot.append(el("span", "", "Times are kept up to date from each venue."), button("small-button", "See everything that's on", async () => { await setTab("all"); window.scrollTo(0, 0); }));
+  page.append(foot);
+  return page;
+}
+function readPick(pick, list) {
+  const times = showingsOf(pick), card = el("section", "pick-card" + (times.length ? "" : " is-over"));
+  card.style.setProperty("--cat", colorOf(pick.category));
+  card.append(el("h3", "", pick.title), el("p", "pick-venue", times.length ? venueName(pick) : `${venueName(pick)} · ${pastDates(pick)}`));
+  if (pick.note) card.append(el("p", "pick-note", pick.note));
+  if (!times.length) return card;
+  const open = listsPage.expanded.has(pick.key), row = el("div", "pick-times");
+  for (const x of open ? times : times.slice(0, PICK_TIMES)) {
+    const b = button("pick-time", showingText(x), () => openDetail([x.id], 0));
+    b.setAttribute("aria-label", `${pick.title}, ${showingText(x)}: details`);
+    row.append(b);
+  }
+  if (!open && times.length > PICK_TIMES) row.append(button("clear-link", `${times.length - PICK_TIMES} more`, () => {
+    listsPage.expanded.add(pick.key);
+    const fresh = readPick(pick, list);
+    card.replaceWith(fresh);
+    fresh.querySelectorAll(".pick-time")[PICK_TIMES].focus();
+  }));
+  card.append(row);
+  return card;
+}
+
+function previewBar(list) {
+  const bar = el("div", "list-bar");
+  bar.append(button("small-button", "‹ Back to editing", () => { listsPage.preview = false; redrawLists(); window.scrollTo(0, 0); }),
+    el("span", "list-state", list.public ? "Published" : "Draft: only you can see this"));
+  return bar;
+}
+
+// ---- Editing
+
+function wordsField(label, value, { long = false, limit, hint = "", field, save }) {
+  const wrap = el("label", ""), input = el(long ? "textarea" : "input");
+  if (!long) input.type = "text"; else input.rows = 3;
+  input.value = wording.get(field)?.value ?? value; input.maxLength = limit; input.placeholder = hint;
+  input.oninput = () => saveWords(field, input.value, () => save(input.value));
+  input.onchange = () => wording.get(field)?.send();
+  wrap.append(el("span", "", label), input);
+  return wrap;
+}
+
+function editList(list) {
+  const words = (name) => (value) => {
+    if (name === "title" && !value.trim()) { listNews("Give it a title to save this."); return undefined; }
+    list[name] = value;
+    return changeList(list.id, { [name]: value }, { quiet: true });
+  };
+  const bar = el("div", "list-bar");
+  const saved = el("span", "list-saved", "");
+  saved.setAttribute("role", "status");
+  bar.append(button("small-button", "‹ My lists", () => { flushWords(); openList(""); }), el("span", "list-state", list.public ? "Published" : "Draft"), saved);
+
+  const act = el("div", "list-acts");
+  const preview = button("small-button", "Preview", () => { flushWords(); listSaves.then(() => { listsPage.preview = true; redrawLists(); window.scrollTo(0, 0); }); });
+  const copyText = button("small-button", "Copy as text", () => { flushWords(); copyFrom(copyText, listAsText(myList(list.id) || list), "Copied"); });
+  if (list.public) {
+    const link = button("small-button primary", "Copy link", () => copyFrom(link, listLink(list.id), "Link copied"));
+    act.append(link, preview, copyText, button("small-button", "Unpublish", () => {
+      if (confirm("Unpublish this list? Its link stops working until you publish it again.")) changeList(list.id, { public: false });
+    }));
+  } else {
+    const publish = button("small-button primary", "Publish", () => changeList(list.id, { public: true }));
+    publish.disabled = !list.picks.length;
+    act.append(publish, preview, copyText);
+  }
+  preview.disabled = copyText.disabled = !list.picks.length;
+
+  const fields = el("div", "fields list-fields");
+  fields.append(wordsField("Title", list.title, { limit: 100, field: `title|${list.id}`, save: words("title") }),
+    wordsField("From", list.by, { limit: 60, field: `by|${list.id}`, hint: "Your name, as readers will see it", save: words("by") }),
+    wordsField("Introduction", list.intro, { long: true, limit: 2000, field: `intro|${list.id}`, hint: "Optional", save: words("intro") }));
+
+  const picks = list.picks.map((pick, i) => editPick(list, pick, i));
+  const heading = el("h3", "list-h", `Picks (${list.picks.length})`);
+  const remove = button("clear-link list-delete", "Delete this list", async () => {
+    if (!confirm(`Delete ${list.title}? This can't be undone.`)) return;
+    flushWords();
+    if (await changeLists(`/api/lists/${list.id}`, "DELETE", undefined, { quiet: true })) { wording.clear(); openList(""); }
+  });
+  return [bar, act, fields, heading, findPick(list), ...picks, remove];
+}
+
+function editPick(list, pick, i) {
+  const card = el("section", "pick-card"), top = el("div", "pick-head"), words = el("div");
+  card.style.setProperty("--cat", colorOf(pick.category));
+  const times = showingsOf(pick);
+  words.append(el("h3", "", pick.title), el("p", "pick-venue", `${venueName(pick)} · ${times.length ? countText(times.length, "time") + `, next ${showingText(times[0])}` : "no dates left, so it's under Been and gone"}`));
+  const move = (by) => {
+    const order = list.picks.map((p) => p.key);
+    order.splice(i + by, 0, ...order.splice(i, 1));
+    changeList(list.id, { order }).then(() => document.querySelectorAll("#listsView .pick-card")[i + by]?.querySelector(by < 0 ? ".move-up" : ".move-down").focus());
+  };
+  const up = button("small-button move-up", "↑", () => move(-1)), down = button("small-button move-down", "↓", () => move(1));
+  up.setAttribute("aria-label", `Move ${pick.title} up`); down.setAttribute("aria-label", `Move ${pick.title} down`);
+  up.disabled = i === 0; down.disabled = i === list.picks.length - 1;
+  const off = button("small-button", "✕", () => {
+    flushWords();
+    const noted = myList(list.id)?.picks.find((p) => p.key === pick.key)?.note || pick.note;
+    if (!noted || confirm(`Remove ${pick.title}, with your note?`)) changeList(list.id, { remove: pick.key });
+  });
+  off.setAttribute("aria-label", `Remove ${pick.title}`);
+  const buttons = el("div", "pick-buttons");
+  buttons.append(up, down, off);
+  top.append(words, buttons);
+  const fields = el("div", "fields");
+  fields.append(wordsField("Why go?", pick.note, { long: true, limit: 1000, field: `note|${list.id}|${pick.key}`, save: (note) => {
+    pick.note = note;
+    return changeList(list.id, { pick: { key: pick.key, note } }, { quiet: true });
+  } }));
+  card.append(top, fields);
+  const all = showingsOf(pick, true);
+  if (all.length > 1) card.append(pickDates(list, pick, all));
+  return card;
+}
+
+// Every date, or just the ones ticked (the 35mm print, say).
+function pickDates(list, pick, all) {
+  const box = el("details", "pick-dates"), title = el("summary", "", pick.only.length ? `Showing ${showingsOf(pick).length} of ${all.length} times: change` : `Showing all ${all.length} times: choose some`);
+  const rows = all.map((x) => {
+    const row = el("label", "check"), tick = el("input");
+    tick.type = "checkbox"; tick.value = x.id; tick.checked = !pick.only.length || pick.only.includes(x.id);
+    row.append(tick, el("span", "", [showingText(x), x.details].filter(Boolean).join(" · ")));
+    return row;
+  });
+  const ticks = rows.map((row) => row.firstChild), problem = el("p", "hint");
+  const save = button("small-button", "Use these times", () => {
+    const only = ticks.filter((t) => t.checked).map((t) => t.value);
+    if (!only.length) { problem.textContent = "Tick at least one."; return; }
+    if (only.length < ticks.length && only.length > 60) { problem.textContent = "Tick up to 60 times, or all of them."; return; }
+    changeList(list.id, { pick: { key: pick.key, only: only.length === ticks.length ? [] : only } });
+  });
+  const none = button("small-button", "Untick all", () => { for (const t of ticks) t.checked = false; });
+  const choices = el("div", "pick-date-list"), foot = el("div", "buttons");
+  choices.append(...rows);
+  foot.append(save, none);
+  box.append(title, choices, problem, foot);
+  return box;
+}
+
+// Find a show by title or venue and add it, without leaving the list.
+function findPick(list) {
+  const box = el("div", "pick-find"), input = el("input"), found = el("div", "pick-found");
+  input.type = "search"; input.placeholder = "Add a film or show: title or venue"; input.autocomplete = "off";
+  input.setAttribute("aria-label", "Find a show to add");
+  input.oninput = () => {
+    const wanted = nameKey(input.value), shows = new Map();
+    if (input.value.trim().length > 1) {
+      for (const x of state.events) {
+        const key = nameKey(seriesKey(x));
+        if (!key.includes(wanted) || x.status === "gone" || (!x.all_day && new Date(x.start).getTime() < Date.now())) continue;
+        shows.has(key) ? shows.get(key).push(x) : shows.set(key, [x]);
+      }
+    }
+    // Titles before venues, then the soonest.
+    const inTitle = ([x]) => nameKey(x.title).includes(wanted);
+    const best = [...shows.values()].sort((a, b) => inTitle(b) - inTitle(a) || a[0].start.localeCompare(b[0].start));
+    found.replaceChildren(...best.slice(0, 12).map((times) => {
+      const row = el("div", "pick-option"), words = el("div");
+      words.append(el("strong", "", times[0].title), el("span", "", `${venueName(times[0])} · ${showingText(times[0])}${times.length > 1 ? ` and ${times.length - 1} more` : ""}`));
+      const add = button("small-button", pickOf(list, times[0]) ? "Added" : "Add", () => { add.disabled = true; changeList(list.id, { add: times[0].id }); });
+      add.disabled = Boolean(pickOf(list, times[0]));
+      add.setAttribute("aria-label", `Add ${times[0].title}`);
+      row.append(words, add);
+      return row;
+    }), ...(best.length > 12 ? [el("p", "hint", `${best.length - 12} more; type more of the title`)] : []),
+    ...(!best.length && input.value.trim().length > 1 ? [el("p", "hint", "Nothing coming up matches that.")] : []));
+  };
+  box.append(input, found);
+  return box;
+}
+
 // -------------------------------------------------------- first visit
 //
 // Shown once per browser, and only to someone who opened the site itself:
@@ -3265,13 +3635,14 @@ const typedIn = { handDialog: handChanged, onceDialog: onceChanged, postDialog: 
 
 // For you ("foryou": new this week, then suggestions) is set aside for now. To bring
 // it back: its button in index.html, and foryou: "foryou" here.
-const PLACES = { all: "", mine: "saved", venues: "somewhere", suggest: "say-smth" };
+const PLACES = { all: "", mine: "saved", venues: "somewhere", suggest: "say-smth", lists: "lists" };
 const address = { timer: 0, returning: false, scroll: {}, open: [], asked: null };
 history.scrollRestoration = "manual";
 
 function wantedPlace() {
+  const inList = state.tab === "lists" && listsPage.id; // one list is #list/<id>
   const sub = state.tab === "venues" && state.prefs !== "venues" ? `/${state.prefs}` : "";
-  return { route: PLACES[state.tab] + sub, overlay: address.open.length > 0,
+  return { route: inList ? `list/${listsPage.id}` : PLACES[state.tab] + sub, overlay: address.open.length > 0,
     event: $("detail").open && state.detail ? state.detail.ids[state.detail.index] : "" };
 }
 const placeUrl = (p) => location.pathname + location.search + (p.event ? `#event/${p.event}` : p.route ? `#${p.route}` : "");
@@ -3279,6 +3650,7 @@ const eventLink = (id) => `${location.origin}/#event/${id}`;
 function placeIn(hash) {
   const event = hash.match(/^#event\/([0-9a-f]{40})$/);
   if (event) return { route: "", overlay: true, event: event[1] };
+  if (/^#list\/[0-9a-f]{12}$/.test(hash)) return { route: hash.slice(1), overlay: false, event: "" };
   const [name, sub] = hash.slice(1).replace(/^sources/, "somewhere").replace(/^suggest$/, "say-smth").split("/"), known = Object.values(PLACES).includes(name);
   return { route: known ? name + (name === "somewhere" && ["favorites", "hidden"].includes(sub) ? `/${sub}` : "") : "", overlay: false, event: "" };
 }
@@ -3296,8 +3668,9 @@ function syncPlace() {
 
 async function goTo(route) {
   const [name, sub] = route.split("/");
-  let tab = Object.keys(PLACES).find((t) => PLACES[t] === name) || "all";
-  if (!signedIn() && !["venues", "suggest"].includes(tab)) tab = "all";
+  let tab = name === "list" ? "lists" : Object.keys(PLACES).find((t) => PLACES[t] === name) || "all";
+  if (tab === "lists") { flushWords(); Object.assign(listsPage, { id: sub || "", preview: false, drawn: "", expanded: new Set() }); }
+  if (!signedIn() && !(tab === "lists" && sub) && !["venues", "suggest"].includes(tab)) tab = "all";
   if (tab === "venues") state.prefs = sub || "venues";
   await setTab(tab);
 }

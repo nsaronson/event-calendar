@@ -819,3 +819,57 @@ body.guest .welcome li.mine-only { display: none; }
   #venuesSort .mini-seg { width: 100%; }
   #venuesSort .mini-seg button { flex: 1 1 auto; padding: 4px 6px; white-space: nowrap; }
 }
+
+/* Lists of picks: reading one, and putting one together. */
+.lists { max-width: 640px; margin: 20px auto 40px; }
+.lists h2, .lists h3, .lists p { margin: 0; }
+.list-title { font-size: 28px; line-height: 1.15; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.lists .list-by { margin-top: 6px; color: var(--muted); font-size: 14px; }
+.lists .list-intro { margin-top: 14px; font-size: 16px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+.pick-card { margin-top: 14px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.list-page > .list-intro + .pick-card, .list-page > .list-by + .pick-card { margin-top: 22px; }
+.pick-card h3 { font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; }
+.pick-card .pick-venue { margin-top: 2px; color: var(--muted); font-size: 14px; }
+.pick-card .pick-note { margin-top: 10px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+.pick-times { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 12px; }
+.pick-time { min-height: 34px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); font-size: 13.5px; cursor: pointer; }
+.pick-time:hover { border-color: var(--cat); }
+.pick-times .clear-link { min-height: 34px; padding: 4px 6px; }
+.lists .list-over { margin-top: 30px; color: var(--muted); font-size: 16px; }
+.pick-card.is-over { background: none; }
+.pick-card.is-over h3 { font-size: 16px; }
+.list-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 26px; color: var(--muted); font-size: 13px; }
+.list-none { padding: 40px 0; text-align: center; }
+.lists .list-none p { margin: 6px 0 16px; color: var(--muted); }
+.list-top, .list-bar { display: flex; align-items: center; gap: 10px; }
+.list-top { justify-content: space-between; }
+.lists .list-lead { margin: 8px 0 18px; color: var(--muted); line-height: 1.5; }
+.list-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; width: 100%; margin-top: 8px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); text-align: left; cursor: pointer; }
+.list-row:hover { background: var(--chip); }
+.list-row strong { overflow-wrap: anywhere; }
+.list-row span { color: var(--muted); font-size: 13.5px; }
+.list-bar { margin-bottom: 14px; }
+.list-state { color: var(--muted); font-size: 13.5px; font-weight: 600; }
+.list-saved { margin-left: auto; color: var(--muted); font-size: 13px; text-align: right; }
+.list-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.lists button:disabled { opacity: 0.45; cursor: default; }
+.lists .fields { gap: 14px; }
+.lists .fields label { gap: 5px; font-weight: 600; }
+.lists .fields input, .lists .fields textarea, .pick-find input {
+  width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-size: 16px; font-weight: 400;
+}
+.lists .pick-card .fields textarea { background: var(--bg); }
+.lists textarea { resize: vertical; }
+.lists .list-h { margin: 28px 0 10px; font-size: 18px; }
+.pick-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.pick-buttons { display: flex; flex: none; gap: 4px; }
+.pick-buttons .small-button { min-width: 34px; min-height: 34px; padding: 4px; }
+.pick-dates { margin-top: 12px; font-size: 14px; }
+.pick-dates summary { color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; }
+.pick-date-list { max-height: 260px; margin-top: 8px; overflow-y: auto; }
+.pick-dates .check { font-size: 14px; }
+.lists .hint { padding: 8px 0 0; color: var(--muted); font-size: 13px; }
+.pick-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+.pick-option strong, .pick-option span { display: block; overflow-wrap: anywhere; }
+.pick-option span { color: var(--muted); font-size: 13px; }
+.lists .list-delete { margin-top: 26px; color: var(--bad); }

@@ -4,6 +4,7 @@ GET  /api/config          sign-in settings (no sign-in needed)
 POST /api/session         swap a Google sign-in (1 hour) for our own 30-day login
 GET  /api/feed/<t>.ics    my starred and going events as a calendar feed (the link is the key)
 GET  /api/public/events   upcoming events, for anyone (no sign-in needed)
+GET  /api/public/lists/<id>  a published list of picks, for anyone with its link
 POST /api/suggest         leave a suggestion or a note (no sign-in needed); the owner
                           reads them in GET /api/sources, and DELETE /api/suggest/<id>
 GET  /api/events          upcoming events, my flags and settings
@@ -11,6 +12,11 @@ GET  /api/admin           the last sync's summary, and how each source did (owne
                           like everything under /api/sources and /api/reminders)
 POST /api/admin/clear-new  {"at": ...}: empty that update's list of new shows
 PUT  /api/flags/<id>      change my flags on one event: {"star": true} etc.
+GET  /api/lists           my lists of picks; POST {"title", "add": <event id>} makes one
+PUT  /api/lists/<id>      change one of mine; send only what changes: "title", "by",
+                          "intro", "public", {"add": <event id>}, {"remove": <show>},
+                          {"pick": {"key", "note", "only"}}, {"order": [<show>...]};
+                          DELETE removes it
 GET  /api/history         events I marked "going", including past ones
 PUT  /api/profile         change my settings; send only what changes:
                           {"address": "..."} home address ("" removes it),
@@ -42,7 +48,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import auth, health, http, ics, inbox, posts, tags
+from . import auth, health, http, ics, inbox, lists, posts, tags
 from .auth import AuthError
 from . import added
 from .collect import categorise, category_list, load_config as read_config, run_source
@@ -105,6 +111,10 @@ def is_admin(user: str) -> bool:
 
 def on_aws() -> bool:
     return bool(os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
+
+
+def may_sign_in(user: str) -> bool:
+    return user in allowed_emails() or (os.environ.get("DEV_USER") == user and not on_aws())
 
 
 def split_profile(mine: dict) -> tuple[dict, dict]:
@@ -189,6 +199,15 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
             return reply(400, {"error": str(error) if not isinstance(error, json.JSONDecodeError) else "expected a JSON object"})
         return reply(200, {"thanks": True})
 
+    found = re.fullmatch(rf"/api/public/lists/({lists.ID})", path)
+    if method == "GET" and found:
+        shared = lists.public(flags, found.group(1), may_sign_in)
+        if shared is None:
+            return reply(404, {"error": "This list isn't available. It may have been taken down."})
+        response = reply(200, shared)
+        response["headers"]["Cache-Control"] = "public, max-age=0, s-maxage=60"  # edits show within a minute
+        return response
+
     found = re.fullmatch(r"/api/feed/(f1\.[A-Za-z0-9_-]+\.\d+\.[A-Za-z0-9_-]+)\.ics", path)
     if method == "GET" and found:
         return calendar_feed(found.group(1), events, flags)
@@ -217,7 +236,7 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
     if method == "GET" and path == "/api/events":
         profile, mine = split_profile(flags.for_user(user))
         hand = added.hand_events(flags, load_config()) if is_admin(user) else []
-        return reply(200, {"user": user, "admin": is_admin(user), "flags": mine, **settings(profile, user), **listing(events, mine),
+        return reply(200, {"user": user, "admin": is_admin(user), "flags": mine, "lists": lists.mine(flags, user), **settings(profile, user), **listing(events, mine),
                            **({"hand": [h["key"] for h in hand], "ask": sum(h["ask"] for h in hand) + len(inbox.listing(flags)),
                               "once": [o["event"] for o in posts.listing(flags)]} if is_admin(user) else {})})
 
@@ -296,12 +315,41 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
 
         return reply(200, settings(flags.change(user, PROFILE, edit) or {}, user))
 
+    if path == "/api/lists" or path.startswith("/api/lists/"):
+        return lists_route(method, path, body, user, events, flags)
+
     if method == "GET" and path == "/api/history":
         _, mine = split_profile(flags.for_user(user))
         been = [{"id": k, **f["event"]} for k, f in mine.items() if f.get("event")]
         return reply(200, {"events": sorted(been, key=lambda e: e["start"], reverse=True)})
 
     return reply(404, {"error": "not found"})
+
+
+def lists_route(method: str, path: str, body: str, user: str, events, flags) -> dict:
+    """My lists. Every answer has all of them, as they now are."""
+    found = re.fullmatch(rf"/api/lists/({lists.ID})", path)
+    now, made = datetime.now(timezone.utc), None
+    try:
+        data = json.loads(body or "{}")
+        if not isinstance(data, dict):
+            raise ValueError("expected a JSON object")
+        if method == "POST" and path == "/api/lists":
+            name = str(split_profile(flags.for_user(user))[0].get("name") or "")
+            made = lists.create(flags, user, (name.split() or [""])[0][:60], data, events, now)
+        elif method == "PUT" and found:
+            lists.change(flags, user, found.group(1), data, events, now)
+        elif method == "DELETE" and found:
+            lists.delete(flags, user, found.group(1))
+        elif method != "GET" or path != "/api/lists":
+            return reply(404, {"error": "not found"})
+    except lists.Missing:
+        return reply(404, {"error": "no such list"})
+    except json.JSONDecodeError:
+        return reply(400, {"error": "expected a JSON object"})
+    except ValueError as error:
+        return reply(400, {"error": str(error)})
+    return reply(200, {"lists": lists.mine(flags, user), **({"id": made} if made else {})})
 
 
 def calendar_feed(token: str, events, flags) -> dict:
@@ -311,7 +359,7 @@ def calendar_feed(token: str, events, flags) -> dict:
     except AuthError:
         return reply(404, {"error": "not found"})
     profile, mine = split_profile(flags.for_user(user))
-    if user not in allowed_emails() and not (os.environ.get("DEV_USER") == user and not on_aws()):
+    if not may_sign_in(user):
         return reply(404, {"error": "not found"})
     if version != int(profile.get("feed_version", 0)):
         return reply(404, {"error": "this link was replaced; copy the new one from your Profile"})

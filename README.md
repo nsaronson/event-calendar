@@ -33,7 +33,14 @@ Anyone can browse the events (All and Venues, with search and filters). Stars,
 Going, Saved, hidden things, distance and Profile need a
 sign-in, and only the accounts in `SIGNIN_EMAILS` can sign in. Visitors get a separate
 list (`/api/public/events`) that never reads personal data; CloudFront keeps a copy
-for 10 minutes, so they can be that far behind a sync.
+for 10 minutes, so they can be that far behind a sync. A published list
+(`/api/public/lists/<id>`) is the one other thing visitors can read. Lists are kept apart
+from stars and hides, and the owner's email is never sent out.
+
+To let a friend sign in and make lists, add their Google account to `SIGNIN_EMAILS`
+(rerun `scripts/deploy.sh`) and to the Google project's *Test users*. They get their own
+stars and lists, but not the Dashboard. Taking them off the list also takes down their
+published lists.
 
 ## What the site does for you
 - **Opens on Upcoming, the next 14 days.** The row at the top of All is the one place to
@@ -79,6 +86,12 @@ for 10 minutes, so they can be that far behind a sync.
   `config.toml` until you use "Undo my edits".
 - **Hiding** an event, a series or a venue takes it out of every list and the map;
   a message offers Undo for a few seconds.
+- **Lists of picks** (account menu → My lists): put shows on a list, say why each is worth
+  going to, order them, and publish it as a link anyone can open without signing in.
+  A pick is a show, so its times stay current; it can be narrowed to some dates. Picks with
+  no dates left move to Been and gone. "Add to list" is also in an event's details, and "Copy as text" gives
+  a version to paste into a message. Drafts are private, and each person sees only their own lists.
+  Published changes reach visitors within about a minute.
 - **Repeating events**: a "Next date | Every date" switch above the list (All
   tab). Each repeating event's `↻ +N` button opens just that one.
 - **Event details**: tap an event for Going, Star, Add to calendar, Directions,

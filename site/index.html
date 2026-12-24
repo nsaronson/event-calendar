@@ -33,6 +33,7 @@
     <div class="menu-list right" role="menu" hidden>
       <div class="menu-who" id="who"></div>
       <button type="button" role="menuitem" id="openPost" class="admin-only"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>Add an event</button>
+      <button type="button" role="menuitem" id="openLists"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5.500h9M8 10h9M8 14.500h9M3.500 5.500h.05M3.500 10h.05M3.500 14.500h.05"/></svg>My lists</button>
       <button type="button" role="menuitem" id="homeButton"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3"/><path d="M4 16.500c.6-3 3-4.500 6-4.500s5.400 1.500 6 4.500"/></svg>Profile</button>
       <button type="button" role="menuitem" id="openAdmin" class="admin-only"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16.500V11M10 16.500v-13M16 16.500V8"/></svg>Dashboard<span id="askCount" class="ask-count" hidden></span></button>
       <button type="button" role="menuitem" id="howMenu"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M8 8.200a2 2 0 1 1 2.800 1.900c-.6.300-.8.700-.8 1.400M10 13.800v.1"/></svg>How this works</button>
@@ -153,6 +154,7 @@
       <div class="buttons"><button type="button" class="primary" id="suggestDone">Back to events</button><button type="button" id="suggestAgain">Send another</button></div>
     </div>
   </section>
+  <section id="listsView" class="lists" aria-label="Lists" hidden></section>
   <p id="status" class="status" hidden></p>
   <section id="mapView" class="map-view" aria-label="Map of events" hidden>
     <p id="mapWords" class="map-note" role="status" hidden></p>
