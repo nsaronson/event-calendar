@@ -551,6 +551,7 @@ button.choice-open:hover .choice-name { text-decoration: underline; }
 .guest .mine-only, body:not(.guest) .guest-only { display: none !important; }
 .signin-panel { width: 260px; padding: 12px 14px 14px; }
 .signin-panel p { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+#gbutton, .list-signin { color-scheme: light; } /* or browsers put a white box behind Google's button in dark mode */
 .signin-panel p .inline-link { padding: 0; font-size: inherit; }
 .signin-panel .signin-message { margin: 10px 0 0; color: var(--accent); }
 
