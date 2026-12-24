@@ -59,6 +59,26 @@ def mentions(text: str, phrases: list[str]) -> int:
     return sum(len(re.findall(rf"(?<!\w){re.escape(p)}(?!\w)", text, re.I)) for p in phrases)
 
 
+# Venues post "closed" days as if they were events. The words around "closed" decide,
+# so that shows like "Case Closed" or "Behind Closed Doors" stay.
+MONTH_OR_DAY = r"(?:(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)(?:uary|ruary|ch|il|ust|ember|ober|day|nesday|urday)?)"
+DATES = rf"(?:{MONTH_OR_DAY}|st|nd|rd|th|and|[\d/.,:&\s–-])*"
+CLOSED = re.compile(
+    rf"^{DATES}\W*(?:"
+    # "Closed", "Club closed", "We are closed", "Library will be closed"
+    r"(?:(?:sorry,?\s+)?(?:the\s+)?(?:we|we['’]re|club|venue|bar|room|kitchen|taproom|theat(?:er|re)|cinema|library|museum|box office)\s+)?"
+    r"(?:(?:is|are|will be)\s+)?closed(?:\W*$|"
+    # "Closed for the holiday", "Closed Dec 24 & 25", "Closed at 8pm"
+    rf"\W+(?:for|on|at|early|until|till|through|today|tonight|tomorrow|this|all day|due|christmas|thanksgiving|new year|\d|{MONTH_OR_DAY}\b))"
+    # "Lilypad is closed for a private event"
+    r"|.*\b(?:is|are|will be)\s+closed\s+(?:for|on|until|till|through|today|tonight|due)\b)", re.I)
+
+
+def closure(title: str) -> bool:
+    """A notice that the venue is closed, not something to go to."""
+    return bool(CLOSED.search(" ".join(title.split())[:200]))  # a notice is short; a huge title would be slow
+
+
 def categorise(event: Event, source: dict, config: dict) -> str:
     for rule in config.get("overrides", []):
         if mentions(event.title, [rule["match"]]):
@@ -98,7 +118,7 @@ def run_source(name: str, config: dict, window: Window) -> SourceResult:
         # Multi-day runs (a two-week Broadway engagement) are all-day on purpose.
         found = [e for e in found if e.timed or e.end is not None]
     excluded = config.get("exclude", []) + source.get("exclude", [])
-    kept = [e for e in found if not mentions(e.title, excluded)]
+    kept = [e for e in found if not mentions(e.title, excluded) and not closure(e.title)]
     prices.mark(kept)
     for event in kept:
         event.category = categorise(event, source, config)
