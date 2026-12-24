@@ -11,6 +11,7 @@
   --shadow: 0 10px 40px rgb(0 0 0 / 0.5);
   color-scheme: dark;
 }
+:root { --page: 952px; } /* the page with its 16px sides */
 * { box-sizing: border-box; }
 body {
   margin: 0; overflow-x: hidden; background: var(--bg); color: var(--ink);
@@ -26,7 +27,7 @@ button { font: inherit; color: inherit; }
 /* The title scrolls away; the controls below it stay pinned. */
 .masthead {
   display: flex; align-items: center; gap: 6px 14px;
-  padding: calc(10px + env(safe-area-inset-top, 0)) 16px 4px; max-width: 1180px; margin: 0 auto;
+  padding: calc(10px + env(safe-area-inset-top, 0)) 16px 4px; max-width: var(--page); margin: 0 auto;
 }
 .masthead .account { margin-left: auto; }
 .how-button { display: flex; align-items: center; gap: 5px; margin-left: auto; padding: 6px 8px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
@@ -51,7 +52,7 @@ h1 img { display: block; border-radius: 8px; }
   border-bottom: 1px solid var(--line); padding: 2px 16px 0;
 }
 .top:not(:has(> .week:not([hidden]), > .adding-bar:not([hidden]), .finder:not([hidden]))) { display: none; }
-.top > * { max-width: 1180px; margin-left: auto; margin-right: auto; }
+.top > * { max-width: calc(var(--page) - 32px); margin-left: auto; margin-right: auto; }
 .tabs { display: flex; gap: 2px; }
 .tabs button { border: 0; background: transparent; padding: 6px 11px; border-radius: 999px; font-weight: 600; font-size: 14px; color: var(--muted); cursor: pointer; white-space: nowrap; }
 .tabs button:hover { color: var(--ink); }
@@ -149,12 +150,13 @@ h1 img { display: block; border-radius: 8px; }
 .wk-name { font-size: 12.5px; color: var(--muted); }
 .wk-num { font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .wk.empty { opacity: 0.35; }
-.wk.on { background: var(--ink); }
+.wk.on { background: var(--ink); opacity: 1; }
+.today-over { margin: 12px 0 4px; font-size: 14px; color: var(--muted); }
 .wk.on .wk-name, .wk.on .wk-num { color: var(--bg); }
 
 /* ------------------------------------------------------------ list */
 
-main { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
+main { max-width: var(--page); margin: 0 auto; padding: 0 16px 48px; }
 .status { color: var(--muted); text-align: center; margin: 32px 0; }
 
 .day-head {
@@ -182,7 +184,8 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
 .row.is-going { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .time { display: flex; flex-direction: column; font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; padding-top: 1px; }
 .time .small { font-weight: 400; font-size: 12px; color: var(--muted); }
-.cat-col, .area-col { display: none; }
+.cat-col, .wide-place { display: none; }
+.more-times { font-size: 12.5px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
 .what { min-width: 0; }
 .title {
   font-weight: 650; font-size: 15px; line-height: 1.25;
@@ -274,14 +277,13 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 16px 48px; }
 @media (prefers-reduced-motion: reduce) { .skeleton i { animation: none; } }
 
 @media (min-width: 760px) {
-  .row { grid-template-columns: 84px 118px minmax(0, 1fr) minmax(120px, 200px) 72px; padding-left: 14px; }
+  .row { grid-template-columns: 76px 118px minmax(0, 1fr) auto; padding-left: 14px; }
+  .wide-place { display: inline; }
+  .sub > .venue { min-width: 0; }
   .row-buttons { flex-direction: row; }
   .hide-row { height: 36px; }
   .cat-col { display: block; padding-top: 1px; }
   .cat-word { display: none; }
-  .place-extra { display: none; }
-  .area-col { display: flex; flex-direction: column; font-size: 13px; padding-top: 1px; min-width: 0; }
-  .area-col .small { color: var(--muted); font-size: 12px; }
 }
 
 /* ------------------------------------------------------------ sheets */
@@ -479,7 +481,10 @@ button.choice-open:hover .choice-name { text-decoration: underline; }
 .coverage th, .coverage td { padding: 6px 10px; text-align: center; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .coverage tr:first-child th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .coverage .cov-cat { text-align: left; border-left: 4px solid var(--cat, var(--line)); padding-left: 8px; }
-.coverage td.gap { color: var(--muted); background: color-mix(in srgb, var(--love) 10%, transparent); }
+.coverage td.gap { color: var(--muted); }
+.coverage-box { margin-bottom: 10px; }
+.coverage-box summary { width: max-content; padding: 4px 0; font-size: 14px; font-weight: 600; cursor: pointer; }
+.coverage-box .venues-note { margin-top: 6px; }
 .coverage td.total { font-weight: 700; }
 .venue-group { padding: 4px 0; }
 .venue-head { display: flex; align-items: center; gap: 10px; font-size: 15px; margin: 0 0 2px; }
@@ -595,11 +600,13 @@ body:not(.admin) .admin-only { display: none !important; }
 #mapCanvas .maplibregl-ctrl-attrib a { color: inherit; }
 /* Rows in the panel are always the narrow kind. */
 .map-panel .row { grid-template-columns: 62px minmax(0, 1fr) 36px; padding-left: 12px; }
-.map-panel .cat-col, .map-panel .area-col { display: none; }
+.map-panel .cat-col, .map-panel .wide-place { display: none; }
 .map-panel .cat-word { display: inline; }
 .map-panel .row-buttons { flex-direction: column; }
 .map-panel .day-head { position: static; }
 @media (min-width: 760px) {
+  /* The map may use the whole window; the header stays where it is. */
+  #mapView { width: min(1180px, 100vw - 48px); margin-left: calc(50% - min(1180px, 100vw - 48px) / 2); }
   .map-body { display: grid; grid-template-columns: minmax(0, 1fr) 370px; gap: 16px; height: max(420px, calc(100dvh - var(--head, 150px) - 175px)); }
   .map-canvas { height: 100%; }
   .map-panel { margin: 0; overflow-y: auto; padding-right: 4px; }
@@ -799,7 +806,7 @@ body.guest .welcome li.mine-only { display: none; }
   .hidden-events .row .sub { row-gap: 4px; }
   .hidden-events .row .sub > .venue { white-space: normal; }
 }
-@media (min-width: 760px) { .hidden-events .row { grid-template-columns: 84px 118px minmax(0, 1fr) minmax(120px, 200px) auto; } }
+@media (min-width: 760px) { .hidden-events .row { grid-template-columns: 76px 118px minmax(0, 1fr) auto; } }
 
 /* Hidden, at the end of each day. */
 .day-body > .day-hidden:not(:first-child) { margin-top: 12px; border-top: 1px dashed var(--line); }
@@ -878,15 +885,13 @@ body.guest .welcome li.mine-only { display: none; }
 .site-foot .inline-link { color: var(--muted); font-weight: 400; }
 
 /* Saved: Events | Lists. And, while adding to a list, which one. */
-.saved-sections { max-width: 1180px; margin: 0 auto 4px; padding: 0 16px; }
+.saved-sections { max-width: var(--page); margin: 0 auto 4px; padding: 0 16px; }
 .lists .list-h h3 { font-size: 18px; }
 .adding-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; padding: 8px 8px 8px 14px; border: 1px solid var(--accent); border-radius: 12px; background: var(--card); font-size: 14px; font-weight: 600; }
 .adding-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adding-bar button { flex: none; }
 .row-buttons:has(.add-row) { margin-top: 0; align-items: flex-end; }
 .add-row { white-space: pre; }
-@media (min-width: 760px) { .row-buttons:has(.add-row) { margin-left: -40px; } }
-.map-panel .row-buttons:has(.add-row) { margin-left: 0; }
 .map-panel .add-row { width: 36px; height: 36px; padding: 0; font-size: 18px; } .map-panel .add-row span { display: none; }
 @media (max-width: 759px) { .add-row { width: 36px; height: 36px; padding: 0; font-size: 18px; } .add-row span { display: none; } }
 .detail-actions .add-here { grid-column: 1 / -1; }
@@ -910,3 +915,7 @@ body.guest .welcome li.mine-only { display: none; }
   .gear { display: block; }
 }
 @media (min-width: 541px) { .phone-menu, #accountMenu .menu-list .phone-theme { display: none; } }
+
+/* Which source each venue comes from is for the site's owner. */
+body:not(.admin) .venue-source { display: none; }
+@media (min-width: 760px) { body:not(.admin) .venue-item { grid-template-columns: minmax(0, 1fr) 240px auto; } }

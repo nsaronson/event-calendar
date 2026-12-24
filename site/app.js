@@ -32,6 +32,7 @@ const state = {
   date: "upcoming", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260, // All opens on the next 14 days
   openParts: new Set(), closedParts: new Set(), closedDays: new Set(), closedBlocks: new Set(), longWeek: false, laterWeekly: false,
   areas: new Set(), notAreas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
+  coverageOpen: false, // Somewhere's table of venues by type and area
   venuesBy: localStorage.getItem("venuesBy") === "area" ? "area" : "type", openCities: new Set(),
   venuesSort: localStorage.getItem("venuesSort") || "most", // or "name", "next", "fav"
   prefs: "venues", venueSearch: "", venueType: "", venueArea: "", // the Somewhere tab, apart from the filters
@@ -1277,8 +1278,16 @@ function whenCell(group) {
     } else cell.append(el("span", "", "All day"));
     return cell;
   }
-  for (const x of group) cell.append(el("span", "", timeText(x)));
+  // Two times fit beside the title; with more, the rest go on a line under it.
+  const shown = group.length > 2 ? group.slice(0, 1) : group;
+  for (const x of shown) cell.append(el("span", "", timeText(x)));
   return cell;
+}
+
+// "Also 1:30, 3:45, 7:15 PM": AM or PM once for each run of times.
+function otherTimes(group) {
+  const times = group.slice(1).map((x) => timeText(x).split(/\s/));
+  return "Also " + times.map(([clock, half], i) => (times[i + 1]?.[1] === half ? clock : `${clock} ${half}`)).join(", ");
 }
 
 function row(group, more) {
@@ -1305,7 +1314,14 @@ function row(group, more) {
   const away = distance(e);
   const place = el("span", "venue", venueName(e));
   const where = [e.neighborhood || e.city, away !== null ? milesText(away) : ""].filter(Boolean);
-  if (where.length) place.append(el("span", "place-extra", ` · ${where.join(" · ")}`));
+  if (where.length) {
+    const extra = el("span", "place-extra", ` · ${where[0]}`);
+    // Wider screens have room for the city and the walk too.
+    if (e.neighborhood && e.city) extra.append(el("span", "wide-place", `, ${e.city}`));
+    if (where[1]) extra.append(` · ${where[1]}`);
+    if (away !== null && walkText(away)) extra.append(el("span", "wide-place", ` · ${walkText(away)}`));
+    place.append(extra);
+  }
   sub.append(tagOf(e.category, e.category_name, "cat-word"));
   sub.append(place);
   const key = seriesKey(e);
@@ -1333,6 +1349,7 @@ function row(group, more) {
   if ((hidden || undoing) && hiddenWith(e)) sub.append(el("span", "badge why-hidden", hiddenWith(e)));
   if (e.status === "gone") sub.append(el("span", "badge", "no longer listed"));
   what.append(sub);
+  if (group.length > 2 && !e.all_day) what.append(el("div", "more-times", otherTimes(group)));
   const reason = state.tab === "foryou" && group.map((x) => state.reasons.get(x.id)).find(Boolean);
   if (reason) what.append(el("div", "reason", reason));
 
@@ -1346,13 +1363,8 @@ function row(group, more) {
     else setFlag(e.id, { star: true });
   };
 
-  const areaCol = el("div", "area-col");
-  areaCol.append(el("span", "", e.neighborhood || e.city || ""));
-  if (e.neighborhood && e.city) areaCol.append(el("span", "small", e.city));
-  if (away !== null) areaCol.append(el("span", "small", `${milesText(away)}${walkText(away) ? " · " + walkText(away) : ""}`));
-
   const buttons = el("div", "row-buttons mine-only");
-  r.append(whenCell(group), cat, what, areaCol, buttons);
+  r.append(whenCell(group), cat, what, buttons);
   if (undoing) {
     const unhide = el("button", "venue-action", "Unhide");
     unhide.type = "button";
@@ -1914,8 +1926,9 @@ function jumpTo(day) {
 function markWeek() {
   if (state.tab !== "all" || state.display !== "list") return;
   const line = $("top").getBoundingClientRect().bottom + 4;
-  let current = today();
-  for (const s of document.querySelectorAll("#list .day[data-day]")) {
+  const sections = document.querySelectorAll("#list .day[data-day]");
+  let current = sections[0]?.dataset.day || today(); // not today once today is over
+  for (const s of sections) {
     if (s.getBoundingClientRect().top <= line) current = s.dataset.day; else break;
   }
   if (!state.longWeek && current > addDays(today(), 6)) { state.longWeek = true; buildWeek(); return; } // scrolled into the second week
@@ -1978,6 +1991,7 @@ function missNote() {
     return note("Tonight starts at 5 PM, so nothing is on at the time you picked.", "Show all of today", () => setRange("today"));
   }
   const others = state.events.filter((e) => passesFilters(e, { anyDate: true })).length;
+  if (others && state.date === "tonight") return note("Nothing tonight.", "See what's next", () => setRange("upcoming"));
   return others ? note(`Nothing ${dateWords()}, but ${countText(others, "event")} on other dates.`, "Show all dates", () => setRange("")) : null;
 }
 
@@ -2005,6 +2019,9 @@ function allContent(shown) {
   const { items, more } = nearDates() ? { items: shown } : collapse(shown);
   const hidden = signedIn() && !state.showHidden ? state.events.filter((e) => isHidden(e) && passesFilters(e, { evenHidden: true })) : [];
   const content = days(items, { more, hidden, anchor: true, grouped: true, fold: nearDates() && !state.search && !state.categories.size });
+  if (state.date === "upcoming" && shown.length && !state.events.some((e) => firstDay(e) <= today() && !isHidden(e) && e.status !== "gone")) {
+    content.unshift(el("p", "today-over", `${new Date().getHours() >= 17 ? "Nothing left tonight" : "Nothing listed today"}. Here's what's next.`));
+  }
   if (state.date) {
     if (!shown.length && missNote()) return [missNote(), ...content];
     const others = state.events.filter((e) => passesFilters(e, { anyDate: true })).length - shown.length;
@@ -2816,6 +2833,9 @@ function renderVenues() {
   const cities = cityList(), byArea = state.venuesBy === "area";
   const scrolled = $("list").querySelector(".coverage-scroll")?.scrollLeft || 0;
   const intro = el("section", "venues-intro"), box = el("div", "coverage-scroll");
+  const table = el("details", "coverage-box");
+  table.open = state.coverageOpen;
+  table.ontoggle = () => { state.coverageOpen = table.open; };
   const possible = venueEvents();
   const items = possible.filter((e) => (!state.venueType || e.category === state.venueType) && inVenueArea(e));
   box.append(coverageGrid(types, cities, possible));
@@ -2835,7 +2855,8 @@ function renderVenues() {
     line.append(clear, " ");
   }
   line.append(foldAllButton());
-  intro.append(el("p", "venues-note", "How many venues have upcoming events. Pick a heading or a number to see just those; a dash is a possible gap."), box, line);
+  table.append(el("summary", "", "Browse by type and area"), el("p", "venues-note", "How many venues have upcoming events. Pick a heading or a number to see just those."), box);
+  intro.append(table, line);
 
   const venues = sortVenues(gatherVenues(items, !byArea));
   let sections;
@@ -3783,7 +3804,8 @@ $("welcomeAll").onclick = () => $("welcome").close();
 $("welcomeTonight").onclick = async () => {
   $("welcome").close();
   if (state.tab !== "all") await setTab("all");
-  setRange("tonight");
+  // Late at night there may be nothing left; Upcoming says so and shows what's next.
+  setRange(state.events.length && !state.events.some((e) => passesFilters(e, { anyDate: true }) && firstDay(e) === today()) ? "upcoming" : "tonight");
   window.scrollTo(0, 0);
 };
 
