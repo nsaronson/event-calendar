@@ -182,6 +182,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-23 | Added the Somerville Theatre and Capitol Theatre (`wp_theatre`): their feed lists the shows, each show's page its times. They get a plainer user agent, `social-calendar/1.0 (...)` | Their robots.txt allows everything, but their server hangs up on user agents starting `Mozilla/5.0 (compatible`. Giving just the tool's name works, so no pretending to be a browser |
 | 2026-12-23 | Added the Crystal Ballroom from its own events page (`crystal_ballroom`), as a backup source | Same cause and same fix as the two theatres. One page has every show's date and times. Backup, so shows shared with Global Arts Live or Passim keep their entry and stars |
 | 2026-12-23 | Hiding: a category can be "Only from favorites" (saved as `fav_only`); each day in Do Smth ends with a closed Hidden part; Unhide has Undo; the Hidden page has a search, day cards, and venues by event type | Over 50 trivia bars had been hidden one at a time |
+| 2026-12-23 | Each task gets its own branch and folder, then a pull request; `main` takes nothing else. Rules in `CLAUDE.md` | Two agents were sharing one folder, and every push to `main` goes live |
 
 ## Open questions
 

@@ -7,3 +7,4 @@ samconfig.toml
 .claude/settings.local.json
 .data/
 that-key.json
+.claude/worktrees/
