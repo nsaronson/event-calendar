@@ -888,3 +888,8 @@ body.guest .welcome li.mine-only { display: none; }
 @media (max-width: 759px) { .add-row { width: 36px; height: 36px; padding: 0; font-size: 18px; } .add-row span { display: none; } }
 .detail-actions .add-here { grid-column: 1 / -1; }
 .add-row.on, .add-here.on { border-color: var(--accent); color: var(--accent); }
+.list-adds { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.adding-bar span { flex: 1; }
+.pick-time.is-own { display: inline-flex; align-items: center; cursor: default; }
+.pick-time.is-own:hover { border-color: var(--line); }
+.pick-buttons .pick-edit { padding: 4px 10px; }

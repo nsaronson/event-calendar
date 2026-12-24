@@ -187,6 +187,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-23 | Anyone with a Google account can sign in and make lists. Replaces "restricted to my email". The Dashboard stays the owner's, and lists published lists with Take down; readers can report one. Google rather than no sign-in at all, so a list has someone behind it and can be edited from any device | Asked for: making a list shouldn't need an invitation |
 | 2026-12-23 | Change emails only for the accounts in `SIGNIN_EMAILS`; one address that fails no longer stops the rest | Amazon SES sends only to addresses it has verified |
 | 2026-12-23 | Lists live under Saved (Events, Lists) at `#saved/lists`. Adding an event adds that one date; the list's page can add more or all. "Add events" browses Do Smth with an Add button on each row, replacing the search box on the list | Asked for: a list usually means one night, and the main page already has the search and filters |
+| 2026-12-23 | A list can hold events typed in by its maker (title, place, optional date, time and link), kept only inside that list as a pick with `own` | Asked for: a film at AMC belongs on a list without joining the site |
 
 ## Open questions
 

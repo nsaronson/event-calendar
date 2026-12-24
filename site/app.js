@@ -3312,7 +3312,7 @@ function saveWords(field, value, act) {
 const flushWords = () => { for (const { send } of [...wording.values()]) send(); };
 function listNews(text) { const box = document.querySelector(".list-saved"); if (box) box.textContent = text; }
 
-function changeLists(path, method, body, { quiet = false } = {}) {
+function changeLists(path, method, body, { quiet = false, problem: explain } = {}) {
   listSavesLeft++;
   listNews("Saving…");
   const saved = listSaves.then(async () => {
@@ -3322,7 +3322,8 @@ function changeLists(path, method, body, { quiet = false } = {}) {
     if (answer) state.lists = answer.lists;
     if (!quiet) redrawLists();
     listNews(problem ? `Not saved: ${problem}` : listSavesLeft || wording.size ? "Saving…" : "Saved");
-    if (problem && !document.querySelector(".list-saved")) tell(`Not saved: ${problem}`);
+    if (problem && explain) explain(problem);
+    else if (problem && !document.querySelector(".list-saved")) tell(`Not saved: ${problem}`);
     return answer;
   });
   listSaves = saved;
@@ -3370,6 +3371,33 @@ async function addEvents(list) {
   await setTab("all");
   window.scrollTo(0, 0);
 }
+// An event that isn't on the site, typed in for one list.
+const own = { list: "", key: "", before: "" };
+const ownValues = () => ({ title: $("owName").value, venue: $("owVenue").value, date: $("owDate").value, time: $("owTime").value, url: $("owUrl").value.trim() });
+const ownChanged = () => JSON.stringify(ownValues()) !== own.before;
+function openOwn(id, pick) {
+  const timed = pick && pick.first.length > 10, at = timed ? startMinutes({ start: pick.first }) : 0;
+  $("owName").value = pick?.title || ""; $("owVenue").value = pick?.venue || ""; $("owUrl").value = pick?.url || "";
+  $("owDate").value = !pick ? "" : timed ? localDay(new Date(pick.first)) : pick.first;
+  $("owTime").value = timed ? `${String(Math.floor(at / 60)).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}` : "";
+  Object.assign(own, { list: id, key: pick?.key || "", before: JSON.stringify(ownValues()) });
+  $("ownTitle").textContent = pick ? "Edit your event" : "Add your own event";
+  $("ownSave").textContent = pick ? "Save" : "Add to list";
+  $("ownMessage").textContent = "";
+  $("ownDialog").showModal();
+}
+$("ownForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const typed = ownValues();
+  if (typed.url && !/^[a-z]+:/i.test(typed.url)) typed.url = `https://${typed.url}`;
+  $("ownSave").disabled = true;
+  $("ownMessage").textContent = "";
+  const saved = await changeList(own.list, { own: { ...typed, ...(own.key ? { key: own.key } : {}) } }, { problem: (text) => { $("ownMessage").textContent = `Not saved: ${text}`; } });
+  $("ownSave").disabled = false;
+  if (saved) $("ownDialog").close();
+};
+$("ownCancel").onclick = () => $("ownDialog").close();
+$("addingOwn").onclick = () => openOwn(listsPage.adding);
 $("addingDone").onclick = () => openList(listsPage.adding);
 function addRow(list, group) {
   const on = group.filter((x) => dateOn(list, x)), many = group.length > 1, title = group[0].title;
@@ -3421,17 +3449,22 @@ function listMenu(e) {
 
 // A pick's coming times. If its title was changed since, the event it was picked from leads to it.
 function showingsOf(pick, all = false) {
+  if (pick.own) { // typed in for this list: one time, or none given, which never runs out
+    const x = { id: "", title: pick.title, venue: pick.venue, url: pick.url, start: pick.first, all_day: pick.first.length <= 10 };
+    const on = !x.start || (x.all_day ? x.start >= today() : new Date(x.start).getTime() >= Date.now() - 30 * 60e3);
+    return on ? [x] : [];
+  }
   const now = eventById(pick.event), keys = [nameKey(pick.key), now && nameKey(seriesKey(now))];
   return state.events.filter((x) => keys.includes(nameKey(seriesKey(x))) && x.status !== "gone"
     && (all || !pick.only.length || pick.only.includes(x.id))
     && (x.all_day ? lastDay(x) >= today() : new Date(x.start).getTime() >= Date.now() - 30 * 60e3))
     .sort((a, b) => a.start.localeCompare(b.start));
 }
-const showingText = (x) => (x.all_day && lastDay(x) !== firstDay(x) ? `${shortDate(firstDay(x))} – ${shortDate(lastDay(x))}` : `${shortDay(firstDay(x))}, ${timeText(x)}`);
+const showingText = (x) => (!x.start ? "" : x.all_day && lastDay(x) !== firstDay(x) ? `${shortDate(firstDay(x))} – ${shortDate(lastDay(x))}` : `${shortDay(firstDay(x))}, ${timeText(x)}`);
 // "Every Thursday" for a regular night on a list with all its dates.
 const regularly = (pick, times) => { const s = !pick.only.length && times.length > 1 && state.series.get(seriesKey(times[0])); return s && s.weekly ? s.label : ""; };
 // Nothing left to go to, though its date is still ahead: cancelled, or taken off the venue's listing.
-const delisted = (pick) => !showingsOf(pick).length && (pick.last.length > 10 ? new Date(pick.last).getTime() >= Date.now() - 30 * 60e3 : pick.last >= today());
+const delisted = (pick) => !pick.own && !showingsOf(pick).length && (pick.last.length > 10 ? new Date(pick.last).getTime() >= Date.now() - 30 * 60e3 : pick.last >= today());
 function pastDates(pick) {
   const [from, to] = [pick.first, pick.last].map((at) => (at.length > 10 ? localDay(new Date(at)) : at));
   const year = to.slice(0, 4) === today().slice(0, 4) ? "" : `, ${to.slice(0, 4)}`;
@@ -3444,7 +3477,7 @@ function listAsText(list) {
   picks.forEach(([pick, times], i) => {
     const often = regularly(pick, times), few = often ? 1 : 4, more = times.length - few;
     lines.push("", `${i + 1}. ${pick.title} (${venueName(pick)})`, ...(pick.note ? [pick.note] : []),
-      often ? `${often}, ${timeText(times[0])}; next ${shortDay(firstDay(times[0]))}` : times.slice(0, few).map(showingText).join("; ") + (more > 0 ? `; and ${countText(more, "more time")}` : ""), ...(pick.url ? [pick.url] : []));
+      ...[often ? `${often}, ${timeText(times[0])}; next ${shortDay(firstDay(times[0]))}` : times.slice(0, few).map(showingText).join("; ") + (more > 0 ? `; and ${countText(more, "more time")}` : "")].filter(Boolean), ...(pick.url ? [pick.url] : []));
   });
   if (list.public) lines.push("", `The list, with current times: ${listLink(list.id)}`);
   return lines.join("\n");
@@ -3524,7 +3557,7 @@ function readList(list) {
     if (picks.length) page.append(el("h3", "list-over", title), ...picks.map((pick) => readPick(pick, list)));
   }
   const foot = el("div", "list-foot");
-  foot.append(el("span", "", "Times are kept up to date from each venue."), button("small-button", "See everything that's on", async () => { await setTab("all"); window.scrollTo(0, 0); }));
+  foot.append(el("span", "", list.picks.some((p) => p.own) ? `Times are kept up to date from each venue, except for events ${list.by || "the list's maker"} added by hand.` : "Times are kept up to date from each venue."), button("small-button", "See everything that's on", async () => { await setTab("all"); window.scrollTo(0, 0); }));
   const own = myList(list.id), about = el("p", "list-about", own ? "" : "Lists are put together by people who use the site. ");
   if (!own) about.append(button("inline-link", "Make your own", () => openList("")), " · ", button("inline-link", "Report this list", () => reportList(list)));
   page.append(foot, about);
@@ -3564,6 +3597,14 @@ function readPick(pick, list) {
   card.append(el("h3", "", pick.title), el("p", "pick-venue", times.length ? [venueName(pick), regularly(pick, times)].filter(Boolean).join(" · ") : `${venueName(pick)} · ${pastDates(pick)}`));
   if (pick.note) card.append(el("p", "pick-note", pick.note));
   if (!times.length) return card;
+  if (pick.own) { // it has no page here, so its link is the way to it
+    const row = el("div", "pick-times"), link = el("a", "small-button", "Event page ↗");
+    if (times[0].start) row.append(el("span", "pick-time is-own", showingText(times[0])));
+    link.href = pick.url; link.target = "_blank"; link.rel = "noopener nofollow";
+    if (pick.url) row.append(link);
+    if (row.firstChild) card.append(row);
+    return card;
+  }
   const few = regularly(pick, times) ? 3 : PICK_TIMES, open = listsPage.expanded.has(pick.key), row = el("div", "pick-times");
   for (const x of open ? times : times.slice(0, few)) {
     const b = button("pick-time", showingText(x), () => openDetail([x.id], 0));
@@ -3632,20 +3673,22 @@ function editList(list) {
 
   const picks = list.picks.map((pick, i) => editPick(list, pick, i));
   const heading = el("div", "list-top list-h");
-  heading.append(el("h3", "", `Picks (${list.picks.length})`), button("small-button primary", "+ Add events", () => addEvents(list)));
+  const adds = el("div", "list-adds");
+  adds.append(button("small-button", "Add your own", () => openOwn(list.id)), button("small-button primary", "+ Add events", () => addEvents(list)));
+  heading.append(el("h3", "", `Picks (${list.picks.length})`), adds);
   const remove = button("clear-link list-delete", "Delete this list", async () => {
     if (!confirm(`Delete ${list.title}? This can't be undone.`)) return;
     flushWords();
     if (await changeLists(`/api/lists/${list.id}`, "DELETE", undefined, { quiet: true })) { wording.clear(); openList(""); }
   });
-  return [bar, act, ...(list.blocked ? [el("p", "list-lead", "The site's owner took this list down, so it can't be published. Think that's a mistake? Use Say Smth to get in touch.")] : []), fields, heading, ...(list.picks.length ? [] : [el("p", "list-lead", "Nothing on it yet. Browse what's on and add what you like.")]), ...picks, remove];
+  return [bar, act, ...(list.blocked ? [el("p", "list-lead", "The site's owner took this list down, so it can't be published. Think that's a mistake? Use Say Smth to get in touch.")] : []), fields, heading, ...(list.picks.length ? [] : [el("p", "list-lead", "Nothing on it yet. Browse what's on, or add your own event that isn't on this site.")]), ...picks, remove];
 }
 
 function editPick(list, pick, i) {
   const card = el("section", "pick-card"), top = el("div", "pick-head"), words = el("div");
   card.style.setProperty("--cat", colorOf(pick.category));
   const times = showingsOf(pick);
-  words.append(el("h3", "", pick.title), el("p", "pick-venue", `${venueName(pick)} · ${times.length ? (times.length > 1 ? `${times.length} showtimes, next ` : "") + showingText(times[0]) : delisted(pick) ? "no longer listed by the venue; it may be cancelled" : "no dates left, so it's under Been and gone"}`));
+  words.append(el("h3", "", pick.title), el("p", "pick-venue", `${venueName(pick)} · ${times.length ? (times.length > 1 ? `${times.length} showtimes, next ` : "") + (showingText(times[0]) || "no date given") : delisted(pick) ? "no longer listed by the venue; it may be cancelled" : "no dates left, so it's under Been and gone"}`));
   const move = (by) => {
     const order = list.picks.map((p) => p.key);
     order.splice(i + by, 0, ...order.splice(i, 1));
@@ -3661,6 +3704,7 @@ function editPick(list, pick, i) {
   });
   off.setAttribute("aria-label", `Remove ${pick.title}`);
   const buttons = el("div", "pick-buttons");
+  if (pick.own) buttons.append(button("small-button pick-edit", "Edit", () => openOwn(list.id, pick)));
   buttons.append(up, down, off);
   top.append(words, buttons);
   const fields = el("div", "fields");
@@ -3730,7 +3774,7 @@ $("welcomeTonight").onclick = async () => {
 // event (#event/<id>), which works as a link for anyone. An open event or
 // window counts as one step on top of its tab, so Back closes it first.
 
-const typedIn = { handDialog: handChanged, onceDialog: onceChanged, postDialog: () => Boolean($("postText").value.trim()) };
+const typedIn = { ownDialog: ownChanged, handDialog: handChanged, onceDialog: onceChanged, postDialog: () => Boolean($("postText").value.trim()) };
 
 // For you ("foryou": new this week, then suggestions) is set aside for now. To bring
 // it back: its button in index.html, and foryou: "foryou" here.

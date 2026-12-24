@@ -45,7 +45,7 @@
   <button type="button" data-v="mine">Events</button><button type="button" data-v="lists">Lists <span class="fold-count" id="listCount"></span></button>
 </div>
 <header class="top" id="top">
-  <div id="addingBar" class="adding-bar" role="status" hidden><span id="addingWords"></span> <button type="button" id="addingDone" class="small-button primary">Done</button></div>
+  <div id="addingBar" class="adding-bar" role="status" hidden><span id="addingWords"></span> <button type="button" id="addingOwn" class="small-button">Not listed?</button> <button type="button" id="addingDone" class="small-button primary">Done</button></div>
   <div class="controls">
   <div class="ranges" id="ranges" role="group" aria-label="Dates to show">
     <button type="button" data-v="upcoming" title="The next 14 days">Upcoming</button>
@@ -254,6 +254,25 @@
       <button type="button" id="handCancel">Cancel</button>
       <button type="button" id="handReset">Undo my edits</button>
       <button type="button" id="handRemove">Remove from the site</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="ownDialog" class="home-dialog" aria-labelledby="ownTitle">
+  <form id="ownForm" class="fields">
+    <h2 id="ownTitle">Add your own event</h2>
+    <p class="hint">For something that isn't on this site, like a movie at a big theater. It goes on this list only.</p>
+    <label>What <input id="owName" type="text" required maxlength="120" autocomplete="off"></label>
+    <label>Where <input id="owVenue" type="text" required maxlength="200" autocomplete="off" placeholder="AMC Boston Common 19"></label>
+    <div class="two">
+      <label>Date, if it has one <input id="owDate" type="date"></label>
+      <label>Time, if it has one <input id="owTime" type="time"></label>
+    </div>
+    <label>Link <input id="owUrl" type="text" inputmode="url" maxlength="500" placeholder="Optional" autocapitalize="off" spellcheck="false"></label>
+    <p id="ownMessage" class="hint" role="alert"></p>
+    <div class="buttons">
+      <button type="submit" id="ownSave" class="primary">Add to list</button>
+      <button type="button" id="ownCancel">Cancel</button>
     </div>
   </form>
 </dialog>

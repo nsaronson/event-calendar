@@ -10,6 +10,9 @@ A pick is a show (a title at a venue) and the dates of it that are on the list
 ("only"). Adding an event adds just that date; naming none means every date,
 later ones included. A pick keeps its own copy of the show's details, so an old
 list still reads properly once its events are gone.
+
+A pick can also be someone's own: an event that isn't on the site, typed in for
+this list alone. Its key is "own:<hex>", and it never becomes a site event.
 """
 from __future__ import annotations
 
@@ -18,6 +21,7 @@ import secrets
 from datetime import datetime
 
 from .flags import name_key
+from .model import TZ
 
 PUBLISHED = "_published"
 ID = r"[0-9a-f]{12}"
@@ -62,6 +66,26 @@ def snapshot(key: str, events: dict, only: list[str]) -> dict | None:
             "first": dates[0]["start"], "last": (newest.get("end") if newest.get("all_day") else None) or newest["start"]}
 
 
+def own_details(typed) -> dict:
+    """An event typed in for a list: a title and place, and a date, time and link if there are any."""
+    typed = typed if isinstance(typed, dict) else {}
+    title, venue = text(typed.get("title", ""), 120, "title"), text(typed.get("venue", ""), 200, "place")
+    day, clock, url = (text(typed.get(k, ""), 500, what) for k, what in (("date", "date"), ("time", "time"), ("url", "link")))
+    if not title or not venue:
+        raise ValueError("say what it is and where")
+    if clock and not day:
+        raise ValueError("a time needs a date too")
+    if url and not re.fullmatch(r"https?://[^\s/]+\S*", url, re.I):
+        raise ValueError("the link should start with https://")
+    try:
+        start = datetime.strptime(day, "%Y-%m-%d").date().isoformat() if day else ""
+        if clock:
+            start = datetime.strptime(f"{start} {clock}", "%Y-%m-%d %H:%M").replace(tzinfo=TZ).isoformat()
+    except ValueError:
+        raise ValueError("check the date and time") from None
+    return {"title": title, "venue": venue, "url": url, "category": "", "event": "", "first": start, "last": start}
+
+
 def same(pick: dict, key) -> bool:
     return isinstance(key, str) and name_key(pick["key"]) == name_key(key)
 
@@ -90,6 +114,17 @@ def edited(current: dict, change: dict, events) -> dict:
                 raise ValueError(f"pick up to {DATES} dates, or all of them")
             only = [*pick["only"], event["id"]]
             pick.update(snapshot(pick["key"], stored, only), only=only)
+    if "own" in change:
+        details = own_details(change["own"])
+        if "key" in change["own"]:
+            pick = next((p for p in found["picks"] if p.get("own") and same(p, change["own"]["key"])), None)
+            if pick is None:
+                raise ValueError("that isn't on the list any more")
+            pick.update(details)
+        elif len(found["picks"]) >= PICKS:
+            raise ValueError(f"a list can hold {PICKS} picks")
+        else:
+            found["picks"].append({"key": f"own:{secrets.token_hex(6)}", "own": True, "note": "", "only": [], **details})
     if "remove" in change:
         found["picks"] = [p for p in found["picks"] if not same(p, change["remove"])]
     if "pick" in change:
