@@ -25,7 +25,7 @@ and deploy it is in `README.md`.
   - Theater: Boch Center, Broadway In Boston, Boston Ballet, Huntington, Emerson Colonial (BosTix), A.R.T.,
     Lyric Stage, the Rockwell
   - Film: Brattle, Coolidge, Harvard Film Archive, Capitol Theatre (Arlington), Somerville
-    Theatre (also concerts and stage shows)
+    Theatre (also concerts and stage shows), AMC Assembly Row (through SerpApi)
   - Concerts and events: Crystal Ballroom
   - Sports: Red Sox, Bruins
   - Trivia, games and community: TriviaNearMe, Winter Hill, Remnant, Side Quest, Mighty

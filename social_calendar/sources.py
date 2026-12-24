@@ -1112,6 +1112,50 @@ def parse_coolidge_film(name: str, path: str, page: str, window: Window) -> list
     return events
 
 
+def google_showtimes(name: str, settings: dict, window: Window) -> list[Event]:
+    """A movie theater's next 7 days, as Google shows them, through SerpApi (our
+    key; 250 free searches a month, and this uses one or two a run). Settings:
+    theater = its name on Google, venue, url."""
+    key = os.environ.get("SERPAPI_API_KEY")
+    if not key:
+        raise Skip("no SerpApi key yet")
+    # Google leaves the showtimes out of some searches, so ask a second way.
+    for search in (settings["theater"], settings["theater"] + " movie times"):
+        query = urlencode({"engine": "google", "q": search, "location": settings["location"],
+                           "hl": "en", "gl": "us", "api_key": key})
+        data = fetch_json(f"https://serpapi.com/search.json?{query}", attempts=2)
+        if events := parse_google_showtimes(name, settings, data, window):
+            return events
+    raise ValueError("Google showed no showtimes")  # not "everything's cancelled"
+
+
+def parse_google_showtimes(name: str, settings: dict, data: dict, window: Window) -> list[Event]:
+    if (data.get("knowledge_graph") or {}).get("title") != settings["theater"]:
+        return []  # some other theater's
+    formats: dict[tuple[str, datetime], list[str]] = {}
+    for listed in data.get("showtimes") or []:
+        if listed["day"] in ("Today", "Tomorrow"):
+            day = window.first + timedelta(days=listed["day"] == "Tomorrow")
+        else:  # "Dec 26"; the year is this one, or next once December is over
+            month = datetime.strptime(listed["date"].split()[0], "%b").month
+            day = date(window.first.year + (month < window.first.month), month, int(listed["date"].split()[1]))
+        for film in listed.get("movies") or []:
+            for showing in film["showing"]:
+                for text in showing["time"]:
+                    clock = datetime.strptime(text.replace(" ", "").upper(), "%I:%M%p")
+                    # 12:15am is listed with the evening before it.
+                    start = at(day + timedelta(days=clock.hour < 4), clock.strftime("%H:%M"))
+                    kinds = formats.setdefault((clean(film["name"]), start), [])
+                    if showing.get("type") and showing["type"] not in kinds:
+                        kinds.append(showing["type"])
+    # Titles stay plain, so a film shares a row with other theaters showing it.
+    # Two screens at the same time are one event.
+    return [Event(
+        source=name, uid=f"{title}|{start.isoformat()}", title=title, start=start,
+        venue=settings["venue"], url=settings["url"], details=" · ".join(kinds),
+    ) for (title, start), kinds in formats.items()]
+
+
 def wp_theatre(name: str, settings: dict, window: Window) -> list[Event]:
     """Sites using WordPress's "Theater" plugin (Somerville Theatre, Capitol).
 
@@ -1785,6 +1829,7 @@ SOURCE_TYPES.update(
     ica=ica,
     harvard_film_archive=harvard_film_archive,
     coolidge=coolidge,
+    google_showtimes=google_showtimes,
     wp_theatre=wp_theatre,
     crystal_ballroom=crystal_ballroom,
     eventbrite=eventbrite,
