@@ -68,6 +68,23 @@ class SourceTest(unittest.TestCase):
         self.assertTrue(self.run_with([]).error)
         self.assertTrue(self.run_with([], allow_empty=True).ok)
 
+    def test_closed_notices_are_left_out(self):
+        notices = ["club closed", "Closed", "CLOSED!", "Closed Dec 24 & 25 & 26", "12/27 Closed at 8pm", "Closed for Shopping",
+                   "Library Closed", "Lilypad is closed for a private event.", "We're Closed", "Dec 25: Closed", "Closed Christmas Day", "Closed New Year's Eve"]
+        shows = ["Case Closed", "Behind Closed Doors", "Closed Circuit", "The Closed Set with DJ Ray", "Closing Night Party",
+                 "Disclosed", "Enclosed for You"]
+        later = datetime(2027, 1, 12, 20, tzinfo=timezone.utc)
+        listed = [Event("s", t, t, later, "v", "https://example.com") for t in notices + shows]
+        found = self.run_with(listed).events
+        self.assertEqual(sorted(e.title for e in found), sorted(shows))
+
+    def test_address_is_not_repeated(self):
+        page = """<script type="application/ld+json">{"@type": "Event", "name": "Show", "startDate": "2027-02-01T20:00:00-05:00",
+            "location": {"address": "5 Main St, Cambridge, MA"}}</script>"""
+        for ours, shown in (("Club, 5 Main St, Cambridge, MA",) * 2, ("Club", "Club, 5 Main St, Cambridge, MA")):
+            [found] = sources.parse_jsonld("s", {"url": "https://example.com", "venue": ours}, page)
+            self.assertEqual(found.venue, shown)
+
     def test_errors_are_contained(self):
         self.assertIn("boom", self.run_with(error=ValueError("boom")).error)
 
