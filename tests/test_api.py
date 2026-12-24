@@ -85,6 +85,35 @@ class ApiTest(unittest.TestCase):
                                  ("POST", "/api/public/events"), ("DELETE", "/api/sources/x")):
                 self.assertEqual(api.route(method, path, {}, "{}", events=self.events, flags=self.flags)["statusCode"], 401, path)
 
+    def test_an_event_link_previews_as_the_event(self):
+        page = lambda event_id, method="GET": api.route(method, f"/api/public/event/{event_id}", {}, "", events=self.events, flags=self.flags)
+        now = datetime.now(TZ)
+        eve = (now + timedelta(days=3)).replace(hour=20, minute=30, second=0, microsecond=0)
+        nasty = Event("club", "2", '"><script>alert(1)</script> & Co', eve, 'Bob\'s "Bar", 1 Main St', "https://e.com", category="comedy", city="Cambridge")
+        run = Event("club", "3", "A Run", now.date(), "Club", "https://e.com", end=now.date() + timedelta(days=4), category="comedy")
+        over = Event("club", "4", "Old Show", now - timedelta(days=3), "Club", "https://e.com", category="comedy")
+        save(self.events, CONFIG, [SourceResult("club", [self.show, nasty, run, over])], datetime.now(timezone.utc))
+        found = page(nasty.key)
+        self.assertEqual((found["statusCode"], found["headers"]["Content-Type"]), (200, "text/html; charset=utf-8"))
+        self.assertIn("s-maxage=600", found["headers"]["Cache-Control"])
+        self.assertNotIn("<script>alert", found["body"])
+        self.assertIn('og:title" content="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt; &amp; Co"', found["body"])
+        self.assertIn(f"{eve:%a, %b} {eve.day}", found["body"])
+        self.assertIn(" at 8:30 PM · Bob&#x27;s &quot;Bar&quot;, Cambridge", found["body"])
+        self.assertIn(f'<a class="action primary" href="/#event/{nasty.key}">', found["body"])  # works without the script
+        self.assertIn(f'location.replace("/#event/{nasty.key}")', found["body"])
+        self.assertIn(" – ", page(run.key)["body"])
+        past = page(over.key)
+        self.assertEqual(past["statusCode"], 200)
+        self.assertIn("been and gone", past["body"])
+        self.assertNotIn("location.replace", past["body"])
+        save(self.events, CONFIG, [SourceResult("club", [self.show])], datetime.now(timezone.utc))
+        self.assertIn("No longer listed", page(nasty.key)["body"])
+        self.assertEqual(page(self.show.key, "HEAD")["statusCode"], 200)
+        for wrong in ("0" * 40, "0" * 39, "../events", self.show.key.upper() + "x", '"><script>'):
+            missing = page(wrong)
+            self.assertEqual((missing["statusCode"], "location.replace" in missing["body"], wrong in missing["body"]), (404, False, False), wrong)
+
     def test_anyone_can_leave_a_suggestion_but_only_the_owner_reads_them(self):
         from social_calendar import inbox
         with patch.dict(os.environ, {"AWS_LAMBDA_FUNCTION_NAME": "x", "ALLOWED_EMAILS": "me@example.com"}):
