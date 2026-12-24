@@ -568,13 +568,35 @@ def fenway_concerts(name: str, settings: dict, window: Window) -> list[Event]:
     return events
 
 
+def performances(first: date, last: date, stamps, window: Window, *, uid: str, **shared) -> list[Event]:
+    """A run as one event per performance, or as a single multi-day event when
+    the times aren't known or don't cover the run's own dates.
+
+    The opening performance keeps the run's id, so a star on the run stays."""
+    stamps = sorted({s.replace(tzinfo=TZ) for s in stamps})
+    # Once a run is open, a site may list only what's left of it.
+    covered = stamps and stamps[-1].date() == last and (
+        stamps[0].date() == first or first <= window.first and first <= stamps[0].date())
+    if not covered:
+        return [Event(uid=uid, start=first, end=last if last != first else None,
+                      details=f"Runs {first:%b %-d} to {last:%b %-d}" if last != first else "", **shared)]
+    opening = stamps[0] if stamps[0].date() == first else None
+    return [Event(uid=uid if s == opening else f"{uid}|{s:%Y-%m-%dT%H:%M}", start=s, **shared) for s in stamps]
+
+
+def clock_time(day: date, text: str) -> datetime:
+    """"7:30 pm", "7pm" or "11AM" on a day."""
+    hour, minute, half = re.match(r"(\d{1,2})(?::(\d\d))?\s*([ap])", text.strip().lower()).groups()
+    return datetime(day.year, day.month, day.day, int(hour) % 12 + (12 if half == "p" else 0), int(minute or 0))
+
+
 def broadway_in_boston(name: str, settings: dict, window: Window) -> list[Event]:
-    """Touring shows; each run becomes one multi-day entry."""
+    """Touring shows. The list gives each run's dates; the show's own page, its times."""
     page = fetch("https://boston.broadway.com/shows/")
     cards = re.findall(r'engagement-card__content-lockup">(.*?)</ul>', page, re.S)
     if not cards:
         raise ValueError("no shows found; the site may have changed")
-    events = []
+    runs = []
     for card in cards:
         dates = clean(re.search(r'performance-dates">(.*?)</p>', card, re.S).group(1))
         link = re.search(r'<a href="([^"]+)"[^>]*>(.*?)</a>', card, re.S)
@@ -588,48 +610,148 @@ def broadway_in_boston(name: str, settings: dict, window: Window) -> list[Event]
         m1, d1, y1, m2, d2, y2 = found.groups()
         last = date(int(y2), MONTHS[(m2 or m1).lower()], int(d2))
         first = date(int(y1 or y2), MONTHS[m1.lower()], int(d1))
-        events.append(
-            Event(
-                source=name,
-                uid=link.group(1),
-                title=clean(link.group(2)),
-                start=first,
-                end=last,
-                venue=where,
-                url=link.group(1),
-                details=f"Runs {dates}",
-            )
-        )
-    return events
+        if last >= window.first and first <= window.last:
+            runs.append((link.group(1), clean(link.group(2)), where, first, last))
+    pages = fetch_all([run[0] for run in runs])
+    return [e for (url, title, where, first, last), page in zip(runs, pages)
+            for e in performances(first, last, broadway_times(page, first, last), window,
+                                  source=name, uid=url, title=title, venue=where, url=url)]
+
+
+def broadway_times(page: str, first: date, last: date) -> list[datetime]:
+    """The "Upcoming Performances" cards. They give no year, so it comes from the run."""
+    found = []
+    for card in page.split('class="performance-card__container"')[1:]:
+        day = re.search(r'performance-card__date">\s*(\w{3})\w* (\d+)', card)
+        listed = re.search(r'performance-card__times">(.*?)</div>', card, re.S)
+        if not day or not listed:
+            continue
+        month = MONTHS[day.group(1).lower()]
+        when = date(first.year if month >= first.month else last.year, month, int(day.group(2)))
+        found += [clock_time(when, c) for c in re.findall(r"\d{1,2}(?::\d\d)?\s*[ap]m", clean(listed.group(1)), re.I)]
+    return found
 
 
 def boston_ballet(name: str, settings: dict, window: Window) -> list[Event]:
-    """One multi-day entry per production."""
+    """Every performance of each production linked from the home page."""
     index = fetch("https://www.bostonballet.org/")
     links = sorted(set(re.findall(r'href="(https://www\.bostonballet\.org/performances/[a-z0-9-]+/)"', index)))
     events, seen = [], set()
     for link, page in zip(links, fetch_all(links)):
-        for series in find_typed(ld_blocks(page), {"EventSeries"}):
-            if series["name"] in seen:
-                continue
-            seen.add(series["name"])
-            first = date.fromisoformat(series["startDate"][:10])
-            last = date.fromisoformat((series.get("endDate") or series["startDate"])[:10])
-            events.append(
-                Event(
-                    source=name,
-                    uid=series["name"],
-                    title=f"Boston Ballet: {clean(series['name'])}",
-                    start=first,
-                    end=last,
-                    venue="Citizens Opera House, 539 Washington St, Boston, MA",
-                    url=series.get("url") or link,
-                    details=f"Runs {first:%b %-d} to {last:%b %-d}",
-                )
-            )
+        found = parse_ballet(page, window)
+        if not found or found[0] in seen:
+            continue  # tours, student nights and extra pages about a production
+        title, first, last, stamps = found
+        seen.add(title)
+        events += performances(first, last, stamps, window, source=name, uid=title, title=f"Boston Ballet: {title}",
+                               venue="Citizens Opera House, 539 Washington St, Boston, MA", url=link)
     if not events and links:
         raise ValueError("no productions found; the site may have changed")
     return events
+
+
+def parse_ballet(page: str, window: Window) -> tuple | None:
+    """(title, first day, last day, performances). Pages carry some of: the run,
+    each performance as data, and a written PERFORMANCE CALENDAR."""
+    blocks = ld_blocks(page)
+    # Its times say +0000 but are Boston times.
+    dances = [d for d in find_typed(blocks, {"DanceEvent"}) if d.get("startDate")]
+    stamps = [datetime.fromisoformat(d["startDate"][:16]) for d in dances if len(d["startDate"]) >= 16]
+    if not stamps:
+        stamps = ballet_calendar(page, window)
+    series = next(iter(find_typed(blocks, {"EventSeries"})), None)
+    if series:
+        first = date.fromisoformat(series["startDate"][:10])
+        last = date.fromisoformat((series.get("endDate") or series["startDate"])[:10])
+        return clean(series["name"]), first, last, stamps
+    if not stamps:
+        return None
+    heading = re.search(r'<meta property="og:title" content="([^"]*)"', page)
+    title = dances[0]["name"].split(": ")[0] if dances else heading.group(1).split(" | ")[0] if heading else ""
+    return (clean(title), min(stamps).date(), max(stamps).date(), stamps) if title else None
+
+
+def ballet_calendar(page: str, window: Window) -> list[datetime]:
+    """"Saturday, May 22, 1:30 pm and 7:30 pm". The weekday tells which year."""
+    found = []
+    text = clean(page.partition("PERFORMANCE CALENDAR")[2])
+    clock = r"\d{1,2}(?::\d\d)? ?[ap]m"
+    for weekday, month, day, clocks in re.findall(rf"([A-Z][a-z]+day), ([A-Z][a-z]+) (\d+), ({clock}(?:(?:,| and|, and| &) {clock})*)", text):
+        number = MONTHS.get(month[:3].lower())
+        for year in (window.first.year, window.first.year + 1, window.first.year - 1):
+            try:
+                when = date(year, number, int(day))
+            except (TypeError, ValueError):
+                continue
+            if WEEKDAYS[when.weekday()] == weekday.lower():
+                found += [clock_time(when, c) for c in re.findall(clock, clocks)]
+                break
+    return found
+
+
+# ------------------------------------------------------------------ BosTix
+# ArtsBoston's calendar, where theaters post their own shows. Its lists come a
+# few at a time, with the rest from the address on their "show more" button.
+
+BOSTIX_MORE = r'data-sourcedata="(https://bostix\.org/wp-admin/admin-ajax\.php\?action=%s[^"]*)"'
+BOSTIX_DATES = 30     # the most performances an event's own page gives...
+BOSTIX_PER_PAGE = 5   # ...and how many each "load more" page has
+
+
+def bostix(name: str, settings: dict, window: Window) -> list[Event]:
+    """Every performance of the shows on a venue's BosTix page."""
+    shows = bostix_shows(settings["page"], window)
+    return [e for url, title, first, last, page in shows
+            for e in performances(first, last, bostix_times(page), window, source=name, uid=url,
+                                  title=title, venue=settings["venue"], url=url)]
+
+
+def bostix_shows(listing: str, window: Window) -> list[tuple]:
+    """(address, title, first day, last day, its page) for a venue's or company's upcoming shows."""
+    page = fetch(listing)
+    if 'data-target="1"' not in page:
+        raise ValueError("BosTix's list of upcoming events wasn't found; the site may have changed")
+    part = page.partition('data-target="1"')[2].partition('data-target="2"')[0]
+    more = re.search(BOSTIX_MORE % "apollo_show_more_upcoming_", part)
+    link = more.group(1).replace("&amp;", "&") if more else ""  # unescape() would read "&curren" as a sign
+    for number in range(2, 12):
+        if not link:
+            break
+        reply = json.loads(fetch(re.sub(r"\bpage=\d+", f"page={number}", link)))
+        part += reply.get("html") or ""
+        if not reply.get("have_more"):
+            break
+    shows = {}
+    for item in part.split('class="more-frm-itm"')[1:]:
+        link_title = re.search(r'<h3>\s*<a href="([^"]+)"[^>]*>(.*?)</a>', item, re.S)
+        dates = re.search(r'class="p-date">(.*?)</p>', item, re.S)
+        run = bostix_run(clean(dates.group(1))) if dates else None
+        if link_title and run and run[1] >= window.first and run[0] <= window.last:
+            shows[link_title.group(1)] = (clean(link_title.group(2)), *run)
+    return [(url, *show, page) for (url, show), page in zip(shows.items(), fetch_all(list(shows)))]
+
+
+def bostix_run(text: str) -> tuple[date, date] | None:
+    """"Jan 29, 2027", "Jan 22 - Jan 24, 2027" or "Dec 21, 2026 - Jan 3, 2027"."""
+    found = re.match(r"(\w{3})\w* (\d+)(?:, (\d{4}))?(?: [-–] (\w{3})\w* (\d+), (\d{4}))?$", text)
+    if not found or not (found.group(3) or found.group(6)):
+        return None
+    m1, d1, y1, m2, d2, y2 = found.groups()
+    first = date(int(y1 or y2), MONTHS[m1.lower()], int(d1))
+    return first, date(int(y2), MONTHS[m2.lower()], int(d2)) if m2 else first
+
+
+def bostix_times(page: str) -> list[datetime]:
+    stamps = [datetime.strptime(s, "%Y%m%dT%H%M%S") for s in re.findall(r'<option value="(\d{8}T\d{6})/', page)]
+    more = re.search(BOSTIX_MORE % "apollo_get_more_offer_dates_times", page)
+    if more and len(stamps) >= BOSTIX_DATES:  # a long run: read on from where the page stopped
+        for number in range(BOSTIX_DATES // BOSTIX_PER_PAGE + 1, 40):
+            reply = json.loads(fetch(re.sub(r"\bpage=\d+", f"page={number}", more.group(1).replace("&amp;", "&"))))
+            for day, clock in re.findall(r'l-dt-tt">\s*\w+, (\w+ \d+, \d{4})\s*</div>.*?<p>\s*(\d{1,2}:\d\d [ap]m)', reply.get("html") or "", re.S):
+                stamps.append(clock_time(datetime.strptime(day, "%b %d, %Y").date(), clock))
+            if not reply.get("have_more"):
+                break
+    return stamps
 
 
 # ------------------------------------------------------------- Small clubs
@@ -775,12 +897,24 @@ def tunehatch(name: str, settings: dict, window: Window) -> list[Event]:
 def huntington(name: str, settings: dict, window: Window) -> list[Event]:
     """Huntington Theatre productions from the public Plays and Events page.
 
-    One multi-day entry per production. (Performance times come only from the
-    site's calendar data, which is under /admin/ - disallowed by robots.txt.)
+    Its performance times are under /admin/, which robots.txt disallows, so they
+    come from the listings it posts on BosTix. Where the two disagree on a run's
+    dates, its own page wins and the run is one multi-day entry.
     Digital streams are skipped: not in person.
     """
     page = fetch(settings.get("url", "https://www.huntingtontheatre.org/plays-and-events/"))
-    return parse_huntington(name, page, window)
+    runs = parse_huntington(name, page, window)
+    if not settings.get("bostix"):
+        return runs
+    posted = {}
+    for *_, theirs in bostix_shows(settings["bostix"], window):
+        site = re.search(r'data-activity="click-official-website"[^>]*>\s*([^<\s]+)', theirs)
+        if site:
+            # Weekday mornings are matinees for school groups.
+            posted[site.group(1).rstrip("/")] = [t for t in bostix_times(theirs) if t.hour >= 12 or t.weekday() >= 5]
+    return [e for run in runs
+            for e in performances(run.start, run.last_day, posted.get(run.url.rstrip("/"), []), window,
+                                  source=name, uid=run.uid, title=run.title, venue=run.venue, url=run.url)]
 
 
 def parse_huntington(name: str, page: str, window: Window) -> list[Event]:
@@ -1773,4 +1907,5 @@ SOURCE_TYPES.update(
     fenway_concerts=fenway_concerts,
     broadway_in_boston=broadway_in_boston,
     boston_ballet=boston_ballet,
+    bostix=bostix,
 )
