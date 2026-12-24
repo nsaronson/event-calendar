@@ -29,6 +29,7 @@ exclude = ["parking", "suite rental", "gift card", "vip upgrade", "private event
 # Fixed so the same film at the same time in both is never taken for one showing.
 "Somerville Theatre" = { lat = 42.39669, lon = -71.12245 }
 "Capitol Theatre" = { lat = 42.40601, lon = -71.14268 }
+"Mugar Omni Theater" = { lat = 42.36770, lon = -71.07090 }
 
 # Neighborhood shown for a venue, when the cities' maps give an odd answer.
 # Keys match the start of the venue name. Areas come from each venue's map
@@ -270,6 +271,12 @@ category = "theater"
 type = "lyric_stage"
 category = "theater"
 
+[sources.central-square-theater]
+type = "central_square"
+venue = "Central Square Theater, 450 Massachusetts Ave, Cambridge, MA"
+category = "theater"
+exclude = ["scholar social for", "artists & audiences for"]   # talks after a performance, for its audience
+
 # Presenters that rent halls: some shows at the Somerville Theatre
 # and Crystal Ballroom (also read from their own sites, below), and at Symphony
 # Hall, whose own site isn't read.
@@ -347,6 +354,14 @@ url = "https://www.capitoltheatreusa.com"
 venue = "Capitol Theatre, 204 Massachusetts Ave, Arlington, MA"
 category = "film"
 classify = true
+
+# The Museum of Science's dome screen: documentaries by day, feature films at night.
+[sources.mugar-omni]
+type = "omni"
+show_type = 136                # the museum's number for "Omni Films"
+daily_days = 14                # films shown several times every day: only this far ahead
+venue = "Mugar Omni Theater, 1 Museum of Science Driveway, Boston, MA"
+category = "film"
 
 [sources.harvard-film-archive]
 type = "harvard_film_archive"

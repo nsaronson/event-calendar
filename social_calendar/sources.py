@@ -1635,7 +1635,103 @@ def assabet(name: str, settings: dict, window: Window) -> list[Event]:
     return list(events.values())
 
 
+def omni(name: str, settings: dict, window: Window) -> list[Event]:
+    """The Museum of Science's Omni films: the museum's own film list, each film's
+    page (price, ticket link), then the ticket site's times for it.
+
+    Films marked "Daily" show several times every day for months, so they stop
+    after settings.daily_days; one-off and evening films are listed in full."""
+    site, films, page = "https://www.mos.org", {}, 0
+    while True:
+        data = fetch_json(f"{site}/api/v1/event-listing/show_detail/all/all/{settings['show_type']}/all/all"
+                          f"?items_per_page=18&sort_by=date_asc&page={page}")
+        films.update(parse_omni_list(data))
+        page += 1
+        if page >= data["pager"]["total_pages"]:
+            break
+    if not films:
+        raise ValueError("no Omni films found; the site may have changed")
+    events = []
+    # Not tolerant: a page that fails must not make its film look cancelled.
+    for (path, (title, when)), markup in zip(films.items(), fetch_all([site + path for path in films])):
+        ticket = re.search(r"https://tickets\.mos\.org/events/([0-9a-f-]{36})", markup.partition("<main")[2])
+        if not ticket:
+            continue  # announced, not on sale yet
+        sessions = fetch_json(f"https://tickets.mos.org/cached_api/events/{ticket.group(1)}/sessions"
+                              "?_limit=500&_sort=start_datetime")
+        days = settings["daily_days"] if when.lower().startswith("daily") else window.days
+        events += parse_omni_film(name, settings, path, title, markup, sessions,
+                                  Window(window.now, min(days, window.days)))
+    return events
+
+
+def parse_omni_list(data: dict) -> dict[str, tuple[str, str]]:
+    """page path -> (title, the museum's words for when it shows)"""
+    films = {}
+    for item in data["results"]:
+        card = item["event_listing"]
+        link = re.search(r'<h3[^>]*>\s*<a href="([^"]+)"[^>]*>(.*?)</a>', card, re.S)
+        when = re.search(r'field--name-field-date-time-info[^>]*>(.*?)</div>', card, re.S)
+        if link:
+            films[link.group(1)] = (clean(link.group(2)), clean(when.group(1)) if when else "")
+    return films
+
+
+def parse_omni_film(name, settings, path, title, page, sessions, window) -> list[Event]:
+    def fact(label):
+        found = re.search(rf"{label}</h3>\s*<span[^>]*>(.*?)</span>", page, re.S)
+        return clean(found.group(1)) if found else ""
+    price = fact("Price")
+    amounts = re.findall(r"\d+(?:\.\d\d)?", price)  # "$2-10": the low end is a discount, so not "the" price
+    events = []
+    for showing in sessions["event_session"]["_data"]:
+        start = parse_time(showing["start_datetime"])
+        if not window.has(start.date()):
+            continue
+        notes = [price, fact("Length"), "Sold out" if showing.get("sold_out") else ""]
+        events.append(Event(
+            source=name, uid=showing["id"], title=title, start=start,
+            end=parse_time(showing["end_datetime"]) if showing.get("end_datetime") else None,
+            venue=settings["venue"], url="https://www.mos.org" + path,
+            details=" · ".join(n for n in notes if n), price=float(amounts[-1]) if amounts else None,
+        ))
+    return events
+
+
+def central_square(name: str, settings: dict, window: Window) -> list[Event]:
+    """Central Square Theater: each show's "Buy Tickets" page lists every performance."""
+    index = fetch("https://www.centralsquaretheater.org/shows-events/")
+    slugs = sorted(set(re.findall(r'href="https?://www\.centralsquaretheater\.org/calendar/buy-tickets-to-([a-z0-9-]+)/"', index)))
+    if not slugs:
+        raise ValueError("no shows on sale; the site may have changed")
+    urls = [f"https://www.centralsquaretheater.org/calendar/buy-tickets-to-{slug}/" for slug in slugs]
+    return [e for url, page in zip(urls, fetch_all(urls)) for e in parse_central_square(name, settings, url, page, window)]
+
+
+def parse_central_square(name: str, settings: dict, url: str, page: str, window: Window) -> list[Event]:
+    listed = find_typed(ld_blocks(page), {"Event"})
+    if not listed:
+        raise ValueError(f"no performances found on {url}")
+    events = []
+    for item in listed:
+        if str(item.get("eventStatus", "")).endswith(("EventCancelled", "EventPostponed")):
+            continue
+        # "2027-4-1T19:30-5:00": Boston time. The offset is wrong in summer, so it's left out.
+        start = datetime(*map(int, re.match(r"(\d+)-(\d+)-(\d+)T(\d+):(\d+)", item["startDate"]).groups()), tzinfo=TZ)
+        if not window.has(start.date()):
+            continue
+        title = clean(item["name"])
+        plain = re.sub(r"\s*\(captioned\)$", "", title, flags=re.I)
+        events.append(Event(
+            source=name, uid=item["@id"], title=plain, start=start, venue=settings["venue"], url=url,
+            details="Captioned" if plain != title else "",
+        ))
+    return events
+
+
 SOURCE_TYPES.update(
+    omni=omni,
+    central_square=central_square,
     libcal=libcal,
     assabet=assabet,
     aeronaut=aeronaut,

@@ -198,6 +198,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-24 | The Time filter is one bar with two handles, 8 AM to midnight by the half hour, instead of preset windows. Notches every two hours, named every four. A handle at its end means no limit | Asked for |
 | 2026-12-24 | A film at several theaters on a day is one row, with a line per theater: its times, then the theater. Titles match without the year or format ("The Debut (2026)", "in 70mm"); the format moves beside the theater. Only on dates within two weeks, where every date is shown | Asked for. The theaters share most new releases. Starring one asks which showing; hiding one hides it at all of them |
 | 2026-12-24 | Filters choose which rows and times the list shows; a row's details always have every time that day, at every theater. The Time menu has its own Clear | Asked for |
+| 2026-12-24 | The Mugar Omni Theater's daily documentaries are listed two weeks ahead; its feature films, as far as they're on sale | The documentaries come to about seven showings a day for months, which would crowd out everything else |
 
 ## Open questions
 
