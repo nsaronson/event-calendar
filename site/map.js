@@ -12,7 +12,6 @@ const CROWDED = 38;       // pixels: markers closer than this are combined until
 const NOWHERE = "nowhere";
 
 const mapUi = { gl: null, map: null, failed: false, loading: false, cameFrom: null, markers: [], home: null, places: [], unplaced: [], selected: null, framed: false };
-const darkMode = window.matchMedia("(prefers-color-scheme: dark)");
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 // ------------------------------------------------------------ what to show
@@ -162,7 +161,7 @@ async function startMap() {
     const [gl] = await Promise.all([import(`${MAPLIBRE}maplibre-gl.mjs`), styled]);
     mapUi.gl = gl;
     const map = new gl.Map({
-      container: "mapCanvas", style: MAP_STYLES[darkMode.matches ? "dark" : "light"], center: lngLat(DOWNTOWN), zoom: 11.5,
+      container: "mapCanvas", style: MAP_STYLES[isDark() ? "dark" : "light"], center: lngLat(DOWNTOWN), zoom: 11.5,
       minZoom: 8, maxZoom: 18, dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: { compact: false },
     });
     map.touchZoomRotate.disableRotation();
@@ -170,7 +169,7 @@ async function startMap() {
     map.addControl(new gl.NavigationControl({ showCompass: false }), "top-right");
     map.getCanvas().setAttribute("aria-label", "Map. Arrow keys move it, plus and minus zoom. Every place on it is also in the list.");
     map.on("zoomend", drawMarkers);
-    darkMode.addEventListener("change", () => map.setStyle(MAP_STYLES[darkMode.matches ? "dark" : "light"]));
+    document.addEventListener("themechange", () => map.setStyle(MAP_STYLES[isDark() ? "dark" : "light"]));
     mapUi.map = map;
     frame();
     drawMarkers();

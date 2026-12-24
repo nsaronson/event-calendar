@@ -8,6 +8,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="alternate icon" href="icon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icon-180.png">
+<script>try { if (localStorage.getItem("theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch { /* light */ }</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="guest">
@@ -20,12 +21,17 @@
     <button data-view="mine" class="mine-only">Saved</button>
   </nav>
   <button type="button" class="how-button guest-only" id="howItWorks" aria-label="How this works"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M8 8.200a2 2 0 1 1 2.800 1.900c-.6.300-.8.700-.8 1.400M10 13.800v.1"/></svg><span>How this works</span></button>
+  <button type="button" class="how-button theme-button" id="themeButton" aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode"><svg class="moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.500 11.800A7 7 0 0 1 8.200 3.500a7 7 0 1 0 8.300 8.300z"/></svg><svg class="sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.300"/><path d="M10 2.500v1.500M10 16v1.500M2.500 10H4M16 10h1.500M4.700 4.700l1 1M14.300 14.300l1 1M4.700 15.300l1-1M14.300 5.700l1-1"/></svg></button>
   <div class="hide-menu account guest-only" id="signin">
-    <button type="button" class="small-button menu-toggle" id="signinButton" aria-haspopup="dialog" aria-expanded="false">Sign in</button>
-    <div class="menu-list right signin-panel" role="dialog" aria-label="Sign in" hidden>
+    <button type="button" class="small-button menu-toggle" id="signinButton" aria-haspopup="dialog" aria-expanded="false"><span>Sign in</span><svg class="gear" viewBox="0 0 24 24" role="img" aria-label="Settings and sign in"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.350 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.310.826 2.370 2.370a1.724 1.724 0 0 0 1.065 2.572c1.756.426 1.756 2.924 0 3.350a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.310-2.370 2.370a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.350 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.310-.826-2.370-2.370a1.724 1.724 0 0 0-1.065-2.572c-1.756-.426-1.756-2.924 0-3.350a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.310 2.370-2.370.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg></button>
+    <div class="menu-list right signin-panel" role="dialog" aria-labelledby="signinButton" hidden>
       <p>Star events, keep favorites, and <button type="button" class="inline-link" id="signinLists">make lists to share</button>. Any Google account works.</p>
       <div id="gbutton"></div>
       <p id="signinMessage" class="signin-message" role="alert" hidden></p>
+      <div class="phone-menu">
+        <button type="button" id="howPhone"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M8 8.200a2 2 0 1 1 2.800 1.900c-.6.300-.8.700-.8 1.400M10 13.800v.1"/></svg>How this works</button>
+        <button type="button" id="themePhone"><svg class="moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.500 11.800A7 7 0 0 1 8.200 3.500a7 7 0 1 0 8.300 8.300z"/></svg><svg class="sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.300"/><path d="M10 2.500v1.500M10 16v1.500M2.500 10H4M16 10h1.500M4.700 4.700l1 1M14.300 14.300l1 1M4.700 15.300l1-1M14.300 5.700l1-1"/></svg><span class="theme-word">Dark mode</span></button>
+      </div>
     </div>
   </div>
   <div class="hide-menu account mine-only" id="accountMenu">
@@ -37,6 +43,7 @@
       <button type="button" role="menuitem" id="homeButton"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3"/><path d="M4 16.500c.6-3 3-4.500 6-4.500s5.400 1.500 6 4.500"/></svg>Profile</button>
       <button type="button" role="menuitem" id="openAdmin" class="admin-only"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16.500V11M10 16.500v-13M16 16.500V8"/></svg>Dashboard<span id="askCount" class="ask-count" hidden></span></button>
       <button type="button" role="menuitem" id="howMenu"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M8 8.200a2 2 0 1 1 2.800 1.900c-.6.300-.8.700-.8 1.400M10 13.800v.1"/></svg>How this works</button>
+      <button type="button" role="menuitem" class="phone-theme" id="themeMenu"><svg class="moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.500 11.800A7 7 0 0 1 8.200 3.500a7 7 0 1 0 8.300 8.300z"/></svg><svg class="sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.300"/><path d="M10 2.500v1.500M10 16v1.500M2.500 10H4M16 10h1.500M4.700 4.700l1 1M14.300 14.300l1 1M4.700 15.300l1-1M14.300 5.700l1-1"/></svg><span class="theme-word">Dark mode</span></button>
       <button type="button" role="menuitem" id="signOutMenu"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 3.500H4.500v13H8M12 6.500l3.500 3.500-3.500 3.500M15 10H8"/></svg>Sign out</button>
     </div>
   </div>

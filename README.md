@@ -63,6 +63,9 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
   Saved (going, starred, favorites,
   been to), Somewhere (every venue) and Say Smth (anyone can leave a suggestion or a note; the owner
   reads them in the Dashboard).
+- **Light or dark**: the moon (or sun) at the top right switches; on phones it's in the
+  account menu, or under the gear (with Sign in and How this works) if you're not signed in. It starts light, whatever the device is set to,
+  and this browser remembers your choice.
 - **Filter bar**: Category, Time (when it starts), Where (cities and
   neighborhoods, plus distance from home).
   Each button shows its current value. Every tab keeps its own filters and search.

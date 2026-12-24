@@ -4,13 +4,12 @@
   --shadow: 0 10px 40px rgb(0 0 0 / 0.18);
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #161412; --card: #201d1a; --ink: #f2eee9; --muted: #a39b91; --line: #34302b;
-    --accent: #fb923c; --accent-ink: #1d1b19; --star: #fbbf24; --chip: #2b2724; --love: #f06e86; --good: #4cc38a; --bad: #ff8a7d;
-    --shadow: 0 10px 40px rgb(0 0 0 / 0.5);
-    color-scheme: dark;
-  }
+/* Light unless you pick dark; the script in each page's head sets this. */
+:root[data-theme="dark"] {
+  --bg: #161412; --card: #201d1a; --ink: #f2eee9; --muted: #a39b91; --line: #34302b;
+  --accent: #fb923c; --accent-ink: #1d1b19; --star: #fbbf24; --chip: #2b2724; --love: #f06e86; --good: #4cc38a; --bad: #ff8a7d;
+  --shadow: 0 10px 40px rgb(0 0 0 / 0.5);
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 body {
@@ -33,7 +32,9 @@ button { font: inherit; color: inherit; }
 .how-button { display: flex; align-items: center; gap: 5px; margin-left: auto; padding: 6px 8px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .how-button:hover { color: var(--ink); }
 .how-button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.how-button + .account { margin-left: 0; }
+.how-button ~ .account, body.guest .theme-button { margin-left: 0; }
+.sun, [data-theme="dark"] .moon { display: none; }
+[data-theme="dark"] .sun { display: block; }
 @media (max-width: 600px) { .how-button { padding: 7px; } .how-button span { display: none; } }
 h1 { flex: none; margin: 0; line-height: 0; }
 h1 img { display: block; border-radius: 8px; }
@@ -550,6 +551,7 @@ button.choice-open:hover .choice-name { text-decoration: underline; }
 .guest .mine-only, body:not(.guest) .guest-only { display: none !important; }
 .signin-panel { width: 260px; padding: 12px 14px 14px; }
 .signin-panel p { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+.signin-panel p .inline-link { padding: 0; font-size: inherit; }
 .signin-panel .signin-message { margin: 10px 0 0; color: var(--accent); }
 
 .site-foot { padding: 24px 16px 32px; text-align: center; font-size: 13px; }
@@ -775,12 +777,12 @@ body.guest .welcome li.mine-only { display: none; }
 .block-fold[aria-expanded="false"]::before { content: "▸"; }
 .block .day-head:has(.day-fold) { position: sticky; }
 .block .day-head:has(.day-fold) + .day-body > .row:last-child { border-bottom: 0; }
-@media (max-width: 385px) { .masthead { gap: 3px; } .how-button { padding: 5px; } .week { gap: 0; } .week .wk { flex-basis: 36px; } .week .wk-later { padding: 4px 2px; font-size: 12px; } }
-@media (max-width: 430px) { body.guest .masthead { gap: 3px; } body.guest .how-button { padding: 5px; } }
+@media (max-width: 385px) { .masthead { gap: 3px; } .week { gap: 0; } .week .wk { flex-basis: 36px; } .week .wk-later { padding: 4px 2px; font-size: 12px; } }
+@media (max-width: 430px) { body.guest .masthead { gap: 3px; } }
 /* "Somewhere" is a long tab: tighter tabs on phones. */
 @media (max-width: 430px) { .masthead .tabs { gap: 0; } .masthead .tabs button { padding: 6px; } }
 @media (max-width: 385px) { .masthead .tabs button { padding: 6px 4.5px; font-size: 12.5px; } }
-@media (max-width: 370px) { .masthead .tabs button { padding: 6px 3.5px; } h1 img { width: 28px; height: 28px; } #signinButton { padding-left: 9px; padding-right: 9px; } }
+@media (max-width: 370px) { .masthead .tabs button { padding: 6px 3.5px; } h1 img { width: 28px; height: 28px; } }
 
 /* Somewhere → Hidden: the same day cards, with Unhide in words and, on phones,
    the category as a full tag. */
@@ -876,3 +878,18 @@ body.guest .welcome li.mine-only { display: none; }
 .lists .list-about { margin-top: 16px; color: var(--muted); font-size: 13px; }
 .list-signin { display: flex; justify-content: center; min-height: 44px; }
 .site-foot .inline-link { color: var(--muted); font-weight: 400; }
+
+/* Phones have no room beside the tabs, so everything else goes in one menu:
+   the account menu, or a gear for visitors. */
+.gear { display: none; width: 21px; height: 21px; }
+.gear, .phone-menu svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.phone-menu { margin: 12px -8px -8px; padding-top: 6px; border-top: 1px solid var(--line); }
+.phone-menu button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 8px; font-size: 15px; font-weight: 500; }
+.phone-menu svg { width: 19px; height: 19px; flex: none; opacity: 0.7; }
+@media (max-width: 540px) {
+  .masthead .how-button, #signinButton span { display: none; }
+  .masthead .account { margin-left: auto; }
+  #signinButton { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+  .gear { display: block; }
+}
+@media (min-width: 541px) { .phone-menu, #accountMenu .menu-list .phone-theme { display: none; } }
