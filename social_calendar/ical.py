@@ -213,6 +213,7 @@ def parse_ical(name: str, settings: dict, text: str, window: Window) -> list[Eve
                 title=title, start=when, end=finish, venue=settings["venue"],
                 url=link if link.startswith(("https://", "http://")) else settings["url"],
                 text=plain(item.get("DESCRIPTION", ({}, ""))[1]),
+                about=plain(item.get("DESCRIPTION", ({}, ""))[1]),
             )
             if event.last_day >= window.first and event.day <= window.last:
                 events.append(event)

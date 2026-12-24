@@ -68,6 +68,7 @@ PUBLIC_FIELDS = (
     "category", "category_name", "favorite", "first_seen", "status", "source", "geo",
     "city", "neighborhood", "price", "deal", "auto_category",
 )
+ABOUT = "about"  # the description; sent only for events that have one
 _last_good: dict = {}
 
 
@@ -155,7 +156,7 @@ def listing(events, mine: dict) -> dict:
     now = datetime.now(timezone.utc)
     stored = events.load().values()
     listed = [
-        {k: e.get(k) for k in PUBLIC_FIELDS}
+        {k: e.get(k) for k in PUBLIC_FIELDS} | ({ABOUT: e[ABOUT]} if e.get(ABOUT) else {})
         for e in stored
         if is_upcoming(e, now) and (e.get("status") == "active" or e["id"] in mine)
     ]

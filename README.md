@@ -114,6 +114,11 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
 - **Event details**: tap an event for Going, Star, Add to calendar, Directions,
   Favorite and Hide. A repeating event also lists all its dates there, with each
   one's times and notes; pick one to see it in full. The same show twice in a night is one row with both times.
+- **What it is**: where the venue's site describes a show, its details start with a short
+  excerpt (up to 300 characters, in the venue's own words, without ticket policies and the like;
+  see `social_calendar/about.py`). One-off shows also get one line of it in the main list;
+  films, trivia and weekly nights don't. Search looks in it too. It comes only from pages the
+  sync already reads, so some venues have none.
 - **Neighborhoods**: every venue is tagged with its city and neighborhood,
   worked out from its map position (Boston, Cambridge and Somerville
   neighborhood maps; the Census town elsewhere). Fix an odd one in
