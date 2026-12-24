@@ -1156,43 +1156,72 @@ def parse_google_showtimes(name: str, settings: dict, data: dict, window: Window
     ) for (title, start), kinds in formats.items()]
 
 
+GOOGLE_DAYS = 7  # between searches for a venue: SerpApi's free plan allows 250 a month
+GOOGLE_NOTE = "Check the date and time with the venue. This listing comes from Google, which misses some shows here."
+# Words that don't tell one act from another.
+COMMON = set("the a an and at in of on for with w vs live presents tickets ticket tour concert show music night evening "
+             "boston ma early late ages 18 21 all return to".split())
+
+
 def google_events(name: str, settings: dict, window: Window) -> list[Event]:
     """A venue's shows as Google lists them, through SerpApi (our key; one search
-    a run for each of `searches`). Google finds only some of the shows, a
-    different set each search, and its start times are often wrong, so events
-    get a date and no time. Settings: searches, hall = the venue's name on
-    Google, location, venue, url. Use with show_unknown_times and partial."""
+    for each of `searches`, every GOOGLE_DAYS days; in between, the last results
+    are used again). Google finds only some of the shows, a different set each
+    search, and its start times are often wrong, so events get a date and no
+    time. Settings: searches, hall = the venue's name on Google, location,
+    venue, url. Use with show_unknown_times and partial."""
     key = os.environ.get("SERPAPI_API_KEY")
     if not key:
         raise Skip("no SerpApi key yet")
-    listed = []
-    for search in settings["searches"]:
-        query = urlencode({"engine": "google_events", "q": search, "location": settings["location"],
-                           "hl": "en", "gl": "us", "api_key": key})
-        listed += fetch_json(f"https://serpapi.com/search.json?{query}", attempts=2).get("events_results") or []
-    return parse_google_events(name, settings, listed, window)
+    memory = settings.get("_memory")  # kept between syncs, but only when all went well
+    memory = {} if memory is None else memory
+    asked = [settings["hall"], *settings["searches"]]
+    checked = memory.get("checked")
+    due = not checked or memory.get("asked") != asked or (window.first - date.fromisoformat(checked)).days >= GOOGLE_DAYS
+    if due:
+        listed = []
+        for search in settings["searches"]:
+            query = urlencode({"engine": "google_events", "q": search, "location": settings["location"],
+                               "hl": "en", "gl": "us", "api_key": key})
+            listed += fetch_json(f"https://serpapi.com/search.json?{query}", attempts=2).get("events_results") or []
+        shows = parse_google_events(settings, listed, window.first, memory.get("shows", []))
+        if not shows:
+            raise ValueError("Google listed no events there")
+        memory.update(checked=window.first.isoformat(), asked=asked, shows=shows)
+    return [Event(source=name, uid=show["uid"], title=show["title"], start=date.fromisoformat(show["day"]),
+                  venue=settings["venue"], url=settings["url"], details=GOOGLE_NOTE, text=show["type"])
+            for show in memory["shows"]]
 
 
-def parse_google_events(name: str, settings: dict, listed: list[dict], window: Window) -> list[Event]:
-    by_day: dict[date, Event] = {}
-    for item in listed:
+def parse_google_events(settings: dict, listed: list[dict], today: date, before: list[dict] = ()) -> list[dict]:
+    """The shows listed, as {uid, day, title, type}. One that was there `before`
+    keeps its uid and title, however Google words it this time."""
+    def act(title):
+        return set(re.findall(r"[^\W_]+", title.lower())) - COMMON - set(re.findall(r"\w+", settings["hall"].lower()))
+
+    shows: list[dict] = []
+    # Shortest first: one show can be listed several ways, and that's the plainest.
+    for item in sorted(listed, key=lambda i: (len(i.get("title") or ""), i.get("title") or "")):
         if settings["hall"].lower() not in ((item.get("venue") or {}).get("name") or "").lower():
             continue  # somewhere else in town
         dates = item.get("date") or {}
-        day = coming_date(dates.get("start_date") or "", window.first)
-        if not day:
+        day = coming_date(dates.get("start_date") or "", today)
+        title = re.sub(r"\s+tickets$", "", clean(item.get("title") or ""), flags=re.I)
+        if not day or not act(title):  # or it only names the venue
             continue
         # "Feb 7, 3:00 AM" is the show on the evening of the 6th.
         if re.search(r"\b(12|[1-5]):\d\d AM", dates.get("when") or ""):
             day -= timedelta(days=1)
-        title = re.sub(r"\s+tickets$", "", clean(item["title"]), flags=re.I)
-        # One show can be listed several ways; the shortest title is the plainest.
-        if day not in by_day or len(title) < len(by_day[day].title):
-            by_day[day] = Event(
-                source=name, uid=day.isoformat(), title=title, start=day, venue=settings["venue"],
-                url=settings["url"], details=settings.get("details", ""), text=item.get("type") or "",
-            )
-    return [by_day[day] for day in sorted(by_day)]
+
+        def same(show):
+            return show["day"] == day.isoformat() and act(show["title"]) & act(title)
+
+        if any(same(show) for show in shows):
+            continue
+        old = next((show for show in before if same(show)), None)
+        uid = f"{day}|{' '.join(sorted(act(title)))}"
+        shows.append(dict(old) if old else {"uid": uid, "day": day.isoformat(), "title": title, "type": item.get("type") or ""})
+    return sorted(shows, key=lambda show: (show["day"], show["title"]))
 
 
 def coming_date(text: str, today: date) -> date | None:

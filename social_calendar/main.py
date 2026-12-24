@@ -90,9 +90,9 @@ def run() -> tuple[str, str, bool]:
         # Backups and listing sites wait until the venues' own sites are in, so
         # duplicates keep the same version every day.
         (later.append if turn(result, config) else finish)(result)
-    for result in sorted(later, key=lambda r: turn(r, config)):
-        finish(result)
     order = list(config["sources"])
+    for result in sorted(later, key=lambda r: (turn(r, config), order.index(r.name))):
+        finish(result)
     results.sort(key=lambda r: order.index(r.name))
     mail_error = ""
     try:

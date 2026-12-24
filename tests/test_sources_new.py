@@ -552,16 +552,48 @@ class GoogleEventsTest(unittest.TestCase):
         return {"title": title, "type": kind, "venue": {"name": hall},
                 "date": {"start_date": day, "when": f"{day}, {clock}" if clock else day}}
 
+    def parse(self, *listed, before=()):
+        return sources.parse_google_events(self.SOURCE, list(listed), self.WINDOW.first, before)
+
     def test_dates_without_times(self):
-        found = sources.parse_google_events("mgm", self.SOURCE, [
+        found = self.parse(
             self.listing("Gov't Mule", "Dec 31", "9:00 AM"), self.listing("FLO", "Feb 12", "11:00 PM"),
             self.listing("Dylan Scott", "Feb 7", "3:00 AM"),  # the evening of the 6th
             self.listing("The Xscape Room Tour", "Jan 23"), self.listing("Xscape Tickets", "Jan 23", None),
             self.listing("Elsewhere", "Jan 5", hall="Paradise Rock Club"), self.listing("Undated", ""),
-            {"title": "Nothing else"}], self.WINDOW)
-        self.assertEqual([(e.title, e.start) for e in found], [
-            ("Gov't Mule", date(2026, 12, 31)), ("Xscape", date(2027, 1, 23)),
-            ("Dylan Scott", date(2027, 2, 6)), ("FLO", date(2027, 2, 12))])
+            self.listing("MGM Music Hall Tickets", "Jan 6"), self.listing("Return to MGM Music Hall", "Jan 7"), {"title": "Nothing else"})
+        self.assertEqual([(s["title"], s["day"]) for s in found], [
+            ("Gov't Mule", "2026-12-31"), ("Xscape", "2027-01-23"), ("Dylan Scott", "2027-02-06"), ("FLO", "2027-02-12")])
+
+    def test_two_acts_a_day_and_steady_names(self):
+        first = self.parse(self.listing("Dar Williams", "Dec 26"), self.listing("Mama Mia Sing-Along", "Dec 26", "12:00 PM"))
+        self.assertEqual([s["title"] for s in first], ["Dar Williams", "Mama Mia Sing-Along"])
+        again = self.parse(self.listing("Dar Williams with Guest", "Dec 26"), before=first)
+        self.assertEqual(again, first[:1])  # same uid and title, though reworded
+
+    def test_searches_once_a_week(self):
+        asked, memory = [], {}
+        def reply(url, **_):
+            asked.append(url)
+            return {"events_results": [self.listing("Styx", "Feb 21")]}
+        def go(day, **changes):
+            window = Window(datetime(2027, 1, day, 17, tzinfo=timezone.utc), 270)
+            return [e.title for e in sources.google_events("mgm", {**self.SOURCE, **changes, "_memory": memory}, window)]
+        with patch.dict("os.environ", {"SERPAPI_API_KEY": "k"}), patch.object(sources, "fetch_json", reply):
+            for day, total in ((1, 2), (2, 2), (7, 2), (8, 4), (9, 4)):
+                self.assertEqual((go(day), len(asked)), (["Styx"], total))
+            go(9, searches=["changed"])
+            self.assertEqual(len(asked), 5)
+
+    def test_gives_way_to_a_timed_listing(self):
+        def event(source, title, start, venue="City Winery, 80 Beverly St"):
+            return Event(source, title, title, start, venue, "https://x.example")
+        day, night = date(2027, 1, 23), datetime(2027, 1, 23, 19, 30, tzinfo=TZ)
+        config = {"sources": {"google": {"type": "google_events"}, "own": {"type": "tribe"}}}
+        results = [SourceResult("google", [event("google", "The Smithereens", day), event("google", "Drag Brunch", day)]),
+                   SourceResult("own", [event("own", "The Smithereens & John Wesley Harding", night)])]
+        self.assertEqual(merge_duplicates(results, config), 1)
+        self.assertEqual([[e.title for e in r.events] for r in results], [["Drag Brunch"], ["The Smithereens & John Wesley Harding"]])
 
     def test_year(self):
         for text, today, want in [("Dec 20", date(2026, 12, 24), date(2026, 12, 20)), ("Dec 1", date(2026, 12, 24), date(2027, 12, 1)),
