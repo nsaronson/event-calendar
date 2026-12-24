@@ -24,12 +24,14 @@ class NameSet {
   delete(name) { this.names.delete(nameKey(name)); }
   [Symbol.iterator]() { return this.names.values(); }
 }
+// The Time slider runs from 8 AM to midnight, in minutes.
+const DAY_START = 480, DAY_END = 1440;
 const state = {
   lists: [], sourceStarted: {}, token: null, open: new Set(), events: [], flags: {}, history: [],
   tab: "all", display: "list", search: "", categories: new Set(), notCategories: new Set(), showHidden: false,
   expanded: new Set(), detail: null, historyLoaded: false, mineShowsPast: false,
   home: null, maxMiles: 0,
-  date: "upcoming", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260, // All opens on the next 14 days
+  date: "upcoming", dateFrom: "", dateTo: "", timeFrom: DAY_START, timeTo: DAY_END, // All opens on the next 14 days
   openParts: new Set(), closedParts: new Set(), closedDays: new Set(), closedBlocks: new Set(), longWeek: false, laterWeekly: false,
   areas: new Set(), notAreas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
   coverageOpen: false, // Somewhere's table of venues by type and area
@@ -716,11 +718,18 @@ async function setFlag(id, change) {
 // Hide one row (all its times that day) from the list, by × or by swiping. For
 // something that repeats, the message also offers to hide every date.
 function hideRow(group) {
-  const e = group[0], key = seriesKey(e), ids = group.map((x) => x.id).filter((id) => !state.flags[id]?.hide);
+  const e = group[0], keys = [...new Set(group.map(seriesKey))], ids = group.map((x) => x.id).filter((id) => !state.flags[id]?.hide);
   const back = () => { for (const id of ids) setFlag(id, { hide: false }); };
   for (const id of ids) setFlag(id, { hide: true });
-  const repeats = (state.series.get(key)?.count || 0) > group.length;
-  toast(e.title, back, undefined, repeats ? () => { back(); toggleHidden("series", key); } : null);
+  const repeats = keys.reduce((n, key) => n + (state.series.get(key)?.count || 1), 0) > group.length;
+  const flip = (list) => { for (const key of list) toggleHidden("series", key, true); };
+  toast(e.title, back, undefined, repeats ? () => {
+    back();
+    if (keys.length === 1) { toggleHidden("series", keys[0]); return; }
+    const added = keys.filter((key) => !state.hiddenSeries.has(key));
+    flip(added);
+    toast("", () => flip(added.filter((key) => state.hiddenSeries.has(key))), `Hidden: ${filmParts(e.title).name}, at every theater here`);
+  } : null);
 }
 
 // Undo Hide on a row's events. If something else hides them too, say so.
@@ -842,6 +851,29 @@ const venueName = (e) => e.venue.split(",")[0].trim();
 const seriesKey = (e) => `${e.title.trim()}|${venueName(e)}`;
 const DAY = 86400e3;
 
+// Theaters write the same film differently: "The Debut (2026)", "Dune: Part Three in 70mm".
+function filmParts(title) {
+  const [, plain, format = ""] = title.trim().match(/^(.*?)(?:\s+(?:in|on)\s+(\d+\s?mm|IMAX|3-?D))?$/i);
+  const [, name, year = ""] = plain.match(/^(.*?)(?:\s+\((\d{4})\))?$/);
+  return { name, year, format };
+}
+
+// A film's times that day as one line per theater (and per format, like 70mm),
+// earliest first. Just one line for anything that isn't a shared film row.
+function theaterLines(group) {
+  if (group[0].category !== "film" || group.every((e) => seriesKey(e) === seriesKey(group[0]))) return [group];
+  const lines = new Map();
+  for (const e of group) {
+    const key = seriesKey(e);
+    if (!lines.has(key)) lines.set(key, []);
+    lines.get(key).push(e);
+  }
+  return [...lines.values()];
+}
+
+// "Coolidge Corner Theatre, 70mm"
+const theaterName = (e) => [venueName(e), filmParts(e.title).format].filter(Boolean).join(", ");
+
 // Same title at the same venue more than once is a series. Weekly if every
 // date is the same weekday and time, a whole number of weeks apart.
 function findSeries() {
@@ -921,13 +953,23 @@ function dateMatches(e) {
   return days ? on.some((d) => days.includes(weekday(d))) : on.length > 0;
 }
 
+// The Time slider's choice in words, or null for any time. A handle at its end of the bar is no limit.
+function timeWords() {
+  const { timeFrom: from, timeTo: to } = state;
+  const say = (m) => (m === 720 ? "noon" : `${Math.floor(m / 60) % 12 || 12}${m % 60 ? ":" + String(m % 60).padStart(2, "0") : ""} ${m < 720 ? "AM" : "PM"}`);
+  if (from === DAY_START && to === DAY_END) return null;
+  if (to === DAY_END) return `From ${say(from)}`;
+  if (from === DAY_START) return `Until ${say(to)}`;
+  const [a, b] = [say(from), say(to)];
+  return `${a.slice(-3) === b.slice(-3) ? a.slice(0, -3) : a}–${b}`;
+}
+
 // Events without a known time (all-day, multi-day runs) don't match a time filter.
 function timeMatches(e) {
-  if (!state.time) return true;
+  if (!timeWords()) return true;
   if (e.all_day) return false;
-  const [lo, hi] = state.time === "custom" ? [state.timeFrom, state.timeTo] : state.time.split("-").map(Number);
   const m = startMinutes(e);
-  return state.time === "custom" ? m >= lo && m <= hi : m >= lo && m < hi;
+  return (state.timeFrom === DAY_START || m >= state.timeFrom) && (state.timeTo === DAY_END || m <= state.timeTo);
 }
 
 const areaText = (e) => [e.neighborhood, e.city].filter(Boolean).join(", ");
@@ -1222,11 +1264,8 @@ function collapse(items) {
 
 // What each filter button says: its current value, or null when it's off.
 function filterValues() {
-  const timeNames = { "0-1020": "Before 5 PM", "1020-1200": "5–8 PM", "1200-1440": "After 8 PM" };
-  const hm = (m) => new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  const time = state.time === "custom" ? `${hm(state.timeFrom)}–${hm(state.timeTo)}` : timeNames[state.time] || null;
   const where = [pickWords(areaWords()), state.maxMiles ? `within ${state.maxMiles} mi` : null].filter(Boolean).join(", ");
-  return { Category: pickWords(categoryWords()), Time: time, Where: where || null };
+  return { Category: pickWords(categoryWords()), Time: timeWords(), Where: where || null };
 }
 
 function showFilterBar() {
@@ -1243,7 +1282,7 @@ function showFilterBar() {
   if (!$("popWhere").hidden) buildAreas();
 }
 
-const noFilters = () => ({ search: "", categories: new Set(), notCategories: new Set(), date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260,
+const noFilters = () => ({ search: "", categories: new Set(), notCategories: new Set(), date: "", dateFrom: "", dateTo: "", timeFrom: DAY_START, timeTo: DAY_END,
   areas: new Set(), notAreas: new Set(), maxMiles: 0, showHidden: false });
 
 // All starts on Upcoming; the other tabs have no date choice and show any date.
@@ -1278,20 +1317,25 @@ function whenCell(group) {
     } else cell.append(el("span", "", "All day"));
     return cell;
   }
-  // Two times fit beside the title; with more, the rest go on a line under it.
-  const shown = group.length > 2 ? group.slice(0, 1) : group;
-  for (const x of shown) cell.append(el("span", "", timeText(x)));
+  // Up to three times stack. With more, or a film at several theaters (its lines
+  // have every time): the first, then "+3 more".
+  const short = group.length > 3 || theaterLines(group).length > 1;
+  for (const x of short ? group.slice(0, 1) : group) cell.append(el("span", "", timeText(x)));
+  if (short) {
+    cell.append(el("span", "small", `+${group.length - 1} more`));
+    cell.title = group.map(timeText).join(", ");
+  }
   return cell;
 }
 
-// "Also 1:30, 3:45, 7:15 PM": AM or PM once for each run of times.
-function otherTimes(group) {
-  const times = group.slice(1).map((x) => timeText(x).split(/\s/));
-  return "Also " + times.map(([clock, half], i) => (times[i + 1]?.[1] === half ? clock : `${clock} ${half}`)).join(", ");
+// "11 AM, 1:30, 4, 7:15 PM": short, with AM or PM once for each run of times.
+function timeList(group) {
+  const times = group.map((x) => timeText(x).replace(":00", "").split(/\s/));
+  return times.map(([clock, half], i) => (times[i + 1]?.[1] === half ? clock : `${clock}\u00a0${half}`)).join(", ");
 }
 
 function row(group, more) {
-  const e = group[0];
+  const e = group[0], lines = theaterLines(group), shared = lines.length > 1;
   const flags = group.map((x) => state.flags[x.id] || {});
   const going = flags.some((f) => f.going), starred = flags.some((f) => f.star);
   const undoing = state.tab === "venues"; // Somewhere → Hidden: nothing dimmed, and Unhide in words
@@ -1300,7 +1344,9 @@ function row(group, more) {
   r.style.setProperty("--cat", colorOf(e.category));
   r.tabIndex = 0;
   r.setAttribute("role", "button");
-  r.setAttribute("aria-label", `${e.title}, ${venueName(e)}, ${group.map(timeText).join(" and ")}`);
+  r.setAttribute("aria-label", shared
+    ? `${filmParts(e.title).name}, ${lines.map((line) => `${theaterName(line[0])}: ${line.map(timeText).join(" and ")}`).join("; ")}`
+    : `${e.title}, ${venueName(e)}, ${group.map(timeText).join(" and ")}`);
   r.onclick = () => openDetail(group.map((x) => x.id), 0);
   r.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); r.onclick(); } };
 
@@ -1308,7 +1354,7 @@ function row(group, more) {
   cat.append(tagOf(e.category, e.category_name));
 
   const what = el("div", "what");
-  what.append(el("div", "title", e.title));
+  what.append(el("div", "title", shared ? filmParts(e.title).name : e.title));
   const sub = el("div", "sub");
   // "The Lilypad · Inman Square · 0.8 mi" as one line that shortens with "…".
   const away = distance(e);
@@ -1323,9 +1369,9 @@ function row(group, more) {
     place.append(extra);
   }
   sub.append(tagOf(e.category, e.category_name, "cat-word"));
-  sub.append(place);
+  if (!shared) sub.append(place);
   const key = seriesKey(e);
-  const series = !state.mineShowsPast ? state.series.get(key) : null;
+  const series = !state.mineShowsPast && !shared ? state.series.get(key) : null;
   // No "2 dates" when both are the times already in this row.
   if (series && series.count > group.length) sub.append(el("span", "repeat", `↻ ${series.label}`));
   const folded = more?.get(key);
@@ -1344,12 +1390,21 @@ function row(group, more) {
     sub.append(toggle);
   }
   if (going) sub.append(el("span", "badge going-badge", "✓ Going"));
-  if (isFavorite(e)) sub.append(el("span", "badge fav-badge", "♥"));
-  if (isNew(e) && state.tab !== "foryou") sub.append(el("span", "badge new-badge", "New"));
+  if (group.some(isFavorite)) sub.append(el("span", "badge fav-badge", "♥"));
+  if (group.every(isNew) && state.tab !== "foryou") sub.append(el("span", "badge new-badge", "New"));
   if ((hidden || undoing) && hiddenWith(e)) sub.append(el("span", "badge why-hidden", hiddenWith(e)));
   if (e.status === "gone") sub.append(el("span", "badge", "no longer listed"));
   what.append(sub);
-  if (group.length > 2 && !e.all_day) what.append(el("div", "more-times", otherTimes(group)));
+  if (shared) {
+    const list = el("div", "showings");
+    for (const line of lines) {
+      const at = el("div", "showing"), miles = distance(line[0]);
+      at.append(el("span", "showing-times", timeList(line)),
+        el("span", "showing-place", theaterName(line[0]) + (miles !== null ? ` · ${milesText(miles)}` : "")));
+      list.append(at);
+    }
+    what.append(list);
+  }
   const reason = state.tab === "foryou" && group.map((x) => state.reasons.get(x.id)).find(Boolean);
   if (reason) what.append(el("div", "reason", reason));
 
@@ -1360,6 +1415,7 @@ function row(group, more) {
   star.onclick = (event) => {
     event.stopPropagation();
     if (starred) group.forEach((x, i) => flags[i].star && setFlag(x.id, { star: false }));
+    else if (shared) openDetail(group.map((x) => x.id), 0); // which theater? Choose there
     else setFlag(e.id, { star: true });
   };
 
@@ -1396,7 +1452,7 @@ function row(group, more) {
   return r;
 }
 
-// One section per day; the same show twice in a night is one row with both times.
+// One section per day; a show with several times that day is one row with the times stacked.
 function dayHeading(day) {
   const long = new Date(day + "T12:00:00Z").toLocaleDateString("en-US", {
     weekday: "long", month: "short", day: "numeric", timeZone: "UTC",
@@ -1459,7 +1515,7 @@ function fillPart(body, key, list, top, more) {
   b.type = "button";
   b.setAttribute("aria-expanded", String(open));
   b.append(el("strong", "", open ? "Show fewer" : `Show ${rest.length} more`));
-  if (!open) b.append(el("span", "part-where", listWords([...new Set(rest.map((g) => venueName(g[0])))], 3)));
+  if (!open) b.append(el("span", "part-where", listWords([...new Set(rest.flatMap((g) => g.map(venueName)))], 3)));
   b.onclick = () => {
     open ? state.openParts.delete(key) : state.openParts.add(key);
     const fresh = fillPart(body, key, list, top, more);
@@ -1529,23 +1585,30 @@ function hiddenPart(day, groups, fold) {
   return part;
 }
 
-// Day → the rows it has, each a list of the same show's times.
-function groupByDay(items) {
+// Day → the rows it has, each a list of the same show's times. With joinFilms, a film
+// playing at several theaters is one row.
+function groupByDay(items, joinFilms = false) {
   const t = today();
   const byDay = new Map();
   for (const e of items) {
     const day = state.tab === "mine" && state.mineShowsPast ? firstDay(e) : (firstDay(e) < t ? t : firstDay(e));
     if (!byDay.has(day)) byDay.set(day, new Map());
     const groups = byDay.get(day);
-    const key = e.all_day ? e.id : seriesKey(e);
+    let key = e.all_day ? e.id : seriesKey(e);
+    if (joinFilms && e.category === "film" && !e.all_day) {
+      const { name, year } = filmParts(e.title);
+      key = `film|${name.toLowerCase().replace(/’/g, "'")}`;
+      // Two years given: a remake, not the same film.
+      if (year && groups.get(key)?.some((x) => ![year, ""].includes(filmParts(x.title).year))) key += `|${year}`;
+    }
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(e);
   }
   return byDay;
 }
 
-function days(items, { more, reverse = false, anchor = false, grouped = false, fold = false, cards = "", hidden = [] } = {}) {
-  const t = today(), byDay = groupByDay(items), hiddenByDay = groupByDay(hidden);
+function days(items, { more, reverse = false, anchor = false, grouped = false, fold = false, cards = "", hidden = [], joinFilms = false } = {}) {
+  const t = today(), byDay = groupByDay(items, joinFilms), hiddenByDay = groupByDay(hidden);
   const order = [...new Set([...byDay.keys(), ...hiddenByDay.keys()])].sort();
   if (reverse) order.reverse();
   return order.map((day) => {
@@ -1630,15 +1693,20 @@ function renderDetail() {
 
   const parts = [top, title, when];
   if (ids.length > 1) {
-    const times = el("div", "time-choices");
-    ids.forEach((id, i) => {
-      const x = eventById(id);
-      const b = el("button", i === index ? "on" : "", timeText(x));
-      b.type = "button";
-      b.onclick = () => { state.detail.index = i; renderDetail(); };
-      times.append(b);
-    });
-    parts.push(times);
+    // One set of times, or one for each theater.
+    const lines = theaterLines(ids.map(eventById).filter(Boolean));
+    for (const line of lines) {
+      const times = el("div", "time-choices");
+      if (lines.length > 1) times.append(el("span", "time-place", theaterName(line[0])));
+      for (const x of line) {
+        const b = el("button", x === e ? "on" : "", timeText(x));
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(x === e));
+        b.onclick = () => { state.detail.index = ids.indexOf(x.id); renderDetail(); };
+        times.append(b);
+      }
+      parts.push(times);
+    }
   }
 
   const where = el("div", "detail-where");
@@ -1986,8 +2054,7 @@ function setRange(date) {
 
 // Why nothing matches on the chosen dates, and the way out; null if no date would help.
 function missNote() {
-  const latest = state.time === "custom" ? state.timeTo + 1 : Number(state.time.split("-")[1]);
-  if (state.date === "tonight" && state.time && latest <= EVENING) {
+  if (state.date === "tonight" && state.timeTo < EVENING) {
     return note("Tonight starts at 5 PM, so nothing is on at the time you picked.", "Show all of today", () => setRange("today"));
   }
   const others = state.events.filter((e) => passesFilters(e, { anyDate: true })).length;
@@ -2018,7 +2085,7 @@ function allContent(shown) {
   // Asking for something in particular (a search, a category) unfolds it.
   const { items, more } = nearDates() ? { items: shown } : collapse(shown);
   const hidden = signedIn() && !state.showHidden ? state.events.filter((e) => isHidden(e) && passesFilters(e, { evenHidden: true })) : [];
-  const content = days(items, { more, hidden, anchor: true, grouped: true, fold: nearDates() && !state.search && !state.categories.size });
+  const content = days(items, { more, hidden, anchor: true, grouped: true, joinFilms: nearDates(), fold: nearDates() && !state.search && !state.categories.size });
   if (state.date === "upcoming" && shown.length && !state.events.some((e) => firstDay(e) <= today() && !isHidden(e) && e.status !== "gone")) {
     content.unshift(el("p", "today-over", `${new Date().getHours() >= 17 ? "Nothing left tonight" : "Nothing listed today"}. Here's what's next.`));
   }
@@ -2230,8 +2297,7 @@ function syncFilters() {
     b.classList.toggle("on", b.dataset.v === state.date);
     b.setAttribute("aria-pressed", String(b.dataset.v === state.date));
   }
-  for (const b of $("timeSeg").children) b.classList.toggle("on", b.dataset.v === state.time);
-  $("timeRange").hidden = state.time !== "custom";
+  showTimes();
   $("distance").value = state.maxMiles ? String(state.maxMiles) : "";
   $("distance").disabled = !state.home;
   $("distanceHint").hidden = Boolean(state.home);
@@ -2245,11 +2311,6 @@ $("ranges").onclick = (event) => {
   setRange(b.dataset.v);
   if (fromMenu) $("pickDates").focus({ preventScroll: true });
 };
-$("timeSeg").onclick = (event) => {
-  const b = event.target.closest("button"); if (!b) return;
-  state.time = b.dataset.v;
-  filtersChanged();
-};
 // A from/to range: the menu stays open for the second date. If one passes the other,
 // the one just changed wins and the other moves to the same day.
 for (const id of ["dateFrom", "dateTo"]) {
@@ -2261,9 +2322,27 @@ for (const id of ["dateFrom", "dateTo"]) {
     filtersChanged();
   };
 }
-const clock = (value) => { const [h, m] = value.split(":").map(Number); return h * 60 + m; };
-$("timeFrom").onchange = (event) => { if (event.target.value) { state.timeFrom = clock(event.target.value); filtersChanged(); } };
-$("timeTo").onchange = (event) => { if (event.target.value) { state.timeTo = clock(event.target.value); filtersChanged(); } };
+// The Time slider: two handles on one bar, at least half an hour apart. The words
+// follow the drag; the list catches up when you let go.
+function showTimes() {
+  const words = timeWords() || "Any time";
+  const share = (m) => (m - DAY_START) / (DAY_END - DAY_START);
+  $("timeWords").textContent = words;
+  for (const id of ["timeFrom", "timeTo"]) {
+    $(id).value = state[id];
+    $(id).setAttribute("aria-valuetext", words);
+  }
+  $("timeBar").style.setProperty("--from", share(state.timeFrom));
+  $("timeBar").style.setProperty("--to", share(state.timeTo));
+}
+for (const id of ["timeFrom", "timeTo"]) {
+  $(id).oninput = (event) => {
+    const m = Number(event.target.value);
+    state[id] = id === "timeFrom" ? Math.min(m, state.timeTo - 30) : Math.max(m, state.timeFrom + 30);
+    showTimes();
+  };
+  $(id).onchange = filtersChanged;
+}
 $("areaFilter").onclick = (event) => {
   const b = event.target.closest("button"); if (!b) return;
   if (b.dataset.city) {

@@ -80,15 +80,12 @@
       <div id="categoryList" class="pick-list" role="group" aria-label="Categories"></div>
     </div>
     <div class="pop" id="popTime" role="dialog" aria-label="Start time" hidden>
-      <h3>Starts</h3>
-      <div class="seg" id="timeSeg">
-        <button data-v="">Any time</button><button data-v="0-1020">Before 5 PM</button>
-        <button data-v="1020-1200">5–8 PM</button><button data-v="1200-1440">8 PM or later</button><button data-v="custom">Choose…</button>
+      <p class="time-head"><span>Starts</span> <output id="timeWords">Any time</output></p>
+      <div class="time-bar" id="timeBar">
+        <input type="range" id="timeFrom" min="480" max="1440" step="30" value="480" aria-label="Earliest start">
+        <input type="range" id="timeTo" min="480" max="1440" step="30" value="1440" aria-label="Latest start">
       </div>
-      <div class="range" id="timeRange" hidden>
-        <input type="time" id="timeFrom" aria-label="Starts at or after" value="18:00"> to
-        <input type="time" id="timeTo" aria-label="Starts at or before" value="21:00">
-      </div>
+      <div class="time-marks" aria-hidden="true"><span>8 AM</span><span>Noon</span><span>4 PM</span><span>8 PM</span><span>Midnight</span></div>
     </div>
     <div class="pop" id="popWhere" role="dialog" aria-label="Where" hidden>
       <p class="pick-summary" id="areaSummary" role="status"></p>
