@@ -23,7 +23,7 @@ GET  /api/history         events I marked "going", including past ones
 PUT  /api/profile         change my settings; send only what changes:
                           {"address": "..."} home address ("" removes it),
                           {"add": {"fav_venues": "The Club"}}, or "remove"; also
-                          fav_series, hidden_venues, hidden_series,
+                          fav_series, hidden_venues, hidden_series, hidden_films,
                           {"emails": bool}, {"new_feed_link": true}
 GET  /api/sources         sources and reminders added on the website, and the categories
 POST /api/sources/check   {"url": ...}: can this page be collected? with a preview
@@ -83,7 +83,7 @@ def load_config() -> dict:
 
 
 PUBLIC_SECONDS = 600
-NAME_LISTS = ("fav_venues", "fav_series", "hidden_venues", "hidden_series", "fav_only")
+NAME_LISTS = ("fav_venues", "fav_series", "hidden_venues", "hidden_series", "hidden_films", "fav_only")
 PROFILE = "profile"  # stored alongside flags, under this id instead of an event id
 
 
@@ -92,6 +92,7 @@ def settings(profile: dict, user: str) -> dict:
         "home": profile.get("home"),
         "hidden_venues": profile.get("hidden_venues", []),
         "hidden_series": profile.get("hidden_series", []),
+        "hidden_films": profile.get("hidden_films", []),  # at every theater
         "fav_venues": profile.get("fav_venues", []),
         "fav_series": profile.get("fav_series", []),
         "fav_only": profile.get("fav_only", []),  # categories shown only from favorites

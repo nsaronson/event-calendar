@@ -168,6 +168,12 @@ class ApiTest(unittest.TestCase):
         for bad in ({"add": {"hidden_venues": ["a list"]}}, {"add": {"nope": "x"}}, {"add": "x"}, {"remove": {"fav_venues": " "}}):
             self.assertEqual(self.call("PUT", "/api/profile", bad)[0], 400)
 
+    def test_hidden_films(self):
+        status, data = self.call("PUT", "/api/profile", {"add": {"hidden_films": "The Debut (2026)"}})
+        self.assertEqual((status, data["hidden_films"]), (200, ["The Debut (2026)"]))
+        self.assertEqual(self.call("GET", "/api/events")[1]["hidden_films"], ["The Debut (2026)"])
+        self.assertEqual(self.call("PUT", "/api/profile", {"remove": {"hidden_films": "The Debut (2026)"}})[1]["hidden_films"], [])
+
     def test_categories_only_from_favorites(self):
         status, data = self.call("PUT", "/api/profile", {"add": {"fav_only": "trivia"}})
         self.assertEqual((status, data["fav_only"]), (200, ["trivia"]))
