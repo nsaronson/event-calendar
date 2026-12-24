@@ -677,6 +677,7 @@ body:not(.admin) .admin-only { display: none !important; }
 .part-more strong { flex: none; font-weight: 600; color: color-mix(in srgb, var(--cat, var(--muted)) 75%, var(--ink)); }
 .part-more:hover strong { text-decoration: underline; }
 .part-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
+.search-note { margin: 4px 0 10px; font-size: 14px; }
 .range-note { margin: 22px 0; text-align: center; color: var(--muted); font-size: 14px; }
 
 /* ------------------------------------------------------------ dashboard */

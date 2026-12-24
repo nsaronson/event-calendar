@@ -93,7 +93,7 @@ function drawPanel() {
   const parts = [];
   if (mapUi.failed) parts.push(el("p", "map-note", "The map can't be drawn in this browser right now. Every place is listed here."));
   if (!mapUi.places.length && !mapUi.unplaced.length) {
-    parts.push((state.date && missNote()) || el("p", "map-note", "No events match. Try removing a filter."));
+    parts.push((state.date && missNote()) || nothingNote());
   } else {
     parts.push(el("h2", "map-title", state.home ? "Nearest first" : "Most shows first"));
   }
