@@ -24,12 +24,14 @@ class NameSet {
   delete(name) { this.names.delete(nameKey(name)); }
   [Symbol.iterator]() { return this.names.values(); }
 }
+// The Time slider runs from 8 AM to midnight, in minutes.
+const DAY_START = 480, DAY_END = 1440;
 const state = {
   lists: [], sourceStarted: {}, token: null, open: new Set(), events: [], flags: {}, history: [],
   tab: "all", display: "list", search: "", categories: new Set(), notCategories: new Set(), showHidden: false,
   expanded: new Set(), detail: null, historyLoaded: false, mineShowsPast: false,
   home: null, maxMiles: 0,
-  date: "upcoming", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260, // All opens on the next 14 days
+  date: "upcoming", dateFrom: "", dateTo: "", timeFrom: DAY_START, timeTo: DAY_END, // All opens on the next 14 days
   openParts: new Set(), closedParts: new Set(), closedDays: new Set(), closedBlocks: new Set(), longWeek: false, laterWeekly: false,
   areas: new Set(), notAreas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
   coverageOpen: false, // Somewhere's table of venues by type and area
@@ -921,13 +923,23 @@ function dateMatches(e) {
   return days ? on.some((d) => days.includes(weekday(d))) : on.length > 0;
 }
 
+// The Time slider's choice in words, or null for any time. A handle at its end of the bar is no limit.
+function timeWords() {
+  const { timeFrom: from, timeTo: to } = state;
+  const say = (m) => (m === 720 ? "noon" : `${Math.floor(m / 60) % 12 || 12}${m % 60 ? ":" + String(m % 60).padStart(2, "0") : ""} ${m < 720 ? "AM" : "PM"}`);
+  if (from === DAY_START && to === DAY_END) return null;
+  if (to === DAY_END) return `From ${say(from)}`;
+  if (from === DAY_START) return `Until ${say(to)}`;
+  const [a, b] = [say(from), say(to)];
+  return `${a.slice(-3) === b.slice(-3) ? a.slice(0, -3) : a}–${b}`;
+}
+
 // Events without a known time (all-day, multi-day runs) don't match a time filter.
 function timeMatches(e) {
-  if (!state.time) return true;
+  if (!timeWords()) return true;
   if (e.all_day) return false;
-  const [lo, hi] = state.time === "custom" ? [state.timeFrom, state.timeTo] : state.time.split("-").map(Number);
   const m = startMinutes(e);
-  return state.time === "custom" ? m >= lo && m <= hi : m >= lo && m < hi;
+  return (state.timeFrom === DAY_START || m >= state.timeFrom) && (state.timeTo === DAY_END || m <= state.timeTo);
 }
 
 const areaText = (e) => [e.neighborhood, e.city].filter(Boolean).join(", ");
@@ -1222,11 +1234,8 @@ function collapse(items) {
 
 // What each filter button says: its current value, or null when it's off.
 function filterValues() {
-  const timeNames = { "0-1020": "Before 5 PM", "1020-1200": "5–8 PM", "1200-1440": "After 8 PM" };
-  const hm = (m) => new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  const time = state.time === "custom" ? `${hm(state.timeFrom)}–${hm(state.timeTo)}` : timeNames[state.time] || null;
   const where = [pickWords(areaWords()), state.maxMiles ? `within ${state.maxMiles} mi` : null].filter(Boolean).join(", ");
-  return { Category: pickWords(categoryWords()), Time: time, Where: where || null };
+  return { Category: pickWords(categoryWords()), Time: timeWords(), Where: where || null };
 }
 
 function showFilterBar() {
@@ -1243,7 +1252,7 @@ function showFilterBar() {
   if (!$("popWhere").hidden) buildAreas();
 }
 
-const noFilters = () => ({ search: "", categories: new Set(), notCategories: new Set(), date: "", dateFrom: "", dateTo: "", time: "", timeFrom: 1080, timeTo: 1260,
+const noFilters = () => ({ search: "", categories: new Set(), notCategories: new Set(), date: "", dateFrom: "", dateTo: "", timeFrom: DAY_START, timeTo: DAY_END,
   areas: new Set(), notAreas: new Set(), maxMiles: 0, showHidden: false });
 
 // All starts on Upcoming; the other tabs have no date choice and show any date.
@@ -1278,7 +1287,12 @@ function whenCell(group) {
     } else cell.append(el("span", "", "All day"));
     return cell;
   }
-  for (const x of group) cell.append(el("span", "", timeText(x)));
+  // Up to three times stack. With more: the first, then "+3 till 7:15".
+  for (const x of group.length > 3 ? group.slice(0, 1) : group) cell.append(el("span", "", timeText(x)));
+  if (group.length > 3) {
+    cell.append(el("span", "small", `+${group.length - 1} till ${timeText(group[group.length - 1]).split(/\s/)[0]}`));
+    cell.title = group.map(timeText).join(", ");
+  }
   return cell;
 }
 
@@ -1977,8 +1991,7 @@ function setRange(date) {
 
 // Why nothing matches on the chosen dates, and the way out; null if no date would help.
 function missNote() {
-  const latest = state.time === "custom" ? state.timeTo + 1 : Number(state.time.split("-")[1]);
-  if (state.date === "tonight" && state.time && latest <= EVENING) {
+  if (state.date === "tonight" && state.timeTo < EVENING) {
     return note("Tonight starts at 5 PM, so nothing is on at the time you picked.", "Show all of today", () => setRange("today"));
   }
   const others = state.events.filter((e) => passesFilters(e, { anyDate: true })).length;
@@ -2221,8 +2234,7 @@ function syncFilters() {
     b.classList.toggle("on", b.dataset.v === state.date);
     b.setAttribute("aria-pressed", String(b.dataset.v === state.date));
   }
-  for (const b of $("timeSeg").children) b.classList.toggle("on", b.dataset.v === state.time);
-  $("timeRange").hidden = state.time !== "custom";
+  showTimes();
   $("distance").value = state.maxMiles ? String(state.maxMiles) : "";
   $("distance").disabled = !state.home;
   $("distanceHint").hidden = Boolean(state.home);
@@ -2236,11 +2248,6 @@ $("ranges").onclick = (event) => {
   setRange(b.dataset.v);
   if (fromMenu) $("pickDates").focus({ preventScroll: true });
 };
-$("timeSeg").onclick = (event) => {
-  const b = event.target.closest("button"); if (!b) return;
-  state.time = b.dataset.v;
-  filtersChanged();
-};
 // A from/to range: the menu stays open for the second date. If one passes the other,
 // the one just changed wins and the other moves to the same day.
 for (const id of ["dateFrom", "dateTo"]) {
@@ -2252,9 +2259,27 @@ for (const id of ["dateFrom", "dateTo"]) {
     filtersChanged();
   };
 }
-const clock = (value) => { const [h, m] = value.split(":").map(Number); return h * 60 + m; };
-$("timeFrom").onchange = (event) => { if (event.target.value) { state.timeFrom = clock(event.target.value); filtersChanged(); } };
-$("timeTo").onchange = (event) => { if (event.target.value) { state.timeTo = clock(event.target.value); filtersChanged(); } };
+// The Time slider: two handles on one bar, at least half an hour apart. The words
+// follow the drag; the list catches up when you let go.
+function showTimes() {
+  const words = timeWords() || "Any time";
+  const share = (m) => (m - DAY_START) / (DAY_END - DAY_START);
+  $("timeWords").textContent = words;
+  for (const id of ["timeFrom", "timeTo"]) {
+    $(id).value = state[id];
+    $(id).setAttribute("aria-valuetext", words);
+  }
+  $("timeBar").style.setProperty("--from", share(state.timeFrom));
+  $("timeBar").style.setProperty("--to", share(state.timeTo));
+}
+for (const id of ["timeFrom", "timeTo"]) {
+  $(id).oninput = (event) => {
+    const m = Number(event.target.value);
+    state[id] = id === "timeFrom" ? Math.min(m, state.timeTo - 30) : Math.max(m, state.timeFrom + 30);
+    showTimes();
+  };
+  $(id).onchange = filtersChanged;
+}
 $("areaFilter").onclick = (event) => {
   const b = event.target.closest("button"); if (!b) return;
   if (b.dataset.city) {
