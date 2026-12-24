@@ -26,6 +26,7 @@ class NameSet {
 }
 // The Time slider runs from 8 AM to midnight, in minutes.
 const DAY_START = 480, DAY_END = 1440;
+const FILTERS = "filters-2"; // where this tab keeps its filters (see rememberFilters)
 const state = {
   lists: [], sourceStarted: {}, token: null, open: new Set(), events: [], flags: {}, history: [],
   tab: "all", display: "list", search: "", categories: new Set(), notCategories: new Set(), showHidden: false,
@@ -858,6 +859,29 @@ function filmParts(title) {
   return { name, year, format };
 }
 
+const filmKey = (e) => filmParts(e.title).name.toLowerCase().replace(/’/g, "'");
+// Two years given: a remake, not the same film.
+const isRemake = (a, b) => { const x = filmParts(a.title).year, y = filmParts(b.title).year; return Boolean(x && y && x !== y); };
+// Whether the list has one row for a film at several theaters.
+const joinsFilms = () => state.tab === "all" && nearDates();
+
+// Every time of a row's show that day, for its details: the filters choose which
+// rows are listed, not which times you can pick once you've opened one.
+function allTimes(group) {
+  const e = group[0];
+  if (e.all_day) return group;
+  const keys = new Set(group.map(seriesKey)), film = joinsFilms() && e.category === "film";
+  return state.events.filter((x) => group.includes(x) || (!x.all_day && firstDay(x) === firstDay(e)
+    && (keys.has(seriesKey(x)) || (film && x.category === "film" && filmKey(x) === filmKey(e) && !group.some((y) => isRemake(x, y))))
+    && x.status !== "gone" && !isHidden(x) && new Date(x.start).getTime() >= Date.now() - 30 * 60e3))
+    .sort((a, b) => a.start.localeCompare(b.start));
+}
+// A row's details, starting on the first time it shows.
+function openRow(group) {
+  const all = allTimes(group);
+  openDetail(all.map((x) => x.id), all.indexOf(group[0]));
+}
+
 // A film's times that day as one line per theater (and per format, like 70mm),
 // earliest first. Just one line for anything that isn't a shared film row.
 function theaterLines(group) {
@@ -1347,7 +1371,7 @@ function row(group, more) {
   r.setAttribute("aria-label", shared
     ? `${filmParts(e.title).name}, ${lines.map((line) => `${theaterName(line[0])}: ${line.map(timeText).join(" and ")}`).join("; ")}`
     : `${e.title}, ${venueName(e)}, ${group.map(timeText).join(" and ")}`);
-  r.onclick = () => openDetail(group.map((x) => x.id), 0);
+  r.onclick = () => openRow(group);
   r.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); r.onclick(); } };
 
   const cat = el("div", "cat-col");
@@ -1415,7 +1439,7 @@ function row(group, more) {
   star.onclick = (event) => {
     event.stopPropagation();
     if (starred) group.forEach((x, i) => flags[i].star && setFlag(x.id, { star: false }));
-    else if (shared) openDetail(group.map((x) => x.id), 0); // which theater? Choose there
+    else if (shared) openRow(group); // which theater? Choose there
     else setFlag(e.id, { star: true });
   };
 
@@ -1444,7 +1468,7 @@ function row(group, more) {
       event.stopPropagation();
       if (!hidden) hideRow(group);
       else if (flags.some((f) => f.hide)) unhideRow(group);
-      else openDetail(group.map((x) => x.id), 0); // hidden with its venue or series: undo it there
+      else openRow(group); // hidden with its venue or series: undo it there
     };
     buttons.append(hide);
     if (!hidden) swipeToHide(r, group);
@@ -1596,10 +1620,8 @@ function groupByDay(items, joinFilms = false) {
     const groups = byDay.get(day);
     let key = e.all_day ? e.id : seriesKey(e);
     if (joinFilms && e.category === "film" && !e.all_day) {
-      const { name, year } = filmParts(e.title);
-      key = `film|${name.toLowerCase().replace(/’/g, "'")}`;
-      // Two years given: a remake, not the same film.
-      if (year && groups.get(key)?.some((x) => ![year, ""].includes(filmParts(x.title).year))) key += `|${year}`;
+      key = `film|${filmKey(e)}`;
+      if (groups.get(key)?.some((x) => isRemake(e, x))) key += `|${filmParts(e.title).year}`;
     }
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(e);
@@ -2085,7 +2107,7 @@ function allContent(shown) {
   // Asking for something in particular (a search, a category) unfolds it.
   const { items, more } = nearDates() ? { items: shown } : collapse(shown);
   const hidden = signedIn() && !state.showHidden ? state.events.filter((e) => isHidden(e) && passesFilters(e, { evenHidden: true })) : [];
-  const content = days(items, { more, hidden, anchor: true, grouped: true, joinFilms: nearDates(), fold: nearDates() && !state.search && !state.categories.size });
+  const content = days(items, { more, hidden, anchor: true, grouped: true, joinFilms: joinsFilms(), fold: nearDates() && !state.search && !state.categories.size });
   if (state.date === "upcoming" && shown.length && !state.events.some((e) => firstDay(e) <= today() && !isHidden(e) && e.status !== "gone")) {
     content.unshift(el("p", "today-over", `${new Date().getHours() >= 17 ? "Nothing left tonight" : "Nothing listed today"}. Here's what's next.`));
   }
@@ -2328,6 +2350,7 @@ function showTimes() {
   const words = timeWords() || "Any time";
   const share = (m) => (m - DAY_START) / (DAY_END - DAY_START);
   $("timeWords").textContent = words;
+  $("timeClear").disabled = !timeWords();
   for (const id of ["timeFrom", "timeTo"]) {
     $(id).value = state[id];
     $(id).setAttribute("aria-valuetext", words);
@@ -2343,6 +2366,11 @@ for (const id of ["timeFrom", "timeTo"]) {
   };
   $(id).onchange = filtersChanged;
 }
+$("timeClear").onclick = () => {
+  Object.assign(state, { timeFrom: DAY_START, timeTo: DAY_END });
+  filtersChanged();
+  $("timeFrom").focus({ preventScroll: true }); // the button just switched off
+};
 $("areaFilter").onclick = (event) => {
   const b = event.target.closest("button"); if (!b) return;
   if (b.dataset.city) {
@@ -2983,7 +3011,7 @@ $("feedReset").onclick = () => {
 $("signOut").onclick = () => {
   saveToken(null);
   window.google?.accounts?.id?.disableAutoSelect();
-  sessionStorage.removeItem("filters");
+  sessionStorage.removeItem(FILTERS);
   location.reload();
 };
 
@@ -3523,7 +3551,7 @@ function addRow(list, group) {
   // Several times in one row: choose which in its details.
   const b = button("venue-action add-row" + (on.length ? " on" : ""), on.length ? "✓" : "+", (event) => {
     event.stopPropagation();
-    if (many) openDetail(group.map((x) => x.id), 0); else putOnList(list, group[0]);
+    if (many) openRow(group); else putOnList(list, group[0]);
   });
   b.append(el("span", "", on.length ? " Added" : " Add"));
   b.setAttribute("aria-label", many ? `Choose times of ${title} to add` : on.length ? `Remove ${title} from ${list.title}` : `Add ${title} to ${list.title}`);
@@ -3982,13 +4010,15 @@ new MutationObserver((changes) => {
 }).observe(document.body, { subtree: true, attributeFilter: ["open"] });
 
 // Filters survive a reload, but not a new visit.
+// Rename this when what a filter saves changes meaning, so open tabs start fresh:
+// "filters" had 6-9 PM in it even for any time, from before the Time slider.
 function rememberFilters() {
   tabFilters[state.tab] = Object.fromEntries(Object.keys(noFilters()).map((k) => [k, state[k]]));
-  try { sessionStorage.setItem("filters", JSON.stringify(tabFilters, (k, v) => (v instanceof Set ? { set: [...v] } : v))); } catch { /* not remembered */ }
+  try { sessionStorage.setItem(FILTERS, JSON.stringify(tabFilters, (k, v) => (v instanceof Set ? { set: [...v] } : v))); } catch { /* not remembered */ }
 }
 function recallFilters() {
   try {
-    const kept = JSON.parse(sessionStorage.getItem("filters") || "{}", (k, v) => (v && Array.isArray(v.set) ? new Set(v.set) : v));
+    const kept = JSON.parse(sessionStorage.getItem(FILTERS) || "{}", (k, v) => (v && Array.isArray(v.set) ? new Set(v.set) : v));
     for (const [tab, filters] of Object.entries(kept)) {
       if (tab in PLACES && !(filters.dateFrom && filters.dateFrom < today()) && !(filters.dateTo && filters.dateTo < today())) tabFilters[tab] = { ...startFilters(tab), ...filters };
     }
