@@ -94,8 +94,8 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
   going to, order them, and publish it as a link anyone can open without signing in.
   "Add events" on a list opens Do Smth with an Add button on each row, until you tap Done.
   Adding a repeating event adds only the date you chose; "Select additional showtimes" on the list
-  adds others, or all of them (which includes dates added later). Times stay current. Picks with
-  no dates left move to Been and gone. "Add to list" is also in an event's details, and "Copy as text" gives
+  adds others, or all of them (which includes dates added later). Weekly events also offer "Add every date" as you add them. Times stay current. Picks with
+  no dates left move to Been and gone, or to No longer listed if the venue dropped a date still ahead. "Add to list" is also in an event's details, and "Copy as text" gives
   a version to paste into a message. Drafts are private, and each person sees only their own lists.
   Published changes reach visitors within about a minute.
 - **Repeating events**: a "Next date | Every date" switch above the list (All

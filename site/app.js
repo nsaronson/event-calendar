@@ -1653,6 +1653,7 @@ function renderDetail() {
   if (adding && e.status !== "gone") {
     const there = dateOn(adding, e);
     main.append(button("action add-here" + (there ? " on" : ""), there ? `✓ On ${adding.title}` : `+ Add to ${adding.title}`, () => putOnList(adding, e)));
+    if (canAddEvery(adding, e)) main.append(button("action add-here", "+ Add every date", () => addEvery(adding.id, e)));
   }
   if (e.url) { // one-time events may not have one
     const link = el("a", "action primary event-page", "Event page ↗");
@@ -3348,6 +3349,9 @@ window.addEventListener("beforeunload", (event) => { if (wording.size || listSav
 // Only this date goes on, or comes off; the list's own page has the show's other dates.
 const pickOf = (list, e) => list.picks.find((p) => nameKey(p.key) === nameKey(seriesKey(e)));
 const dateOn = (list, e) => { const p = pickOf(list, e); return Boolean(p && (!p.only.length || p.only.includes(e.id))); };
+// One date of a weekly night is soon over, so offer the rest, later ones included.
+const canAddEvery = (list, e) => Boolean(list && state.series.get(seriesKey(e))?.weekly && dateOn(list, e) && pickOf(list, e).only.length);
+const addEvery = (id, e) => changeList(id, { pick: { key: pickOf(myList(id), e).key, only: [] } });
 async function putOnList(list, e) {
   if (!dateOn(list, e)) return changeList(list.id, { add: e.id });
   const pick = pickOf(list, e), only = pick.only.filter((id) => id !== e.id);
@@ -3402,7 +3406,11 @@ function listMenu(e) {
     choice(there ? `Remove${what} from ${list.title}` : `Add${what} to ${list.title}`, async () => {
       if (!await putOnList(list, e)) return;
       if (there) tell(`Removed from ${list.title}`);
-      else toast("", () => putOnList(myList(list.id), e), `Added ${showingText(e)} to ${list.title}`, () => openList(list.id), "See list");
+      else {
+        const weekly = canAddEvery(myList(list.id), e);
+        toast("", () => putOnList(myList(list.id), e), `Added ${showingText(e)} to ${list.title}`,
+          weekly ? async () => { if (await addEvery(list.id, e)) tell(`Every date is on ${list.title}`); } : () => openList(list.id), weekly ? "Add every date" : "See list");
+      }
     });
   }
   choice("New list…", () => newList(e));
@@ -3422,6 +3430,8 @@ function showingsOf(pick, all = false) {
 const showingText = (x) => (x.all_day && lastDay(x) !== firstDay(x) ? `${shortDate(firstDay(x))} – ${shortDate(lastDay(x))}` : `${shortDay(firstDay(x))}, ${timeText(x)}`);
 // "Every Thursday" for a regular night on a list with all its dates.
 const regularly = (pick, times) => { const s = !pick.only.length && times.length > 1 && state.series.get(seriesKey(times[0])); return s && s.weekly ? s.label : ""; };
+// Nothing left to go to, though its date is still ahead: cancelled, or taken off the venue's listing.
+const delisted = (pick) => !showingsOf(pick).length && (pick.last.length > 10 ? new Date(pick.last).getTime() >= Date.now() - 30 * 60e3 : pick.last >= today());
 function pastDates(pick) {
   const [from, to] = [pick.first, pick.last].map((at) => (at.length > 10 ? localDay(new Date(at)) : at));
   const year = to.slice(0, 4) === today().slice(0, 4) ? "" : `, ${to.slice(0, 4)}`;
@@ -3504,15 +3514,14 @@ function listIndex() {
 // A list as everyone else sees it.
 const listState = (list) => (list.public ? "Published" : list.blocked ? "Taken down" : "Draft");
 function readList(list) {
-  const page = el("article", "list-page"), coming = [], over = [];
-  for (const pick of list.picks) (showingsOf(pick).length ? coming : over).push(pick);
+  const page = el("article", "list-page"), coming = [], off = [], over = [];
+  for (const pick of list.picks) (showingsOf(pick).length ? coming : delisted(pick) ? off : over).push(pick);
   const updated = `Updated ${shortDate(localDay(new Date(list.updated)))}`;
   page.append(el("h2", "list-title", list.title), el("p", "list-by", list.by ? `By ${list.by} · ${updated}` : updated));
   if (list.intro) page.append(el("p", "list-intro", list.intro));
   for (const pick of coming) page.append(readPick(pick, list));
-  if (over.length) {
-    page.append(el("h3", "list-over", "Been and gone"));
-    for (const pick of over) page.append(readPick(pick, list));
+  for (const [title, picks] of [["No longer listed", off], ["Been and gone", over]]) {
+    if (picks.length) page.append(el("h3", "list-over", title), ...picks.map((pick) => readPick(pick, list)));
   }
   const foot = el("div", "list-foot");
   foot.append(el("span", "", "Times are kept up to date from each venue."), button("small-button", "See everything that's on", async () => { await setTab("all"); window.scrollTo(0, 0); }));
@@ -3636,7 +3645,7 @@ function editPick(list, pick, i) {
   const card = el("section", "pick-card"), top = el("div", "pick-head"), words = el("div");
   card.style.setProperty("--cat", colorOf(pick.category));
   const times = showingsOf(pick);
-  words.append(el("h3", "", pick.title), el("p", "pick-venue", `${venueName(pick)} · ${times.length ? (times.length > 1 ? `${times.length} showtimes, next ` : "") + showingText(times[0]) : "no dates left, so it's under Been and gone"}`));
+  words.append(el("h3", "", pick.title), el("p", "pick-venue", `${venueName(pick)} · ${times.length ? (times.length > 1 ? `${times.length} showtimes, next ` : "") + showingText(times[0]) : delisted(pick) ? "no longer listed by the venue; it may be cancelled" : "no dates left, so it's under Been and gone"}`));
   const move = (by) => {
     const order = list.picks.map((p) => p.key);
     order.splice(i + by, 0, ...order.splice(i, 1));
