@@ -26,6 +26,7 @@ class NameSet {
 }
 // The Time slider runs from 8 AM to midnight, in minutes.
 const DAY_START = 480, DAY_END = 1440;
+const FILTERS = "filters-2"; // where this tab keeps its filters (see rememberFilters)
 const state = {
   lists: [], sourceStarted: {}, token: null, open: new Set(), events: [], flags: {}, history: [],
   tab: "all", display: "list", search: "", categories: new Set(), notCategories: new Set(), showHidden: false,
@@ -2983,7 +2984,7 @@ $("feedReset").onclick = () => {
 $("signOut").onclick = () => {
   saveToken(null);
   window.google?.accounts?.id?.disableAutoSelect();
-  sessionStorage.removeItem("filters");
+  sessionStorage.removeItem(FILTERS);
   location.reload();
 };
 
@@ -3982,13 +3983,15 @@ new MutationObserver((changes) => {
 }).observe(document.body, { subtree: true, attributeFilter: ["open"] });
 
 // Filters survive a reload, but not a new visit.
+// Rename this when what a filter saves changes meaning, so open tabs start fresh:
+// "filters" had 6-9 PM in it even for any time, from before the Time slider.
 function rememberFilters() {
   tabFilters[state.tab] = Object.fromEntries(Object.keys(noFilters()).map((k) => [k, state[k]]));
-  try { sessionStorage.setItem("filters", JSON.stringify(tabFilters, (k, v) => (v instanceof Set ? { set: [...v] } : v))); } catch { /* not remembered */ }
+  try { sessionStorage.setItem(FILTERS, JSON.stringify(tabFilters, (k, v) => (v instanceof Set ? { set: [...v] } : v))); } catch { /* not remembered */ }
 }
 function recallFilters() {
   try {
-    const kept = JSON.parse(sessionStorage.getItem("filters") || "{}", (k, v) => (v && Array.isArray(v.set) ? new Set(v.set) : v));
+    const kept = JSON.parse(sessionStorage.getItem(FILTERS) || "{}", (k, v) => (v && Array.isArray(v.set) ? new Set(v.set) : v));
     for (const [tab, filters] of Object.entries(kept)) {
       if (tab in PLACES && !(filters.dateFrom && filters.dateFrom < today()) && !(filters.dateTo && filters.dateTo < today())) tabFilters[tab] = { ...startFilters(tab), ...filters };
     }
