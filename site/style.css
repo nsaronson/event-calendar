@@ -957,3 +957,9 @@ body.guest .welcome li.mine-only { display: none; }
 /* Which source each venue comes from is for the site's owner. */
 body:not(.admin) .venue-source { display: none; }
 @media (min-width: 760px) { body:not(.admin) .venue-item { grid-template-columns: minmax(0, 1fr) 240px auto; } }
+
+/* What a shared link opens for a moment, or stays on once its event is over (previews.py) */
+.preview { max-width: 480px; padding-top: 12vh; text-align: center; }
+.preview h1 { margin: 14px 0 6px; font-size: 22px; line-height: 1.3; overflow-wrap: anywhere; }
+.preview p { margin: 0 0 20px; color: var(--muted); overflow-wrap: anywhere; }
+.preview .action { display: inline-block; text-decoration: none; }

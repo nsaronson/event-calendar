@@ -34,7 +34,7 @@ Going, Saved, hidden things, distance and Profile need a
 sign-in. Visitors get a separate
 list (`/api/public/events`) that never reads personal data; CloudFront keeps a copy
 for 10 minutes, so they can be that far behind a sync. A published list
-(`/api/public/lists/<id>`) is the one other thing visitors can read. Lists are kept apart
+(`/api/public/lists/<id>`) is the one other thing visitors can read. The preview pages for links show only what's in those two. Lists are kept apart
 from stars and hides, and the owner's email is never sent out.
 
 **Anyone with a Google account can sign in**, once the Google project is published (see
@@ -69,6 +69,13 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
 - **Filter bar**: Category, Time (when it starts), Where (cities and
   neighborhoods, plus distance from home).
   Each button shows its current value. Every tab keeps its own filters and search.
+- **Links**: what Do Smth is filtered to is in its address, such as
+  `#events?category=comedy&where=somerville&when=weekend`, and a venue has its own, such as
+  `#venue/the-druid`. Share, beside Clear filters, copies it (or opens a phone's share sheet).
+  "weekend" means the coming one for whoever opens it; picked dates that have passed fall back to Upcoming. Distance from
+  home and anything hidden, starred or favorited are never in a link.
+  Share on an event, and Copy link on a list, give `/api/public/event/<id>` and `/api/public/list/<id>`:
+  small pages that show a name and details when texted, then open the event or list (`social_calendar/previews.py`).
 - **Include or exclude** (Category and Where): tap a name for only that, or
   Exclude for everything but that. A neighborhood's own choice beats its city's,
   so you can have Cambridge but not Inman Square.
