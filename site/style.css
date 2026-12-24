@@ -242,6 +242,8 @@ main { max-width: var(--page); margin: 0 auto; padding: 0 16px 48px; }
 .going-badge { color: var(--accent); }
 .fav-badge { color: var(--love); }
 .new-badge { color: var(--accent); text-transform: uppercase; font-size: 11px; letter-spacing: 0.04em; }
+.about-line { margin-top: 3px; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-panel .about-line { display: none; }
 .reason { font-size: 13px; color: var(--accent); margin-top: 3px; }
 .icon {
   width: 36px; height: 36px; display: inline-grid; place-items: center;
@@ -396,6 +398,7 @@ main { max-width: var(--page); margin: 0 auto; padding: 0 16px 48px; }
 .detail-where { display: flex; flex-direction: column; gap: 1px; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .detail-where .muted { color: var(--muted); font-size: 13px; }
 .detail-notes { color: var(--bad); font-size: 14px; font-weight: 600; margin: 10px 0 0; }
+.detail-about { font-size: 14px; line-height: 1.5; margin: 12px 0 0; overflow-wrap: anywhere; }
 .detail-text { color: var(--muted); font-size: 14px; margin: 10px 0 0; white-space: pre-line; }
 .detail-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
 .detail-actions .hide-menu, .detail-actions .hide-menu .action { width: 100%; }
@@ -594,7 +597,7 @@ button.choice-open:hover .choice-name { text-decoration: underline; }
   border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 11px; font-size: 14px; cursor: pointer;
 }
 .date-times button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
-.date-note { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+.date-note { grid-column: 1 / -1; color: var(--muted); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* Visitors see the events; anything personal needs a sign-in. */
 .guest .mine-only, body:not(.guest) .guest-only { display: none !important; }

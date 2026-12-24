@@ -634,7 +634,7 @@ function googleLink(e) {
   const [from, to] = calendarDates(e);
   const q = new URLSearchParams({
     action: "TEMPLATE", text: e.title, dates: `${from}/${to}`,
-    details: [e.details, e.url].filter(Boolean).join("\n"), location: e.venue, ctz: TZ,
+    details: [e.about, e.details, e.url].filter(Boolean).join("\n"), location: e.venue, ctz: TZ,
   });
   return `https://calendar.google.com/calendar/render?${q}`;
 }
@@ -647,7 +647,7 @@ function downloadIcs(e) {
     "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//social-calendar//EN", "BEGIN:VEVENT",
     `UID:${e.id}@social-calendar`, `DTSTAMP:${utcStamp(new Date())}`,
     `DTSTART${kind}:${from}`, `DTEND${kind}:${to}`, `SUMMARY:${esc(e.title)}`,
-    `LOCATION:${esc(e.venue)}`, `DESCRIPTION:${esc([e.details, e.url].filter(Boolean).join("\n"))}`,
+    `LOCATION:${esc(e.venue)}`, `DESCRIPTION:${esc([e.about, e.details, e.url].filter(Boolean).join("\n"))}`,
     `URL:${e.url}`, "END:VEVENT", "END:VCALENDAR",
   ].join("\r\n");
   const link = document.createElement("a");
@@ -1295,7 +1295,7 @@ function passesFilters(e, { history = false, anyCategory = false, anyArea = fals
   if (!anyArea && !areaMatches(e)) return false;
   const words = state.search.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length) {
-    const text = `${e.title} ${e.venue} ${areaText(e)} ${e.category_name} ${e.details || ""}`.toLowerCase();
+    const text = `${e.title} ${e.venue} ${areaText(e)} ${e.category_name} ${e.about || ""} ${e.details || ""}`.toLowerCase();
     if (!words.every((w) => text.includes(w))) return false;
   }
   return true;
@@ -1463,6 +1463,7 @@ function row(group, more) {
     }
     what.append(list);
   }
+  if (showsAbout(e) && !hidden) what.append(el("div", "about-line", e.about));
   const reason = state.tab === "foryou" && group.map((x) => state.reasons.get(x.id)).find(Boolean);
   if (reason) what.append(el("div", "reason", reason));
 
@@ -1535,6 +1536,9 @@ function regular(e) {
   if (e.category === "film") return "film";
   return e.category === "trivia" || isWeekly(e) ? "weekly" : "";
 }
+
+// Rows in the main list with a line on what the event is: one-off shows only.
+const showsAbout = (e) => Boolean(e.about) && state.tab === "all" && !["film", "trivia"].includes(e.category) && !isWeekly(e);
 
 // A day's shows under Play, Listen, Watch and Explore. With `fold`, each group
 // starts with its top rows; the rest are a tap away.
@@ -1783,6 +1787,7 @@ function renderDetail() {
   if (isNew(e)) notes.push("New this week");
   if (e.status === "gone") notes.push("No longer listed by the venue");
   if (notes.length) parts.push(el("p", "detail-notes", notes.join(" · ")));
+  if (e.about) parts.push(el("p", "detail-about", e.about));
   if (e.details) parts.push(el("p", "detail-text", e.details));
 
   const main = el("div", "detail-actions"), adding = addingTo();
@@ -1857,10 +1862,10 @@ function datesSection(current) {
   if (byDay.size < 2) return null;
 
   const varies = (of) => new Set(all.map(of)).size > 1;
-  const showDetails = varies((x) => x.details || "");
+  const showDetails = varies((x) => x.details || ""), showAbout = varies((x) => x.about || "");
   const extra = (x) => {
     const details = showDetails ? x.details || "" : "";
-    return [details, x.status === "gone" ? "No longer listed" : ""].filter(Boolean).join(" · ");
+    return [details, showAbout ? x.about : "", x.status === "gone" ? "No longer listed" : ""].filter(Boolean).join(" · ");
   };
 
   const section = el("section", "dates");

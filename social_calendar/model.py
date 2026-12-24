@@ -19,6 +19,7 @@ class Event:
     end: datetime | date | None = None  # a date: last day of a multi-day run
     details: str = ""  # shown in the calendar
     text: str = ""  # extra text used only for picking a category
+    about: str = ""  # what it is: the site's own description, cut short by about.settle()
     category: str = ""
     favorite: bool = False
     geo: tuple[float, float] | None = None  # (lat, lon)

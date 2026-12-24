@@ -10,6 +10,9 @@ Each event is one item, keyed by `id`. Rules when saving a day's results:
 - Sources that failed or were skipped: their events are left untouched.
 - A source marked `partial` in config.toml misses shows that are still on: one it
   stops listing is only marked gone after PARTIAL_DAYS without it.
+- A description (`about`) stays while the title does, even on a day it isn't found:
+  some sites' show pages are read only now and then, and a duplicate that was
+  dropped may be the one that had it. It isn't a change worth telling anyone about.
 - Past events are never changed, and expire a year after they happen.
 """
 from __future__ import annotations
@@ -23,6 +26,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from . import tags
+from .about import excerpt
 from .model import TZ, Event, SourceResult
 
 LOCAL = Path(__file__).resolve().parent.parent / ".data" / "events.json"
@@ -59,13 +63,41 @@ def to_item(event: Event, config: dict) -> dict:
         "neighborhood": event.neighborhood,
         "price": f"{event.price:g}" if event.price is not None else None,  # text, like geo
         "deal": event.deal,
+        "about": event.about,
     }
-    item["hash"] = hashlib.sha256(
-        json.dumps({k: item[k] for k in CONTENT}, sort_keys=True).encode()
-    ).hexdigest()[:16]
+    item["hash"] = fingerprint(item)
     last = event.last_day + timedelta(days=KEEP_PAST_DAYS)
     item["expires_at"] = int(datetime(last.year, last.month, last.day, tzinfo=TZ).timestamp())
     return item
+
+
+def fingerprint(item: dict) -> str:
+    """Tells whether what's saved needs updating. No description counts as
+    nothing at all, so events without one match those saved before there were any."""
+    content = {k: item[k] for k in CONTENT} | ({"about": item["about"]} if item.get("about") else {})
+    return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def keep_about(item: dict, old: dict | None) -> None:
+    """Carry over the description saved before (cut again, in case the rules for that changed)."""
+    if old and old.get("about") and not item["about"] and old["title"] == item["title"]:
+        item["about"] = excerpt(old["about"], item["title"])
+        item["hash"] = fingerprint(item)
+
+
+def add_abouts(store, twins: list[Event], existing: dict) -> int:
+    """Save the descriptions that events got from duplicates found after they
+    were saved. `existing` is what's stored now, and is kept up to date."""
+    listed = {i["listing"]: i for i in existing.values() if i.get("listing")}
+    changed = []
+    for twin in twins:
+        item = existing.get(twin.key) or listed.get(twin.key)
+        if item and not item.get("about") and item["title"] == twin.title:
+            item = {**item, "about": twin.about}
+            changed.append({**item, "hash": fingerprint(item)})
+    store.write(changed)
+    existing.update({i["id"]: i for i in changed})
+    return len(changed)
 
 
 def is_upcoming(item: dict, now: datetime) -> bool:
@@ -124,6 +156,7 @@ def save(store, config: dict, results: list[SourceResult], now: datetime, only: 
 
     for event_id, item in wanted.items():
         old = existing.get(event_id)
+        keep_about(item, old)
         if old and old.get("missing_since"):  # a partial source lists it again
             old = {k: v for k, v in old.items() if k != "missing_since"}
             if old.get("hash") == item["hash"] and old.get("status") == "active":
