@@ -17,56 +17,39 @@ def at(*when):
 
 
 class OmniTest(unittest.TestCase):
-    DUNE, SKY = "01a01ba3-25bc-343f-cc6c-0bab623cb8d9", "019a119b-523e-d27e-c1d9-24917db467b2"
+    def collect(self, data):
+        asked = []
+        with patch.object(sources, "fetch_json", lambda url: asked.append(url) or data):
+            found = sources.ticketure("omni", SOURCES["mugar-omni"], WINDOW)
+        self.assertEqual(len(asked), 1)
+        self.assertIn("category._in=Omni+Hollywood", asked[0])
+        return found
 
-    @staticmethod
-    def card(path, title, when):
-        return {"event_listing": f'<a href="{path}" class="listing-item__image"></a><div class="field field--name-field-date-time-info '
-                                 f'field__item">{when}</div><h3 class="x"><a href="{path}">{title}</a></h3>'}
+    def test_only_feature_films(self):
+        def rows(*items):
+            return {"_data": list(items)}
 
-    @staticmethod
-    def film(ticket, price):
-        link = f'<a href="https://tickets.mos.org/events/{ticket}">Get Tickets</a>' if ticket else ""
-        return ('<nav><a href="https://tickets.mos.org/events/7d164ead-0efd-ecae-8389-1627a51d4b31">Exhibit Halls</a></nav>'
-                f'<main role="main">{link}<h3 class="ui">Price</h3> <span class="ui">{price}</span></main>')
+        def showing(uid, show, start, end, sold_out=False):
+            return {"id": uid, "event_template_id": show, "start_datetime": start, "end_datetime": end, "sold_out": sold_out}
+        found = self.collect({
+            "event_template": rows({"id": "dune", "name": "Dune: Part Three", "category": "Omni Hollywood"},
+                                   {"id": "sky", "name": "Deep Sky", "category": "Omni Films"}),
+            "ticket_group": rows({"id": "g1", "event_template_id": "dune"}, {"id": "g2", "event_template_id": "sky"}),
+            "ticket_type": rows({"ticket_group_id": "g1", "currency_amount": "12"}, {"ticket_group_id": "g1", "currency_amount": "15"},
+                                {"ticket_group_id": "g2", "currency_amount": "20"}),
+            "event_session": rows(showing("past", "dune", "2026-12-19T00:00:00Z", "2026-12-19T03:00:00Z"),
+                                  showing("a", "dune", "2026-12-26T22:00:00Z", "2026-12-27T01:00:00Z", True),
+                                  showing("b", "dune", "2027-01-17T01:00:00Z", "2027-01-17T04:00:00Z"),
+                                  showing("c", "sky", "2026-12-26T16:00:00Z", "2026-12-26T17:00:00Z"))})
+        self.assertEqual([(e.uid, e.title, e.start, e.end, e.price, e.details) for e in found], [
+            ("a", "Dune: Part Three", at(2026, 12, 26, 17), at(2026, 12, 26, 20), 15, "$15 · Sold out"),
+            ("b", "Dune: Part Three", at(2027, 1, 16, 20), at(2027, 1, 16, 23), 15, "$15")])
+        self.assertEqual(found[0].url, "https://tickets.mos.org/events/dune")
 
-    @staticmethod
-    def showing(uid, start, end, sold_out=False):
-        return {"id": uid, "start_datetime": start, "end_datetime": end, "sold_out": sold_out}
-
-    def collect(self, cards):
-        pages = {"dune": self.film(self.DUNE, "$15"), "deep-sky": self.film(self.SKY, "$2-10"), "soon": self.film("", "$15")}
-        times = {
-            self.DUNE: [self.showing("a", "2026-12-26T22:00:00Z", "2026-12-27T01:00:00Z", True),
-                        self.showing("b", "2027-01-17T01:00:00Z", "2027-01-17T04:00:00Z")],
-            self.SKY: [self.showing("c", "2026-12-26T16:00:00Z", "2026-12-26T17:00:00Z"),
-                       self.showing("d", "2027-01-20T16:00:00Z", "2027-01-20T17:00:00Z")],
-        }
-
-        def fetch(url, **_):
-            if "/event-listing/" in url:
-                page = int(url.rsplit("page=", 1)[1])  # one film to a page
-                return json.dumps({"pager": {"total_pages": len(cards)}, "results": cards[page:page + 1]})
-            if "tickets.mos.org" in url:
-                return json.dumps({"event_session": {"_data": times[url.split("/events/")[1].split("/")[0]]}})
-            return pages[url.rsplit("/", 1)[1]]
-        with patch.object(sources, "fetch", fetch), patch.object(sources, "fetch_json", lambda url, **k: json.loads(fetch(url))):
-            return sources.omni("omni", SOURCES["mugar-omni"], WINDOW)
-
-    def test_films(self):
-        found = self.collect([self.card("/visit/omni/deep-sky", "Deep Sky", "Daily"),
-                              self.card("/visit/omni/dune", "Dune: Part Three", "Opening December 18"),
-                              self.card("/visit/omni/soon", "Not on Sale Yet", "Opening March 5")])
-        self.assertEqual([(e.uid, e.title, e.start, e.end) for e in found], [
-            ("c", "Deep Sky", at(2026, 12, 26, 11), at(2026, 12, 26, 12)),  # daily: "d" is over two weeks off
-            ("a", "Dune: Part Three", at(2026, 12, 26, 17), at(2026, 12, 26, 20)),
-            ("b", "Dune: Part Three", at(2027, 1, 16, 20), at(2027, 1, 16, 23))])
-        self.assertEqual([(e.price, e.details) for e in found], [(10, "$2-10"), (15, "$15 · Sold out"), (15, "$15")])
-        self.assertEqual(found[1].url, "https://www.mos.org/visit/omni/dune")
-
-    def test_no_films_is_a_failure(self):
-        with self.assertRaises(ValueError):
-            self.collect([{"event_listing": "<p>redesigned</p>"}])
+    def test_nothing_on_sale(self):
+        self.assertEqual(self.collect({"event_template": {"_data": []}}), [])
+        with self.assertRaises(KeyError):  # a changed site is a failure, not an empty season
+            self.collect({"error": "gone"})
 
 
 class CentralSquareTest(unittest.TestCase):

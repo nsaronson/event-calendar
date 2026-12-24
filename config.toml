@@ -30,6 +30,8 @@ exclude = ["parking", "suite rental", "gift card", "vip upgrade", "private event
 "Somerville Theatre" = { lat = 42.39669, lon = -71.12245 }
 "Capitol Theatre" = { lat = 42.40601, lon = -71.14268 }
 "Mugar Omni Theater" = { lat = 42.36770, lon = -71.07090 }
+"Kendall Square Cinema" = { lat = 42.36688, lon = -71.08871 }
+"AMC Assembly Row 12" = { lat = 42.39495, lon = -71.07973 }
 
 # Neighborhood shown for a venue, when the cities' maps give an odd answer.
 # Keys match the start of the venue name. Areas come from each venue's map
@@ -355,13 +357,32 @@ venue = "Capitol Theatre, 204 Massachusetts Ave, Arlington, MA"
 category = "film"
 classify = true
 
-# The Museum of Science's dome screen: documentaries by day, feature films at night.
+# AMC's own site refuses automated visits, and Landmark's terms rule them out;
+# these are the times Google shows.
+[sources.amc-assembly-row]
+type = "google_showtimes"
+theater = "AMC Assembly Row 12"        # exactly as Google names it
+location = "Somerville, Massachusetts, United States"
+venue = "AMC Assembly Row 12, 395 Artisan Way, Somerville, MA"
+url = "https://www.amctheatres.com/movie-theatres/boston/amc-assembly-row-12"
+category = "film"
+
+[sources.kendall-square-cinema]
+type = "google_showtimes"
+theater = "Landmark Kendall Square Cinema"
+location = "Cambridge, Massachusetts, United States"
+venue = "Kendall Square Cinema, 355 Binney St, Cambridge, MA"
+url = "https://www.landmarktheatres.com/showtimes/"
+category = "film"
+
+# The Museum of Science's dome screen: only its feature films, not the daily documentaries.
 [sources.mugar-omni]
-type = "omni"
-show_type = 136                # the museum's number for "Omni Films"
-daily_days = 14                # films shown several times every day: only this far ahead
+type = "ticketure"
+site = "https://tickets.mos.org"
+ticket_category = "Omni Hollywood"     # as in the site's own category menu
 venue = "Mugar Omni Theater, 1 Museum of Science Driveway, Boston, MA"
 category = "film"
+allow_empty = true                     # between films
 
 [sources.harvard-film-archive]
 type = "harvard_film_archive"

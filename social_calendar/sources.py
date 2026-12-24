@@ -978,6 +978,50 @@ def parse_coolidge_film(name: str, path: str, page: str, window: Window) -> list
     return events
 
 
+def google_showtimes(name: str, settings: dict, window: Window) -> list[Event]:
+    """A movie theater's next 7 days, as Google shows them, through SerpApi (our
+    key; 250 free searches a month, and this uses one or two a run). Settings:
+    theater = its name on Google, venue, url."""
+    key = os.environ.get("SERPAPI_API_KEY")
+    if not key:
+        raise Skip("no SerpApi key yet")
+    # Google leaves the showtimes out of some searches, so ask a second way.
+    for search in (settings["theater"], settings["theater"] + " movie times"):
+        query = urlencode({"engine": "google", "q": search, "location": settings["location"],
+                           "hl": "en", "gl": "us", "api_key": key})
+        data = fetch_json(f"https://serpapi.com/search.json?{query}", attempts=2)
+        if events := parse_google_showtimes(name, settings, data, window):
+            return events
+    raise ValueError("Google showed no showtimes")  # not "everything's cancelled"
+
+
+def parse_google_showtimes(name: str, settings: dict, data: dict, window: Window) -> list[Event]:
+    if (data.get("knowledge_graph") or {}).get("title") != settings["theater"]:
+        return []  # some other theater's
+    formats: dict[tuple[str, datetime], list[str]] = {}
+    for listed in data.get("showtimes") or []:
+        if listed["day"] in ("Today", "Tomorrow"):
+            day = window.first + timedelta(days=listed["day"] == "Tomorrow")
+        else:  # "Dec 26"; the year is this one, or next once December is over
+            month = datetime.strptime(listed["date"].split()[0], "%b").month
+            day = date(window.first.year + (month < window.first.month), month, int(listed["date"].split()[1]))
+        for film in listed.get("movies") or []:
+            for showing in film["showing"]:
+                for text in showing["time"]:
+                    clock = datetime.strptime(text.replace(" ", "").upper(), "%I:%M%p")
+                    # 12:15am is listed with the evening before it.
+                    start = at(day + timedelta(days=clock.hour < 4), clock.strftime("%H:%M"))
+                    kinds = formats.setdefault((clean(film["name"]), start), [])
+                    if showing.get("type") and showing["type"] not in kinds:
+                        kinds.append(showing["type"])
+    # Titles stay plain, so a film shares a row with other theaters showing it.
+    # Two screens at the same time are one event.
+    return [Event(
+        source=name, uid=f"{title}|{start.isoformat()}", title=title, start=start,
+        venue=settings["venue"], url=settings["url"], details=" · ".join(kinds),
+    ) for (title, start), kinds in formats.items()]
+
+
 def wp_theatre(name: str, settings: dict, window: Window) -> list[Event]:
     """Sites using WordPress's "Theater" plugin (Somerville Theatre, Capitol).
 
@@ -1635,65 +1679,33 @@ def assabet(name: str, settings: dict, window: Window) -> list[Event]:
     return list(events.values())
 
 
-def omni(name: str, settings: dict, window: Window) -> list[Event]:
-    """The Museum of Science's Omni films: the museum's own film list, each film's
-    page (price, ticket link), then the ticket site's times for it.
+def ticketure(name: str, settings: dict, window: Window) -> list[Event]:
+    """One category of a Ticketure ticket site (the Museum of Science), through
+    the request its own events page makes: films, prices and every showing."""
+    query = urlencode({"category._in": settings["ticket_category"], "hidden_type._in": "public_browsable",
+                       "_embed": "ticket_group,ticket_type,event_session"})
+    return parse_ticketure(name, settings, fetch_json(f"{settings['site']}/cached_api/events/available?{query}"), window)
 
-    Films marked "Daily" show several times every day for months, so they stop
-    after settings.daily_days; one-off and evening films are listed in full."""
-    site, films, page = "https://www.mos.org", {}, 0
-    while True:
-        data = fetch_json(f"{site}/api/v1/event-listing/show_detail/all/all/{settings['show_type']}/all/all"
-                          f"?items_per_page=18&sort_by=date_asc&page={page}")
-        films.update(parse_omni_list(data))
-        page += 1
-        if page >= data["pager"]["total_pages"]:
-            break
-    if not films:
-        raise ValueError("no Omni films found; the site may have changed")
+
+def parse_ticketure(name: str, settings: dict, data: dict, window: Window) -> list[Event]:
+    shows = {s["id"]: s for s in data["event_template"]["_data"] if s["category"] == settings["ticket_category"]}
+    show_of = {g["id"]: g["event_template_id"] for g in data["ticket_group"]["_data"]} if shows else {}
+    prices: dict[str, float] = {}  # the full price: the dearest ticket, not a discount
+    for ticket in data["ticket_type"]["_data"] if shows else []:
+        show, amount = show_of.get(ticket["ticket_group_id"]), money(f"${ticket['currency_amount']}")
+        if show and amount is not None:
+            prices[show] = max(amount, prices.get(show, 0))
     events = []
-    # Not tolerant: a page that fails must not make its film look cancelled.
-    for (path, (title, when)), markup in zip(films.items(), fetch_all([site + path for path in films])):
-        ticket = re.search(r"https://tickets\.mos\.org/events/([0-9a-f-]{36})", markup.partition("<main")[2])
-        if not ticket:
-            continue  # announced, not on sale yet
-        sessions = fetch_json(f"https://tickets.mos.org/cached_api/events/{ticket.group(1)}/sessions"
-                              "?_limit=500&_sort=start_datetime")
-        days = settings["daily_days"] if when.lower().startswith("daily") else window.days
-        events += parse_omni_film(name, settings, path, title, markup, sessions,
-                                  Window(window.now, min(days, window.days)))
-    return events
-
-
-def parse_omni_list(data: dict) -> dict[str, tuple[str, str]]:
-    """page path -> (title, the museum's words for when it shows)"""
-    films = {}
-    for item in data["results"]:
-        card = item["event_listing"]
-        link = re.search(r'<h3[^>]*>\s*<a href="([^"]+)"[^>]*>(.*?)</a>', card, re.S)
-        when = re.search(r'field--name-field-date-time-info[^>]*>(.*?)</div>', card, re.S)
-        if link:
-            films[link.group(1)] = (clean(link.group(2)), clean(when.group(1)) if when else "")
-    return films
-
-
-def parse_omni_film(name, settings, path, title, page, sessions, window) -> list[Event]:
-    def fact(label):
-        found = re.search(rf"{label}</h3>\s*<span[^>]*>(.*?)</span>", page, re.S)
-        return clean(found.group(1)) if found else ""
-    price = fact("Price")
-    amounts = re.findall(r"\d+(?:\.\d\d)?", price)  # "$2-10": the low end is a discount, so not "the" price
-    events = []
-    for showing in sessions["event_session"]["_data"]:
-        start = parse_time(showing["start_datetime"])
-        if not window.has(start.date()):
+    for showing in data["event_session"]["_data"] if shows else []:
+        show, start = shows.get(showing["event_template_id"]), parse_time(showing["start_datetime"])
+        if not show or not window.has(start.date()):
             continue
-        notes = [price, fact("Length"), "Sold out" if showing.get("sold_out") else ""]
+        price = prices.get(show["id"])
         events.append(Event(
-            source=name, uid=showing["id"], title=title, start=start,
+            source=name, uid=showing["id"], title=clean(show["name"]), start=start,
             end=parse_time(showing["end_datetime"]) if showing.get("end_datetime") else None,
-            venue=settings["venue"], url="https://www.mos.org" + path,
-            details=" · ".join(n for n in notes if n), price=float(amounts[-1]) if amounts else None,
+            venue=settings["venue"], url=f"{settings['site']}/events/{show['id']}", price=price,
+            details=" · ".join(n for n in (f"${price:g}" if price else "", "Sold out" if showing.get("sold_out") else "") if n),
         ))
     return events
 
@@ -1730,7 +1742,7 @@ def parse_central_square(name: str, settings: dict, url: str, page: str, window:
 
 
 SOURCE_TYPES.update(
-    omni=omni,
+    ticketure=ticketure,
     central_square=central_square,
     libcal=libcal,
     assabet=assabet,
@@ -1747,6 +1759,7 @@ SOURCE_TYPES.update(
     ica=ica,
     harvard_film_archive=harvard_film_archive,
     coolidge=coolidge,
+    google_showtimes=google_showtimes,
     wp_theatre=wp_theatre,
     crystal_ballroom=crystal_ballroom,
     eventbrite=eventbrite,
