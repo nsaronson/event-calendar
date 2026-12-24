@@ -91,7 +91,7 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
   typed into `config.toml`, can be added, edited, removed and put back. An event's
   own page has Edit too. Edits are kept with the site's data and win over
   `config.toml` until you use "Undo my edits".
-- **Hiding** an event, a series or a venue takes it out of every list and the map;
+- **Hiding** an event, a series, a film (at every theater) or a venue takes it out of every list and the map;
   a message offers Undo for a few seconds.
 - **Lists of picks** (Saved → Lists, or Make a list at the foot of the page): put events of any kind on a list, say why each is worth
   going to, order them, and publish it as a link anyone can open without signing in.
@@ -114,7 +114,9 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
   `scripts/build_areas.py`.
 - **Star and hide from the list**: ☆ and ✕ on each row, or swipe a row left to hide
   it. The message that follows has Undo, and "Hide every date" for repeating events.
-  Starred and Going events can't be hidden, and stay when their venue or series is.
+  For a film it's "Hide film altogether": every theater, date and format, including ones
+  added later. Undo that in Somewhere → Hidden, under Films.
+  Starred and Going events can't be hidden, and stay when their venue, series or film is.
 - **Favorites**: open an event → Favorite for its show or venue, or ♡ a venue
   under Somewhere. They're listed in Saved, and under Somewhere to remove.
 - **Stays signed in** for 30 days after one Google sign-in. Profile menu → Sign out.

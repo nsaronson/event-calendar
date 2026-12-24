@@ -39,7 +39,7 @@ const state = {
   venuesBy: localStorage.getItem("venuesBy") === "area" ? "area" : "type", openCities: new Set(),
   venuesSort: localStorage.getItem("venuesSort") || "most", // or "name", "next", "fav"
   prefs: "venues", venueSearch: "", venueType: "", venueArea: "", // the Somewhere tab, apart from the filters
-  hiddenVenues: new NameSet(), hiddenSeries: new NameSet(), series: new Map(),
+  hiddenVenues: new NameSet(), hiddenSeries: new NameSet(), hiddenFilms: new NameSet(), series: new Map(),
   favVenues: new NameSet(), favSeries: new NameSet(), favOnly: new NameSet(), // favOnly: categories shown only from favorites
   hiddenSearch: "", openHidden: new Set(), // days whose Hidden part is open
   categoryInfo: {}, reasons: new Map(), feed: "", emails: true, dev: false,
@@ -88,13 +88,14 @@ function applySettings(data) {
   $("feedGoogle").href = "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent(feedUrl.replace(/^https?:/, "webcal:"));
   state.hiddenVenues = new NameSet(data.hidden_venues);
   state.hiddenSeries = new NameSet(data.hidden_series);
+  state.hiddenFilms = new NameSet(data.hidden_films);
   state.favVenues = new NameSet(data.fav_venues);
   state.favSeries = new NameSet(data.fav_series);
   state.favOnly = new NameSet(data.fav_only);
   showHome();
 }
 
-// Favorite or hide a whole venue or series. Only the one change is sent, so
+// Favorite or hide a whole venue, series or film. Only the one change is sent, so
 // another open tab can't undo it. Saves go one after another; the server's
 // answer is shown once the last one is in.
 let saving = Promise.resolve(), savesLeft = 0;
@@ -118,12 +119,13 @@ function toggleName(field, listName, name) {
   });
   return saving;
 }
+const HIDDEN = { venue: ["hiddenVenues", "hidden_venues"], series: ["hiddenSeries", "hidden_series"], film: ["hiddenFilms", "hidden_films"] };
 function toggleHidden(kind, name, quiet = false) {
-  const field = kind === "venue" ? "hiddenVenues" : "hiddenSeries";
+  const [field, listName] = HIDDEN[kind];
   const hiding = !state[field].has(name);
-  toggleName(field, kind === "venue" ? "hidden_venues" : "hidden_series", name);
+  toggleName(field, listName, name);
   if (quiet) { toast(); return; }
-  toast("", () => { if (state[field].has(name) === hiding) toggleHidden(kind, name, true); }, `${hiding ? "Hidden" : "Unhidden"}: ${name.split("|")[0]}`);
+  toast("", () => { if (state[field].has(name) === hiding) toggleHidden(kind, name, true); }, `${hiding ? "Hidden" : "Unhidden"}: ${name.split("|")[0]}${kind === "film" ? ", at every theater" : ""}`);
 }
 // "Only from favorites" for a category: everything else in it is hidden.
 function toggleFavOnly(key, quiet = false) {
@@ -729,20 +731,17 @@ async function setFlags(ids, change) {
 }
 
 // Hide one row (all its times that day) from the list, by × or by swiping. For
-// something that repeats, the message also offers to hide every date.
+// something that repeats, the message also offers to hide every date; for a
+// film, to hide it altogether.
 function hideRow(group) {
-  const e = group[0], keys = [...new Set(group.map(seriesKey))], ids = group.map((x) => x.id).filter((id) => !state.flags[id]?.hide);
+  const e = group[0], key = seriesKey(e), film = e.category === "film", ids = group.map((x) => x.id).filter((id) => !state.flags[id]?.hide);
   const back = () => setFlags(ids, { hide: false });
   setFlags(ids, { hide: true });
-  const repeats = keys.reduce((n, key) => n + (state.series.get(key)?.count || 1), 0) > group.length;
-  const flip = (list) => { for (const key of list) toggleHidden("series", key, true); };
-  toast(e.title, back, undefined, repeats ? () => {
+  const repeats = (state.series.get(key)?.count || 1) > group.length;
+  toast(e.title, back, undefined, film || repeats ? () => {
     back();
-    if (keys.length === 1) { toggleHidden("series", keys[0]); return; }
-    const added = keys.filter((key) => !state.hiddenSeries.has(key));
-    flip(added);
-    toast("", () => flip(added.filter((key) => state.hiddenSeries.has(key))), `Hidden: ${filmParts(e.title).name}, at every theater here`);
-  } : null);
+    toggleHidden(film ? "film" : "series", film ? filmName(group) : key);
+  } : null, film ? "Hide film altogether" : undefined);
 }
 
 // Undo Hide on a row's events. If something else hides them too, say so.
@@ -865,15 +864,36 @@ const seriesKey = (e) => `${e.title.trim()}|${venueName(e)}`;
 const DAY = 86400e3;
 
 // Theaters write the same film differently: "The Debut (2026)", "Dune: Part Three in 70mm".
+const filmTitles = new Map(); // worked out once per title
 function filmParts(title) {
-  const [, plain, format = ""] = title.trim().match(/^(.*?)(?:\s+(?:in|on)\s+(\d+\s?mm|IMAX|3-?D))?$/i);
-  const [, name, year = ""] = plain.match(/^(.*?)(?:\s+\((\d{4})\))?$/);
-  return { name, year, format };
+  let parts = filmTitles.get(title);
+  if (!parts) {
+    const [, plain, format = ""] = title.trim().match(/^(.*?)(?:\s+(?:in|on)\s+(\d+\s?mm|IMAX|3-?D))?$/i);
+    const [, name, year = ""] = plain.match(/^(.*?)(?:\s+\((\d{4})\))?$/);
+    filmTitles.set(title, parts = { name, year, format });
+  }
+  return parts;
 }
 
 const filmKey = (e) => filmParts(e.title).name.toLowerCase().replace(/’/g, "'");
 // Two years given: a remake, not the same film.
 const isRemake = (a, b) => { const x = filmParts(a.title).year, y = filmParts(b.title).year; return Boolean(x && y && x !== y); };
+// What a film is saved as when it's hidden: its name, with the year if a theater gives one.
+function filmName(group) {
+  const year = group.map((e) => filmParts(e.title).year).find(Boolean);
+  return filmParts(group[0].title).name + (year ? ` (${year})` : "");
+}
+// The hidden film an event is a showing of, as it was saved: any theater, date or
+// format, but not a remake.
+function hiddenFilm(e) {
+  if (e.category !== "film") return undefined;
+  const { name, year } = filmParts(e.title), key = nameKey(name);
+  for (const saved of state.hiddenFilms) {
+    const film = filmParts(saved);
+    if (nameKey(film.name) === key && (!year || !film.year || year === film.year)) return saved;
+  }
+  return undefined;
+}
 // Whether the list has one row for a film at several theaters.
 const joinsFilms = () => state.tab === "all" && nearDates();
 
@@ -1087,7 +1107,7 @@ function pickArea(key, act) {
   }
 }
 
-// Starred or Going: never hidden, even along with its venue or series.
+// Starred or Going: never hidden, even along with its venue, series or film.
 const isKept = (e) => Boolean(state.flags[e.id]?.star || state.flags[e.id]?.going);
 function isHidden(e) {
   if (isKept(e)) return false;
@@ -1098,6 +1118,7 @@ function isHidden(e) {
 function hiddenWith(e) {
   if (isKept(e)) return "";
   if (state.hiddenVenues.has(venueName(e))) return "Venue hidden";
+  if (hiddenFilm(e)) return "Film hidden";
   if (state.hiddenSeries.has(seriesKey(e))) return "Every date hidden";
   return state.favOnly.has(e.category) && !isFavorite(e) ? `${categoryName(e.category)} only from favorites` : "";
 }
@@ -1481,7 +1502,7 @@ function row(group, more) {
       event.stopPropagation();
       if (!hidden) hideRow(group);
       else if (flags.some((f) => f.hide)) unhideRow(group);
-      else openRow(group); // hidden with its venue or series: undo it there
+      else openRow(group); // hidden with its venue, series or film: undo it there
     };
     buttons.append(hide);
     if (!hidden) swipeToHide(r, group);
@@ -1904,6 +1925,10 @@ function hideMenu(e, flag, series) {
     setFlag(e.id, { hide: true });
     toast(e.title, () => setFlag(e.id, { hide: false }));
   });
+  if (e.category === "film") {
+    const saved = hiddenFilm(e);
+    choice(saved ? "Unhide this film" : "Hide film altogether", () => toggleHidden("film", saved || filmName([e])));
+  }
   if (series) choice(seriesOff ? "Unhide this series" : `Hide this series (${series.label.toLowerCase()})`, () => toggleHidden("series", key));
   choice(venueOff ? `Unhide all from ${venue}` : `Hide all from ${venue}`, () => toggleHidden("venue", venue));
   const kind = categoryName(e.category);
@@ -1921,7 +1946,11 @@ function dropdown(text, on, buttonClass = "small-button") {
   const list = el("div", "menu-list");
   list.setAttribute("role", "menu");
   list.hidden = true;
-  const setOpen = (open) => { list.hidden = !open; toggle.setAttribute("aria-expanded", String(open)); };
+  const setOpen = (open) => {
+    list.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    if (open && list.getBoundingClientRect().right > innerWidth - 8) list.classList.add("right"); // keep it on the screen
+  };
   toggle.onclick = (event) => { event.stopPropagation(); closeMenus(menu); setOpen(list.hidden); };
   menu.close = () => setOpen(false);
   const choice = (label, act) => {
@@ -2518,7 +2547,7 @@ function suggest() {
   }
   const rare = (w) => (spread.get(w) || 0) <= 3;
   const likedWords = liked.map((e) => [e, new Set(keyWords(e).filter(rare))]);
-  // What you've hidden (events and series; whole venues are simply left out).
+  // What you've hidden (events, series and films; whole venues are simply left out).
   const hiddenOnes = [];
   for (const [id, flag] of Object.entries(state.flags)) {
     const e = flag.hide && state.events.find((x) => x.id === id);
@@ -2526,6 +2555,10 @@ function suggest() {
   }
   for (const key of state.hiddenSeries) {
     const e = state.events.find(inSeries(key));
+    if (e) hiddenOnes.push(e);
+  }
+  for (const saved of state.hiddenFilms) {
+    const e = state.events.find((x) => hiddenFilm(x) === saved);
     if (e) hiddenOnes.push(e);
   }
   // Performers at favorite venues: a name that also turns up somewhere else.
@@ -2861,10 +2894,10 @@ function choiceList(title, none, rows, key, byKind = false) {
   return box;
 }
 
-// Saved venue or series names, with how many events each has coming up and
+// Saved venue, series or film names, with how many events each has coming up and
 // tags for the kinds of event, most common first.
 function nameRows(kind, names, undoWord, undo) {
-  const of = kind === "venue" ? venueName : seriesKey;
+  const of = { venue: venueName, series: seriesKey, film: (e) => hiddenFilm(e) || "" }[kind];
   const found = new Map();
   for (const e of state.events) {
     const key = nameKey(of(e));
@@ -2873,7 +2906,7 @@ function nameRows(kind, names, undoWord, undo) {
   }
   return [...names].sort((a, b) => a.localeCompare(b)).map((saved) => {
     const events = found.get(nameKey(saved)) || [], [name, venue] = saved.split("|");
-    const search = events.length && (kind === "venue" ? venueName(events[0]) : `${events[0].title.trim()} ${venueName(events[0])}`);
+    const search = events.length && (kind === "venue" ? venueName(events[0]) : kind === "film" ? filmParts(saved).name : `${events[0].title.trim()} ${venueName(events[0])}`);
     const kinds = new Map();
     for (const e of events) kinds.set(e.category, (kinds.get(e.category) || 0) + 1);
     const repeats = kind === "series" && events.length && state.series.get(seriesKey(events[0]));
@@ -2938,9 +2971,10 @@ function hiddenLists() {
   const items = state.events.filter((e) => state.flags[e.id]?.hide && !isKept(e) && match(`${e.title} ${venueName(e)} ${areaText(e)} ${e.category_name}`))
     .sort((a, b) => a.start.localeCompare(b.start));
   const rows = (kind, names) => nameRows(kind, names, "Unhide", toggleHidden).filter((x) => match(`${x.name} ${x.facts} ${x.tags.map(categoryName).join(" ")}`));
-  const series = rows("series", state.hiddenSeries), venues = rows("venue", state.hiddenVenues);
+  const films = rows("film", state.hiddenFilms), series = rows("series", state.hiddenSeries), venues = rows("venue", state.hiddenVenues);
   const lists = [
     { found: items, draw: () => hiddenEvents(items, finding) },
+    { found: films, draw: () => choiceList("Films", "None. Use ✕ on a film, then Hide film altogether, to hide it at every theater.", films, "hidden|films") },
     { found: series, draw: () => choiceList("Repeating shows", "None. Open a repeating event and hide the series.", series, "hidden|series") },
     { found: venues, draw: () => choiceList("Venues", "None. Hide a venue from its row in Venues, or from one of its events.", venues, "hidden|venues", true) },
   ].filter((x) => x.found.length || !finding).map((x) => x.draw());
