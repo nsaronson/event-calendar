@@ -33,6 +33,7 @@ const state = {
   openParts: new Set(), closedParts: new Set(), closedDays: new Set(), closedBlocks: new Set(), longWeek: false, laterWeekly: false,
   areas: new Set(), notAreas: new Set(), // "city|Cambridge" or "hood|Cambridge|Inman Square"
   venuesBy: localStorage.getItem("venuesBy") === "area" ? "area" : "type", openCities: new Set(),
+  venuesSort: localStorage.getItem("venuesSort") || "most", // or "name", "next", "fav"
   prefs: "venues", venueSearch: "", venueType: "", venueArea: "", // the Somewhere tab, apart from the filters
   hiddenVenues: new NameSet(), hiddenSeries: new NameSet(), series: new Map(),
   favVenues: new NameSet(), favSeries: new NameSet(), favOnly: new NameSet(), // favOnly: categories shown only from favorites
@@ -2236,6 +2237,13 @@ $("prefsSections").onclick = (event) => { const b = event.target.closest("button
   if (b.dataset.v === "hand") loadSources().catch((error) => setStatus(error.message)); };
 $("hiddenSearch").oninput = (event) => { state.hiddenSearch = event.target.value; render(); };
 $("venueSearch").oninput = (event) => { state.venueSearch = event.target.value; render(); };
+$("venuesSort").onclick = (event) => {
+  const b = event.target.closest("button");
+  if (!b) return;
+  state.venuesSort = b.dataset.v;
+  localStorage.setItem("venuesSort", state.venuesSort);
+  render();
+};
 $("venuesBy").onclick = (event) => {
   const b = event.target.closest("button"); if (!b) return;
   state.venuesBy = b.dataset.v;
@@ -2387,9 +2395,25 @@ function gatherVenues(items, byType) {
   return [...venues.values()].sort((a, b) => b.events.length - a.events.length || a.name.localeCompare(b.name));
 }
 
+// How venues are ordered within each group. Visitors have no favorites to sort by.
+const venueSort = () => (["name", "next"].includes(state.venuesSort) || (state.venuesSort === "fav" && signedIn()) ? state.venuesSort : "most");
+function sortVenues(venues) {
+  const by = venueSort(), byName = (a, b) => a.name.localeCompare(b.name);
+  if (by === "name") return venues.sort(byName);
+  if (by === "next") {
+    // Something already running counts as on today. An all-day event comes first on its day.
+    const midnight = (day) => Date.parse(`${day}T05:00:00Z`); // in Boston, near enough
+    const when = (e) => (firstDay(e) < today() ? midnight(today()) : e.all_day ? midnight(firstDay(e)) : Date.parse(e.start));
+    const next = new Map(venues.map((v) => [v, Math.min(...v.events.map(when))]));
+    return venues.sort((a, b) => next.get(a) - next.get(b) || byName(a, b));
+  }
+  if (by === "fav") return venues.sort((a, b) => state.favVenues.has(b.name) - state.favVenues.has(a.name)); // then most events
+  return venues;
+}
+
 // One venue. The row opens its events; Favorite and Hide are at the end.
 function venueItem(v, note) {
-  const next = v.events.map(firstDay).sort()[0];
+  const first = v.events.map(firstDay).sort()[0], next = first < today() ? today() : first;
   const item = el("div", "venue-item");
   item.setAttribute("role", "button"); item.tabIndex = 0;
   item.onkeydown = (event) => { if (event.key === "Enter" && event.target === item) showVenue(v.name); };
@@ -2590,7 +2614,7 @@ function renderPrefs() {
       b.setAttribute("aria-pressed", String(on));
     }
   };
-  mark("prefsSections", section); mark("venuesBy", state.venuesBy);
+  mark("prefsSections", section); mark("venuesBy", state.venuesBy); mark("venuesSort", venueSort());
   $("venueTools").hidden = section !== "venues";
   $("hiddenTools").hidden = section !== "hidden";
   if (section === "venues") { renderVenues(); return; }
@@ -2760,7 +2784,7 @@ function renderVenues() {
   line.append(foldAllButton());
   intro.append(el("p", "venues-note", "How many venues have upcoming events. Pick a heading or a number to see just those; a dash is a possible gap."), box, line);
 
-  const venues = gatherVenues(items, !byArea);
+  const venues = sortVenues(gatherVenues(items, !byArea));
   let sections;
   if (byArea) {
     const typeNote = (v) => [...v.types].sort((a, b) => b[1] - a[1]).map(([key]) => categoryName(key)).join(", ");

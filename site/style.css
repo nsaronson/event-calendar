@@ -812,3 +812,10 @@ body.guest .welcome li.mine-only { display: none; }
 .only-chip[aria-pressed="true"] { border-color: var(--cat); background: color-mix(in srgb, var(--cat) 22%, var(--card)); font-weight: 650; }
 .only-chip[aria-pressed="true"]::after { content: "♥"; color: var(--love); }
 .only-facts { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+
+/* Four ways to sort: on phones the label goes above, so they fit in one row. */
+@media (max-width: 480px) {
+  #venuesSort { flex-wrap: wrap; gap: 4px 10px; width: 100%; }
+  #venuesSort .mini-seg { width: 100%; }
+  #venuesSort .mini-seg button { flex: 1 1 auto; padding: 4px 6px; white-space: nowrap; }
+}
