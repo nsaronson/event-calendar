@@ -1278,16 +1278,8 @@ function whenCell(group) {
     } else cell.append(el("span", "", "All day"));
     return cell;
   }
-  // Two times fit beside the title; with more, the rest go on a line under it.
-  const shown = group.length > 2 ? group.slice(0, 1) : group;
-  for (const x of shown) cell.append(el("span", "", timeText(x)));
+  for (const x of group) cell.append(el("span", "", timeText(x)));
   return cell;
-}
-
-// "Also 1:30, 3:45, 7:15 PM": AM or PM once for each run of times.
-function otherTimes(group) {
-  const times = group.slice(1).map((x) => timeText(x).split(/\s/));
-  return "Also " + times.map(([clock, half], i) => (times[i + 1]?.[1] === half ? clock : `${clock} ${half}`)).join(", ");
 }
 
 function row(group, more) {
@@ -1349,7 +1341,6 @@ function row(group, more) {
   if ((hidden || undoing) && hiddenWith(e)) sub.append(el("span", "badge why-hidden", hiddenWith(e)));
   if (e.status === "gone") sub.append(el("span", "badge", "no longer listed"));
   what.append(sub);
-  if (group.length > 2 && !e.all_day) what.append(el("div", "more-times", otherTimes(group)));
   const reason = state.tab === "foryou" && group.map((x) => state.reasons.get(x.id)).find(Boolean);
   if (reason) what.append(el("div", "reason", reason));
 
@@ -1396,7 +1387,7 @@ function row(group, more) {
   return r;
 }
 
-// One section per day; the same show twice in a night is one row with both times.
+// One section per day; a show with several times that day is one row with the times stacked.
 function dayHeading(day) {
   const long = new Date(day + "T12:00:00Z").toLocaleDateString("en-US", {
     weekday: "long", month: "short", day: "numeric", timeZone: "UTC",

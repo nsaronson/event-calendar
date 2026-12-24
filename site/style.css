@@ -202,10 +202,9 @@ main { max-width: var(--page); margin: 0 auto; padding: 0 16px 48px; }
 .row:hover { background: color-mix(in srgb, var(--chip) 60%, transparent); }
 .row.hidden-event { opacity: 0.45; }
 .row.is-going { background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.time { display: flex; flex-direction: column; font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; padding-top: 1px; }
+.time { display: flex; flex-direction: column; white-space: nowrap; font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; padding-top: 1px; }
 .time .small { font-weight: 400; font-size: 13px; color: var(--muted); }
 .cat-col, .wide-place { display: none; }
-.more-times { font-size: 13px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
 .what { min-width: 0; }
 .title {
   font-weight: 650; font-size: 15px; line-height: 1.25;

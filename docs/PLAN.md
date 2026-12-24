@@ -194,6 +194,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-23 | Once today is over, the strip starts on the next day with events, under "Nothing left tonight". Somewhere's type and area table starts folded, without the pink gaps, and only the owner sees source names | Today looked switched off; the table looked like errors to visitors |
 | 2026-12-23 | Links and highlights are the logo's green; Explore moves from green to ochre; categories in wide lists are an icon and a word, not a filled pill; seven text sizes; one drawn arrow | Asked for. Rust sat too close to Watch's red |
 | 2026-12-23 | "Closed" notices venues post as events ("club closed", "Closed Dec 24 & 25") are left out, from every source (`closure` in `collect.py`) | Asked for. Goes by the words around "closed", so a show called "Case Closed" stays |
+| 2026-12-24 | A show with several times in a day stacks all of them in the time column, however many, instead of the first plus an "Also 3:15, 6:15 PM" line | Asked for. The most in one day so far is five |
 
 ## Open questions
 
