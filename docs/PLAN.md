@@ -179,6 +179,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-21 | Favorites are only what you favorite on the site; the list in config.toml is gone | It marked Aeronaut, Satellite and Winter Hill as favorites, with no way to undo it on the site |
 | 2026-12-21 | Hide from the list: ✕ on each row, or swipe left; one date at a time, with "Hide every date" offered after | Asked for |
 | 2026-12-21 | Starred and Going events can't be hidden, and stay when their venue or series is hidden | A star means you want to see it |
+| 2026-12-23 | Hiding: a category can be "Only from favorites" (saved as `fav_only`); each day in Do Smth ends with a closed Hidden part; Unhide has Undo; the Hidden page has a search, day cards, and venues by event type | Over 50 trivia bars had been hidden one at a time |
 
 ## Open questions
 

@@ -35,7 +35,8 @@ const state = {
   venuesBy: localStorage.getItem("venuesBy") === "area" ? "area" : "type", openCities: new Set(),
   prefs: "venues", venueSearch: "", venueType: "", venueArea: "", // the Somewhere tab, apart from the filters
   hiddenVenues: new NameSet(), hiddenSeries: new NameSet(), series: new Map(),
-  favVenues: new NameSet(), favSeries: new NameSet(),
+  favVenues: new NameSet(), favSeries: new NameSet(), favOnly: new NameSet(), // favOnly: categories shown only from favorites
+  hiddenSearch: "", openHidden: new Set(), // days whose Hidden part is open
   categoryInfo: {}, reasons: new Map(), feed: "", emails: true, dev: false,
   nextOnly: localStorage.getItem("nextOnly") !== "0", // on unless you turned it off
 };
@@ -83,6 +84,7 @@ function applySettings(data) {
   state.hiddenSeries = new NameSet(data.hidden_series);
   state.favVenues = new NameSet(data.fav_venues);
   state.favSeries = new NameSet(data.fav_series);
+  state.favOnly = new NameSet(data.fav_only);
   showHome();
 }
 
@@ -110,11 +112,19 @@ function toggleName(field, listName, name) {
   });
   return saving;
 }
-function toggleHidden(kind, name) {
+function toggleHidden(kind, name, quiet = false) {
   const field = kind === "venue" ? "hiddenVenues" : "hiddenSeries";
   const hiding = !state[field].has(name);
   toggleName(field, kind === "venue" ? "hidden_venues" : "hidden_series", name);
-  toast(hiding && name.split("|")[0], () => { if (state[field].has(name)) toggleHidden(kind, name); });
+  if (quiet) { toast(); return; }
+  toast("", () => { if (state[field].has(name) === hiding) toggleHidden(kind, name, true); }, `${hiding ? "Hidden" : "Unhidden"}: ${name.split("|")[0]}`);
+}
+// "Only from favorites" for a category: everything else in it is hidden.
+function toggleFavOnly(key, quiet = false) {
+  const on = !state.favOnly.has(key);
+  toggleName("favOnly", "fav_only", key);
+  if (quiet) { toast(); return; }
+  toast("", () => { if (state.favOnly.has(key) === on) toggleFavOnly(key, true); }, `${categoryName(key)}: ${on ? "only from your favorites" : "shown from everywhere"}`);
 }
 
 // "Hidden: …" with Undo, for a few seconds. With no name, it goes away.
@@ -707,6 +717,14 @@ function hideRow(group) {
   toast(e.title, back, undefined, repeats ? () => { back(); toggleHidden("series", key); } : null);
 }
 
+// Undo Hide on a row's events. If something else hides them too, say so.
+function unhideRow(group) {
+  const ids = group.map((x) => x.id).filter((id) => state.flags[id]?.hide);
+  for (const id of ids) setFlag(id, { hide: false });
+  const still = hiddenWith(group[0]);
+  toast("", () => { for (const id of ids) setFlag(id, { hide: true }); }, still ? `Still off your lists: ${still.toLowerCase()}` : `Unhidden: ${group[0].title}`);
+}
+
 // Swipe a row left to hide it. Up and down still scrolls (touch-action in
 // style.css), and the screen's edges are left to the browser's own Back swipe.
 function swipeToHide(r, group) {
@@ -983,7 +1001,14 @@ const isKept = (e) => Boolean(state.flags[e.id]?.star || state.flags[e.id]?.goin
 function isHidden(e) {
   if (isKept(e)) return false;
   const flag = state.flags[e.id] || {};
-  return Boolean(flag.hide) || state.hiddenVenues.has(venueName(e)) || state.hiddenSeries.has(seriesKey(e));
+  return Boolean(flag.hide) || Boolean(hiddenWith(e));
+}
+// What hides an event besides its own Hide, in words; "" if nothing does.
+function hiddenWith(e) {
+  if (isKept(e)) return "";
+  if (state.hiddenVenues.has(venueName(e))) return "Venue hidden";
+  if (state.hiddenSeries.has(seriesKey(e))) return "Every date hidden";
+  return state.favOnly.has(e.category) && !isFavorite(e) ? `${categoryName(e.category)} only from favorites` : "";
 }
 
 // ------------------------------------------------------------- display
@@ -1146,10 +1171,10 @@ function buildCategories() {
 // ------------------------------------------------------------- filtering
 
 // Everything except which tab you're on.
-function passesFilters(e, { history = false, anyCategory = false, anyArea = false, anyDate = false } = {}) {
+function passesFilters(e, { history = false, anyCategory = false, anyArea = false, anyDate = false, evenHidden = false } = {}) {
   const now = Date.now();
   if (!history) {
-    if (isHidden(e) && !state.showHidden) return false;
+    if (!evenHidden && isHidden(e) && !state.showHidden) return false;
     if (!e.all_day && new Date(e.start).getTime() < now - 30 * 60e3) return false;
     if ((!anyDate && !dateMatches(e)) || !timeMatches(e)) return false;
   }
@@ -1293,6 +1318,7 @@ function row(group, more) {
   if (going) sub.append(el("span", "badge going-badge", "✓ Going"));
   if (isFavorite(e)) sub.append(el("span", "badge fav-badge", "♥"));
   if (isNew(e) && state.tab !== "foryou") sub.append(el("span", "badge new-badge", "New"));
+  if ((hidden || undoing) && hiddenWith(e)) sub.append(el("span", "badge why-hidden", hiddenWith(e)));
   if (e.status === "gone") sub.append(el("span", "badge", "no longer listed"));
   what.append(sub);
   const reason = state.tab === "foryou" && group.map((x) => state.reasons.get(x.id)).find(Boolean);
@@ -1321,7 +1347,7 @@ function row(group, more) {
     unhide.setAttribute("aria-label", `Unhide ${e.title}`);
     unhide.onclick = (event) => {
       event.stopPropagation();
-      group.forEach((x, i) => flags[i].hide && setFlag(x.id, { hide: false }));
+      unhideRow(group);
     };
     buttons.append(unhide);
     return r;
@@ -1335,7 +1361,7 @@ function row(group, more) {
     hide.onclick = (event) => {
       event.stopPropagation();
       if (!hidden) hideRow(group);
-      else if (flags.some((f) => f.hide)) group.forEach((x, i) => flags[i].hide && setFlag(x.id, { hide: false }));
+      else if (flags.some((f) => f.hide)) unhideRow(group);
       else openDetail(group.map((x) => x.id), 0); // hidden with its venue or series: undo it there
     };
     buttons.append(hide);
@@ -1457,7 +1483,28 @@ function dayFold(section, body, key, day, label, count) {
   return b;
 }
 
-function days(items, { more, reverse = false, anchor = false, grouped = false, fold = false, cards = "" } = {}) {
+// The end of a day's card: what you've hidden that day, closed until you open
+// it, then grouped like the rest. Its rows aren't made until then.
+function hiddenPart(day, groups, fold) {
+  const part = el("section", "day-part day-hidden"), body = el("div");
+  const head = el("h4", "part-head"), b = el("button", "part-fold");
+  b.type = "button";
+  b.append(el("span", "part-name", "Hidden"), el("span", "part-count", String(groups.length)));
+  const show = () => {
+    const open = state.openHidden.has(day);
+    if (open && !body.firstChild) body.append(...dayParts(`hidden|${day}`, groups, fold));
+    body.hidden = !open;
+    b.setAttribute("aria-expanded", String(open));
+  };
+  b.onclick = () => { state.openHidden.has(day) ? state.openHidden.delete(day) : state.openHidden.add(day); show(); };
+  show();
+  head.append(b);
+  part.append(head, body);
+  return part;
+}
+
+// Day → the rows it has, each a list of the same show's times.
+function groupByDay(items) {
   const t = today();
   const byDay = new Map();
   for (const e of items) {
@@ -1468,7 +1515,12 @@ function days(items, { more, reverse = false, anchor = false, grouped = false, f
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(e);
   }
-  const order = [...byDay.keys()].sort();
+  return byDay;
+}
+
+function days(items, { more, reverse = false, anchor = false, grouped = false, fold = false, cards = "", hidden = [] } = {}) {
+  const t = today(), byDay = groupByDay(items), hiddenByDay = groupByDay(hidden);
+  const order = [...new Set([...byDay.keys(), ...hiddenByDay.keys()])].sort();
   if (reverse) order.reverse();
   return order.map((day) => {
     const section = el("section", "day");
@@ -1477,8 +1529,9 @@ function days(items, { more, reverse = false, anchor = false, grouped = false, f
     const [name, long] = dayHeading(day), label = [];
     if (name) label.push(el("span", "day-name", name));
     label.push(el("span", "day-long", long));
-    const groups = [...byDay.get(day).values()], body = el("div", "day-body");
+    const groups = [...(byDay.get(day)?.values() || [])], body = el("div", "day-body");
     body.append(...(grouped ? dayParts(day, groups, fold, more) : groups.map((group) => row(group, more))));
+    if (hiddenByDay.has(day)) body.append(hiddenPart(day, [...hiddenByDay.get(day).values()], fold));
     if (anchor || cards) head.append(dayFold(section, body, `${cards}${day}`, day, label, groups.length));
     else head.append(...label);
     section.append(head, body);
@@ -1712,12 +1765,14 @@ function hideMenu(e, flag, series) {
   const seriesOff = state.hiddenSeries.has(key), venueOff = state.hiddenVenues.has(venue);
   const { menu, choice } = dropdown(isHidden(e) ? "Hidden" : "Hide", isHidden(e));
   if (!isKept(e)) choice(flag.hide ? "Unhide this event" : "Hide this event", () => {
-    const hiding = !flag.hide;
-    setFlag(e.id, { hide: hiding });
-    toast(hiding && e.title, () => setFlag(e.id, { hide: false }));
+    if (flag.hide) { unhideRow([e]); return; }
+    setFlag(e.id, { hide: true });
+    toast(e.title, () => setFlag(e.id, { hide: false }));
   });
   if (series) choice(seriesOff ? "Unhide this series" : `Hide this series (${series.label.toLowerCase()})`, () => toggleHidden("series", key));
   choice(venueOff ? `Unhide all from ${venue}` : `Hide all from ${venue}`, () => toggleHidden("venue", venue));
+  const kind = categoryName(e.category);
+  choice(state.favOnly.has(e.category) ? `Show ${kind} from everywhere` : `Only show ${kind} from my favorites`, () => toggleFavOnly(e.category));
   return menu;
 }
 
@@ -1870,7 +1925,7 @@ function shortDay(day) {
 
 // From Sources: All, showing just that venue (or show), hidden or not.
 // That tab's own search and choices stay put.
-function showVenue(name, showHidden = state.hiddenVenues.has(name)) {
+function showVenue(name, showHidden = state.hiddenVenues.has(name) || state.events.filter((e) => venueName(e) === name).every(isHidden)) {
   if (state.tab !== "all") swapFilters(state.tab, "all");
   state.tab = "all";
   state.display = "list";
@@ -1928,9 +1983,10 @@ function allContent(shown) {
   }
   // Asking for something in particular (a search, a category) unfolds it.
   const { items, more } = nearDates() ? { items: shown } : collapse(shown);
-  const content = days(items, { more, anchor: true, grouped: true, fold: nearDates() && !state.search && !state.categories.size });
+  const hidden = signedIn() && !state.showHidden ? state.events.filter((e) => isHidden(e) && passesFilters(e, { evenHidden: true })) : [];
+  const content = days(items, { more, hidden, anchor: true, grouped: true, fold: nearDates() && !state.search && !state.categories.size });
   if (state.date) {
-    if (!shown.length && missNote()) return [missNote()];
+    if (!shown.length && missNote()) return [missNote(), ...content];
     const others = state.events.filter((e) => passesFilters(e, { anyDate: true })).length - shown.length;
     const narrowed = state.search || Object.values(filterValues()).some(Boolean);
     if (others > 0) {
@@ -2178,6 +2234,7 @@ $("repeats").onclick = (event) => {
 // Sources: which section, and the venue list's own choices.
 $("prefsSections").onclick = (event) => { const b = event.target.closest("button"); if (!b) return; state.prefs = b.dataset.v; render(); syncSoon(); window.scrollTo(0, 0);
   if (b.dataset.v === "hand") loadSources().catch((error) => setStatus(error.message)); };
+$("hiddenSearch").oninput = (event) => { state.hiddenSearch = event.target.value; render(); };
 $("venueSearch").oninput = (event) => { state.venueSearch = event.target.value; render(); };
 $("venuesBy").onclick = (event) => {
   const b = event.target.closest("button"); if (!b) return;
@@ -2371,7 +2428,8 @@ const folded = new Set((() => { try { return JSON.parse(localStorage.getItem("fo
 const foldedNow = new Set();
 let foldedFor = "";
 function foldedSet() {
-  const filter = state.prefs === "venues" || !signedIn() ? [state.venueSearch.trim(), state.venueType, state.venueArea].join("|") : "||";
+  const filter = state.prefs === "venues" || !signedIn() ? [state.venueSearch.trim(), state.venueType, state.venueArea].join("|")
+    : `${state.prefs === "hidden" ? state.hiddenSearch.trim() : ""}||`;
   if (filter !== foldedFor) { foldedNow.clear(); foldedFor = filter; }
   return filter === "||" ? folded : foldedNow;
 }
@@ -2410,7 +2468,7 @@ function foldAllButton() {
     const fold = b.textContent === "Collapse all";
     const heads = fold ? groupFolds() : [...document.querySelectorAll("#list .fold-head")];
     setFolded(heads.map((h) => h.dataset.fold), fold);
-    if (!fold) for (const key of [...state.closedDays]) if (key.startsWith("hidden|")) state.closedDays.delete(key);
+    if (!fold) for (const key of [...state.closedDays]) if (key.startsWith("hidden")) state.closedDays.delete(key);
     render();
     document.getElementById("foldAll")?.focus({ preventScroll: true });
   };
@@ -2534,6 +2592,7 @@ function renderPrefs() {
   };
   mark("prefsSections", section); mark("venuesBy", state.venuesBy);
   $("venueTools").hidden = section !== "venues";
+  $("hiddenTools").hidden = section !== "hidden";
   if (section === "venues") { renderVenues(); return; }
   setStatus("");
   $("list").replaceChildren(...(section === "hidden" ? hiddenLists() : favoriteLists()));
@@ -2541,12 +2600,12 @@ function renderPrefs() {
 }
 
 // A heading and a list of things with one way to undo each.
-function choiceList(title, none, rows, key) {
+function choiceList(title, none, rows, key, byKind = false) {
   const box = el("section", "choices"), head = el("h2", "block-head", title);
   if (rows.length) head.append(el("span", "block-count", String(rows.length)));
   if (!rows.length) { box.append(head, el("p", "block-empty", none)); return box; }
-  const list = el("ul", "choice-list");
-  list.append(...rows.map(({ name, facts, category, tags = [], open, undo, undoWord }) => {
+  const listOf = (some) => { const list = el("ul", "choice-list"); list.append(...some.map(item)); return list; };
+  const item = (({ name, facts, category, tags = [], open, undo, undoWord }) => {
     const li = el("li"), text = open ? el("button", "choice-open") : el("div", "choice-open");
     if (open) { text.type = "button"; text.onclick = open; }
     const top = el("span", "choice-top");
@@ -2571,8 +2630,20 @@ function choiceList(title, none, rows, key) {
     b.onclick = undo;
     li.append(text, b);
     return li;
-  }));
-  box.append(...foldable(head, key, list));
+  });
+  // By main kind of event, in the Category menu's order, if there's more than one.
+  const kinds = byKind ? [...[...categoryGroups().values()].flat(), undefined].map((kind) => [kind, rows.filter((x) => x.tags[0] === kind)]).filter(([, some]) => some.length) : [];
+  let body;
+  if (kinds.length > 1) {
+    body = el("div");
+    for (const [kind, some] of kinds) {
+      const sub = el("h3", "venue-hood"), name = kind ? tagOf(kind) : el("span", "", "Nothing coming up");
+      if (kind) name.style.setProperty("--cat", colorOf(kind));
+      sub.append(name, el("span", "venue-count", String(some.length)));
+      body.append(...foldable(sub, `${key}|${kind || "none"}`, listOf(some)));
+    }
+  } else body = listOf(rows);
+  box.append(...foldable(head, key, body));
   return box;
 }
 
@@ -2610,24 +2681,57 @@ function favoriteLists() {
 }
 
 // Single hidden events, in the same day cards as the main list.
-function hiddenEvents() {
-  const items = state.events.filter((e) => state.flags[e.id]?.hide && !isKept(e)).sort((a, b) => a.start.localeCompare(b.start));
+function hiddenEvents(items, finding) {
   const box = el("section", "choices hidden-events"), head = el("h2", "block-head", "Events");
   if (!items.length) { box.append(head, el("p", "block-empty", "None coming up. Use ✕ on an event to hide just that date.")); return box; }
   head.append(el("span", "block-count", String(items.length)));
   const body = el("div");
-  body.append(...days(items, { cards: "hidden|" }));
+  body.append(...days(items, { cards: finding ? "hiddenFound|" : "hidden|" })); // days you folded open up for a search
   box.append(...foldable(head, "hidden|events", body));
   return box;
 }
 
+// A button per category: on shows it only from your favorite venues and shows.
+function favOnlyBox() {
+  const box = el("section", "choices fav-only"), row = el("div", "only-row");
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", "Only from favorites");
+  const keys = [...categoryGroups().values()].flat();
+  row.append(...keys.map((key) => {
+    const b = el("button", "only-chip"), on = state.favOnly.has(key);
+    b.type = "button";
+    b.style.setProperty("--cat", colorOf(key));
+    b.setAttribute("aria-pressed", String(on));
+    b.append(glyph(key), el("span", "", categoryName(key)));
+    b.onclick = () => {
+      toggleFavOnly(key);
+      document.querySelectorAll(".only-chip")[keys.indexOf(key)]?.focus({ preventScroll: true });
+    };
+    return b;
+  }));
+  box.append(el("h2", "block-head", "Only from favorites"),
+    el("p", "venues-note", "Pick a kind of event to see it only from venues and shows you've favorited. The rest is hidden, including places added later."), row);
+  for (const key of keys.filter((k) => state.favOnly.has(k))) {
+    const all = state.events.filter((e) => e.category === key), left = all.filter((e) => !isHidden(e)).length;
+    box.append(el("p", "only-facts", `${categoryName(key)}: ${left ? `${left} showing` : "nothing showing, as no favorite has any coming up"}, ${all.length - left} hidden.`));
+  }
+  return box;
+}
+
 function hiddenLists() {
-  return [
-    withFoldAll(el("p", "venues-note", "These stay out of every list and the map. ")),
-    hiddenEvents(),
-    choiceList("Repeating shows", "None. Open a repeating event and hide the series.", nameRows("series", state.hiddenSeries, "Unhide", toggleHidden), "hidden|series"),
-    choiceList("Venues", "None. Hide a venue from its row in Venues, or from one of its events.", nameRows("venue", state.hiddenVenues, "Unhide", toggleHidden), "hidden|venues"),
-  ];
+  const words = state.hiddenSearch.toLowerCase().split(/\s+/).filter(Boolean), finding = words.length > 0;
+  const match = (text) => words.every((w) => text.toLowerCase().includes(w));
+  const items = state.events.filter((e) => state.flags[e.id]?.hide && !isKept(e) && match(`${e.title} ${venueName(e)} ${areaText(e)} ${e.category_name}`))
+    .sort((a, b) => a.start.localeCompare(b.start));
+  const rows = (kind, names) => nameRows(kind, names, "Unhide", toggleHidden).filter((x) => match(`${x.name} ${x.facts} ${x.tags.map(categoryName).join(" ")}`));
+  const series = rows("series", state.hiddenSeries), venues = rows("venue", state.hiddenVenues);
+  const lists = [
+    { found: items, draw: () => hiddenEvents(items, finding) },
+    { found: series, draw: () => choiceList("Repeating shows", "None. Open a repeating event and hide the series.", series, "hidden|series") },
+    { found: venues, draw: () => choiceList("Venues", "None. Hide a venue from its row in Venues, or from one of its events.", venues, "hidden|venues", true) },
+  ].filter((x) => x.found.length || !finding).map((x) => x.draw());
+  if (finding) return lists.length ? lists : [el("p", "block-empty", "Nothing hidden matches.")];
+  return [favOnlyBox(), withFoldAll(el("p", "venues-note", "These stay out of your lists and the map. On Do Smth, each day has them under Hidden. ")), ...lists];
 }
 
 function renderVenues() {

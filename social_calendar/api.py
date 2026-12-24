@@ -75,7 +75,7 @@ def load_config() -> dict:
 
 
 PUBLIC_SECONDS = 600
-NAME_LISTS = ("fav_venues", "fav_series", "hidden_venues", "hidden_series")
+NAME_LISTS = ("fav_venues", "fav_series", "hidden_venues", "hidden_series", "fav_only")
 PROFILE = "profile"  # stored alongside flags, under this id instead of an event id
 
 
@@ -86,6 +86,7 @@ def settings(profile: dict, user: str) -> dict:
         "hidden_series": profile.get("hidden_series", []),
         "fav_venues": profile.get("fav_venues", []),
         "fav_series": profile.get("fav_series", []),
+        "fav_only": profile.get("fav_only", []),  # categories shown only from favorites
         "emails": profile.get("emails", True),
         "feed": f"/api/feed/{auth.feed_token(user, int(profile.get('feed_version', 0)), auth.secret())}.ics",
     }

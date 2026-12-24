@@ -65,8 +65,13 @@ for 10 minutes, so they can be that far behind a sync.
   Picking a venue opens All with just that venue. Favorites and Hidden: everything
   you've favorited or hidden (venues, shows, single events), each with a button to
   undo it. Hidden starts with single events, in day cards that fold like the main
-  list's, then repeating shows and venues; each is tagged with its kinds of event.
+  list's, then repeating shows and venues (by event type); it has its own search.
   Opening something there shows its events even if it's hidden.
+- **Only from favorites** (Somewhere → Hidden, or an event's Hide menu): pick a
+  category, such as Trivia, to see it only from venues and shows you've favorited.
+- **Hidden, by day**: in Do Smth each day ends with a closed Hidden part holding what
+  you've hidden that day, grouped as usual. Unhiding offers Undo, and says if
+  something else (its venue, say) still hides the event.
 - **Added by hand** (in the Dashboard): weekly events, including the ones
   typed into `config.toml`, can be added, edited, removed and put back. An event's
   own page has Edit too. Edits are kept with the site's data and win over

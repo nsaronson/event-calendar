@@ -797,3 +797,18 @@ body.guest .welcome li.mine-only { display: none; }
   .hidden-events .row .sub > .venue { white-space: normal; }
 }
 @media (min-width: 760px) { .hidden-events .row { grid-template-columns: 84px 118px minmax(0, 1fr) minmax(120px, 200px) auto; } }
+
+/* Hidden, at the end of each day. */
+.day-body > .day-hidden:not(:first-child) { margin-top: 12px; border-top: 1px dashed var(--line); }
+.day-hidden > div { padding-left: 14px; }
+.day-hidden .row.hidden-event { opacity: 0.8; }
+.why-hidden { color: var(--muted); font-weight: 500; }
+
+/* Only from favorites: a button per category. */
+.fav-only { margin-top: 14px; }
+.only-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.only-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font: inherit; font-size: 13.5px; cursor: pointer; }
+.only-chip:hover { border-color: var(--cat); }
+.only-chip[aria-pressed="true"] { border-color: var(--cat); background: color-mix(in srgb, var(--cat) 22%, var(--card)); font-weight: 650; }
+.only-chip[aria-pressed="true"]::after { content: "♥"; color: var(--love); }
+.only-facts { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
