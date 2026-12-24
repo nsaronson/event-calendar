@@ -16,6 +16,7 @@ PUT  /api/flags/<id>      change my flags on one event: {"star": true} etc.
 GET  /api/lists           my lists of picks; POST {"title", "add": <event id>} makes one
 PUT  /api/lists/<id>      change one of mine; send only what changes: "title", "by",
                           "intro", "public", {"add": <event id>}, {"remove": <show>},
+                          {"own": {"title", "venue", "date", "time", "url"}} (an event not on the site),
                           {"pick": {"key", "note", "only"}}, {"order": [<show>...]};
                           DELETE removes it
 GET  /api/history         events I marked "going", including past ones

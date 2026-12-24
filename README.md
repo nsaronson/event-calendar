@@ -60,8 +60,8 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
   comes from [OpenFreeMap](https://openfreemap.org) (free, no key, OpenStreetMap data) and
   is only requested once Map is opened; MapLibre, which draws it, is in `site/vendor/`.
 - **Tabs**: Do Smth (every upcoming event, with a 2-week strip to jump to a day),
-  Saved (going, starred, favorites,
-  been to), Somewhere (every venue) and Say Smth (anyone can leave a suggestion or a note; the owner
+  Saved (Events: going, starred, favorites,
+  been to; and your Lists), Somewhere (every venue) and Say Smth (anyone can leave a suggestion or a note; the owner
   reads them in the Dashboard).
 - **Light or dark**: the moon (or sun) at the top right switches; on phones it's in the
   account menu, or under the gear (with Sign in and How this works) if you're not signed in. It starts light, whatever the device is set to,
@@ -93,10 +93,13 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
   `config.toml` until you use "Undo my edits".
 - **Hiding** an event, a series or a venue takes it out of every list and the map;
   a message offers Undo for a few seconds.
-- **Lists of picks** (account menu → My lists, or Make a list at the foot of the page): put events of any kind on a list, say why each is worth
+- **Lists of picks** (Saved → Lists, or Make a list at the foot of the page): put events of any kind on a list, say why each is worth
   going to, order them, and publish it as a link anyone can open without signing in.
-  A pick is a show, so its times stay current; it can be narrowed to some dates. Picks with
-  no dates left move to Been and gone. "Add to list" is also in an event's details, and "Copy as text" gives
+  "Add events" on a list opens Do Smth with an Add button on each row, until you tap Done.
+  Adding a repeating event adds only the date you chose; "Select additional showtimes" on the list
+  adds others, or all of them (which includes dates added later). Weekly events also offer "Add every date" as you add them.
+  "Add your own" puts on something that isn't on the site (a movie at AMC, say); it stays on that list only. Times stay current. Picks with
+  no dates left move to Been and gone, or to No longer listed if the venue dropped a date still ahead. "Add to list" is also in an event's details, and "Copy as text" gives
   a version to paste into a message. Drafts are private, and each person sees only their own lists.
   Published changes reach visitors within about a minute.
 - **Repeating events**: a "Next date | Every date" switch above the list (All

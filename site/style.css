@@ -50,7 +50,7 @@ h1 img { display: block; border-radius: 8px; }
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line); padding: 2px 16px 0;
 }
-.top:not(:has(> .week:not([hidden]), .finder:not([hidden]))) { display: none; }
+.top:not(:has(> .week:not([hidden]), > .adding-bar:not([hidden]), .finder:not([hidden]))) { display: none; }
 .top > * { max-width: 1180px; margin-left: auto; margin-right: auto; }
 .tabs { display: flex; gap: 2px; }
 .tabs button { border: 0; background: transparent; padding: 6px 11px; border-radius: 999px; font-weight: 600; font-size: 14px; color: var(--muted); cursor: pointer; white-space: nowrap; }
@@ -858,7 +858,7 @@ body.guest .welcome li.mine-only { display: none; }
 .lists button:disabled { opacity: 0.45; cursor: default; }
 .lists .fields { gap: 14px; }
 .lists .fields label { gap: 5px; font-weight: 600; }
-.lists .fields input, .lists .fields textarea, .pick-find input {
+.lists .fields input, .lists .fields textarea {
   width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-size: 16px; font-weight: 400;
 }
 .lists .pick-card .fields textarea { background: var(--bg); }
@@ -872,14 +872,30 @@ body.guest .welcome li.mine-only { display: none; }
 .pick-date-list { max-height: 260px; margin-top: 8px; overflow-y: auto; }
 .pick-dates .check { font-size: 14px; }
 .lists .hint { padding: 8px 0 0; color: var(--muted); font-size: 13px; }
-.pick-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
-.pick-option strong, .pick-option span { display: block; overflow-wrap: anywhere; }
-.pick-option span { color: var(--muted); font-size: 13px; }
 .lists .list-delete { margin-top: 26px; color: var(--bad); }
 .lists .list-about { margin-top: 16px; color: var(--muted); font-size: 13px; }
 .list-signin { display: flex; justify-content: center; min-height: 44px; }
 .site-foot .inline-link { color: var(--muted); font-weight: 400; }
 
+/* Saved: Events | Lists. And, while adding to a list, which one. */
+.saved-sections { max-width: 1180px; margin: 0 auto 4px; padding: 0 16px; }
+.lists .list-h h3 { font-size: 18px; }
+.adding-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; padding: 8px 8px 8px 14px; border: 1px solid var(--accent); border-radius: 12px; background: var(--card); font-size: 14px; font-weight: 600; }
+.adding-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adding-bar button { flex: none; }
+.row-buttons:has(.add-row) { margin-top: 0; align-items: flex-end; }
+.add-row { white-space: pre; }
+@media (min-width: 760px) { .row-buttons:has(.add-row) { margin-left: -40px; } }
+.map-panel .row-buttons:has(.add-row) { margin-left: 0; }
+.map-panel .add-row { width: 36px; height: 36px; padding: 0; font-size: 18px; } .map-panel .add-row span { display: none; }
+@media (max-width: 759px) { .add-row { width: 36px; height: 36px; padding: 0; font-size: 18px; } .add-row span { display: none; } }
+.detail-actions .add-here { grid-column: 1 / -1; }
+.add-row.on, .add-here.on { border-color: var(--accent); color: var(--accent); }
+.list-adds { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.adding-bar span { flex: 1; }
+.pick-time.is-own { display: inline-flex; align-items: center; cursor: default; }
+.pick-time.is-own:hover { border-color: var(--line); }
+.pick-buttons .pick-edit { padding: 4px 10px; }
 /* Phones have no room beside the tabs, so everything else goes in one menu:
    the account menu, or a gear for visitors. */
 .gear { display: none; width: 21px; height: 21px; }

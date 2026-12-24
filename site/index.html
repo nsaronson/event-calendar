@@ -39,7 +39,6 @@
     <div class="menu-list right" role="menu" hidden>
       <div class="menu-who" id="who"></div>
       <button type="button" role="menuitem" id="openPost" class="admin-only"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>Add an event</button>
-      <button type="button" role="menuitem" id="openLists"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5.500h9M8 10h9M8 14.500h9M3.500 5.500h.05M3.500 10h.05M3.500 14.500h.05"/></svg>My lists</button>
       <button type="button" role="menuitem" id="homeButton"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3"/><path d="M4 16.500c.6-3 3-4.500 6-4.500s5.400 1.500 6 4.500"/></svg>Profile</button>
       <button type="button" role="menuitem" id="openAdmin" class="admin-only"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16.500V11M10 16.500v-13M16 16.500V8"/></svg>Dashboard<span id="askCount" class="ask-count" hidden></span></button>
       <button type="button" role="menuitem" id="howMenu"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M8 8.200a2 2 0 1 1 2.800 1.900c-.6.300-.8.700-.8 1.400M10 13.800v.1"/></svg>How this works</button>
@@ -49,7 +48,11 @@
   </div>
 </div>
 
+<div id="savedSections" class="prefs-sections saved-sections" role="group" aria-label="Saved" hidden>
+  <button type="button" data-v="mine">Events</button><button type="button" data-v="lists">Lists <span class="fold-count" id="listCount"></span></button>
+</div>
 <header class="top" id="top">
+  <div id="addingBar" class="adding-bar" role="status" hidden><span id="addingWords"></span> <button type="button" id="addingOwn" class="small-button">Not listed?</button> <button type="button" id="addingDone" class="small-button primary">Done</button></div>
   <div class="controls">
   <div class="ranges" id="ranges" role="group" aria-label="Dates to show">
     <button type="button" data-v="upcoming" title="The next 14 days">Upcoming</button>
@@ -258,6 +261,25 @@
       <button type="button" id="handCancel">Cancel</button>
       <button type="button" id="handReset">Undo my edits</button>
       <button type="button" id="handRemove">Remove from the site</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="ownDialog" class="home-dialog" aria-labelledby="ownTitle">
+  <form id="ownForm" class="fields">
+    <h2 id="ownTitle">Add your own event</h2>
+    <p class="hint">For something that isn't on this site, like a movie at a big theater. It goes on this list only.</p>
+    <label>What <input id="owName" type="text" required maxlength="120" autocomplete="off"></label>
+    <label>Where <input id="owVenue" type="text" required maxlength="200" autocomplete="off" placeholder="AMC Boston Common 19"></label>
+    <div class="two">
+      <label>Date, if it has one <input id="owDate" type="date"></label>
+      <label>Time, if it has one <input id="owTime" type="time"></label>
+    </div>
+    <label>Link <input id="owUrl" type="text" inputmode="url" maxlength="500" placeholder="Optional" autocapitalize="off" spellcheck="false"></label>
+    <p id="ownMessage" class="hint" role="alert"></p>
+    <div class="buttons">
+      <button type="submit" id="ownSave" class="primary">Add to list</button>
+      <button type="button" id="ownCancel">Cancel</button>
     </div>
   </form>
 </dialog>

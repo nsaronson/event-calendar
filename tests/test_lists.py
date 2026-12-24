@@ -133,6 +133,11 @@ class ListsTest(unittest.TestCase):
         picks = lambda: self.call("GET", "/api/lists", token=self.sam)[1]["lists"][0]["picks"]
         stalker, playtime = [p["key"] for p in picks()]
         self.assertEqual((stalker, playtime), ("Stalker|Brattle", "Playtime|Brattle"))
+        both = [f.key for f in self.films[:2]]
+        self.assertEqual(([p["only"] for p in picks()]), [both, [self.films[2].key]])
+        self.change(made, {"pick": {"key": stalker, "only": []}})  # every date...
+        self.change(made, {"add": both[0]})
+        self.assertEqual(picks()[0]["only"], [])  # ...stays every date
         self.change(made, {"pick": {"key": stalker, "note": "Bring snacks.\nReally."}})
         self.change(made, {"order": [playtime]})
         self.assertEqual([(p["title"], p["note"]) for p in picks()], [("Playtime", ""), ("Stalker", "Bring snacks.\nReally.")])
@@ -142,12 +147,42 @@ class ListsTest(unittest.TestCase):
         self.change(made, {"remove": playtime})
         self.assertEqual([p["title"] for p in picks()], ["Stalker"])
 
+    def test_adding_a_repeating_event_adds_only_that_date(self):
+        made = self.make()
+        pick = lambda: self.call("GET", "/api/lists", token=self.sam)[1]["lists"][0]["picks"][0]
+        self.assertEqual((pick()["only"], pick()["first"]), ([self.films[0].key], pick()["last"]))
+        self.change(made, {"add": self.films[0].key})  # twice is once
+        self.assertEqual(pick()["only"], [self.films[0].key])
+        with patch.object(lists, "DATES", 1):
+            self.assertEqual(self.change(made, {"add": self.films[1].key})[0], 400)
+        self.change(made, {"add": self.films[1].key})
+        self.assertLess(pick()["first"], pick()["last"])
+
+    def test_an_event_of_your_own(self):
+        made = self.make()
+        picks = lambda: self.call("GET", "/api/lists", token=self.sam)[1]["lists"][0]["picks"]
+        typed = {"title": "Dune", "venue": "AMC Boston Common, Boston", "date": "2027-01-08", "time": "19:30", "url": "https://amc.example/dune"}
+        self.assertEqual(self.change(made, {"own": typed})[0], 200)
+        mine = picks()[1]
+        self.assertEqual((mine["title"], mine["first"], mine["own"]), ("Dune", "2027-01-08T19:30:00-05:00", True))
+        self.change(made, {"pick": {"key": mine["key"], "note": "Big screen"}})
+        self.change(made, {"own": {"key": mine["key"], "title": "Dune 3", "venue": "AMC"}})  # no date is fine
+        self.assertEqual([(p["title"], p["first"], p["note"]) for p in picks()[1:]], [("Dune 3", "", "Big screen")])
+        self.change(made, {"public": True})
+        self.assertEqual(self.call("GET", f"/api/public/lists/{made}")[1]["picks"][1]["title"], "Dune 3")
+        self.assertNotIn("Dune", self.raw("GET", "/api/public/events")["body"])  # on the list only
+        for wrong in ("x", {**typed, "title": ""}, {**typed, "venue": " "}, {**typed, "url": "javascript:alert(1)"}, {**typed, "date": "soon"},
+                      {**typed, "date": ""}, {**typed, "time": "25:00"}, {**typed, "key": "own:nope"}, {**typed, "key": "Stalker|Brattle"}, {**typed, "title": 3}):
+            self.assertEqual(self.change(made, {"own": wrong})[0], 400, wrong)
+        self.change(made, {"remove": mine["key"]})
+        self.assertEqual(len(picks()), 1)
+
     def test_picks_outlive_their_events(self):
         made = self.make()
         self.events.path.write_text("[]")
         self.assertEqual(self.change(made, {"title": "Old", "public": True})[0], 200)
         pick = self.call("GET", f"/api/public/lists/{made}")[1]["picks"][0]
-        self.assertEqual((pick["title"], pick["venue"], pick["url"]), ("Stalker", "Brattle, 40 Brattle St", "https://b.example/2"))
+        self.assertEqual((pick["title"], pick["venue"], pick["url"]), ("Stalker", "Brattle, 40 Brattle St", "https://b.example/1"))
 
     def test_wrong_changes(self):
         made = self.make()
