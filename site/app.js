@@ -125,7 +125,7 @@ function toggleHidden(kind, name, quiet = false) {
   const hiding = !state[field].has(name);
   toggleName(field, listName, name);
   if (quiet) { toast(); return; }
-  toast("", () => { if (state[field].has(name) === hiding) toggleHidden(kind, name, true); }, `${hiding ? "Hidden" : "Unhidden"}: ${name.split("|")[0]}${kind === "film" ? ", at every theater" : ""}`);
+  toast("", () => { if (state[field].has(name) === hiding) toggleHidden(kind, name, true); }, `${hiding ? "Hidden" : "Unhidden"}: ${name.split("|")[0]}${kind === "film" ? ", at all theaters" : ""}`);
 }
 // "Only from favorites" for a category: everything else in it is hidden.
 function toggleFavOnly(key, quiet = false) {
@@ -741,7 +741,7 @@ function hideRow(group) {
   toast(e.title, back, undefined, film || repeats ? () => {
     back();
     toggleHidden(film ? "film" : "series", film ? filmName(group) : key);
-  } : null, film ? "Hide film altogether" : undefined);
+  } : null, film ? "Hide at all theaters" : undefined);
 }
 
 // Undo Hide on a row's events. If something else hides them too, say so.
@@ -1927,7 +1927,7 @@ function hideMenu(e, flag, series) {
   });
   if (e.category === "film") {
     const saved = hiddenFilm(e);
-    choice(saved ? "Unhide this film" : "Hide film altogether", () => toggleHidden("film", saved || filmName([e])));
+    choice(saved ? "Unhide this film" : "Hide at all theaters", () => toggleHidden("film", saved || filmName([e])));
   }
   if (series) choice(seriesOff ? "Unhide this series" : `Hide this series (${series.label.toLowerCase()})`, () => toggleHidden("series", key));
   choice(venueOff ? `Unhide all from ${venue}` : `Hide all from ${venue}`, () => toggleHidden("venue", venue));
@@ -2974,7 +2974,7 @@ function hiddenLists() {
   const films = rows("film", state.hiddenFilms), series = rows("series", state.hiddenSeries), venues = rows("venue", state.hiddenVenues);
   const lists = [
     { found: items, draw: () => hiddenEvents(items, finding) },
-    { found: films, draw: () => choiceList("Films", "None. Use ✕ on a film, then Hide film altogether, to hide it at every theater.", films, "hidden|films") },
+    { found: films, draw: () => choiceList("Films", "None. Use ✕ on a film, then Hide at all theaters.", films, "hidden|films") },
     { found: series, draw: () => choiceList("Repeating shows", "None. Open a repeating event and hide the series.", series, "hidden|series") },
     { found: venues, draw: () => choiceList("Venues", "None. Hide a venue from its row in Venues, or from one of its events.", venues, "hidden|venues", true) },
   ].filter((x) => x.found.length || !finding).map((x) => x.draw());

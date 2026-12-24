@@ -114,7 +114,7 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
   `scripts/build_areas.py`.
 - **Star and hide from the list**: ☆ and ✕ on each row, or swipe a row left to hide
   it. The message that follows has Undo, and "Hide every date" for repeating events.
-  For a film it's "Hide film altogether": every theater, date and format, including ones
+  For a film it's "Hide at all theaters": every theater, date and format, including ones
   added later. Undo that in Somewhere → Hidden, under Films.
   Starred and Going events can't be hidden, and stay when their venue, series or film is.
 - **Favorites**: open an event → Favorite for its show or venue, or ♡ a venue
