@@ -6,9 +6,10 @@ published ones also have a short entry under "_published", which says whose
 each is and lets the site's owner see them all and take one down. The email is
 never sent to visitors.
 
-A pick is a show (a title at a venue), not one date. It may be narrowed to some
-dates ("only"), and keeps its own copy of the show's details, so an old list
-still reads properly once its events are gone.
+A pick is a show (a title at a venue) and the dates of it that are on the list
+("only"). Adding an event adds just that date; naming none means every date,
+later ones included. A pick keeps its own copy of the show's details, so an old
+list still reads properly once its events are gone.
 """
 from __future__ import annotations
 
@@ -79,10 +80,16 @@ def edited(current: dict, change: dict, events) -> dict:
         if event is None:
             raise ValueError("that event is no longer listed")
         key = show_key(event)
-        if not any(same(p, key) for p in found["picks"]):
+        pick = next((p for p in found["picks"] if same(p, key)), None)
+        if pick is None:
             if len(found["picks"]) >= PICKS:
                 raise ValueError(f"a list can hold {PICKS} picks")
-            found["picks"].append({"key": key, "note": "", "only": [], **snapshot(key, stored, [])})
+            found["picks"].append({"key": key, "note": "", "only": [event["id"]], **snapshot(key, stored, [event["id"]])})
+        elif pick["only"] and event["id"] not in pick["only"]:  # none named means every date, so it's there already
+            if len(pick["only"]) >= DATES:
+                raise ValueError(f"pick up to {DATES} dates, or all of them")
+            only = [*pick["only"], event["id"]]
+            pick.update(snapshot(pick["key"], stored, only), only=only)
     if "remove" in change:
         found["picks"] = [p for p in found["picks"] if not same(p, change["remove"])]
     if "pick" in change:

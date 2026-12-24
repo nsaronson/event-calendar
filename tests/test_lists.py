@@ -133,6 +133,11 @@ class ListsTest(unittest.TestCase):
         picks = lambda: self.call("GET", "/api/lists", token=self.sam)[1]["lists"][0]["picks"]
         stalker, playtime = [p["key"] for p in picks()]
         self.assertEqual((stalker, playtime), ("Stalker|Brattle", "Playtime|Brattle"))
+        both = [f.key for f in self.films[:2]]
+        self.assertEqual(([p["only"] for p in picks()]), [both, [self.films[2].key]])
+        self.change(made, {"pick": {"key": stalker, "only": []}})  # every date...
+        self.change(made, {"add": both[0]})
+        self.assertEqual(picks()[0]["only"], [])  # ...stays every date
         self.change(made, {"pick": {"key": stalker, "note": "Bring snacks.\nReally."}})
         self.change(made, {"order": [playtime]})
         self.assertEqual([(p["title"], p["note"]) for p in picks()], [("Playtime", ""), ("Stalker", "Bring snacks.\nReally.")])
@@ -142,12 +147,23 @@ class ListsTest(unittest.TestCase):
         self.change(made, {"remove": playtime})
         self.assertEqual([p["title"] for p in picks()], ["Stalker"])
 
+    def test_adding_a_repeating_event_adds_only_that_date(self):
+        made = self.make()
+        pick = lambda: self.call("GET", "/api/lists", token=self.sam)[1]["lists"][0]["picks"][0]
+        self.assertEqual((pick()["only"], pick()["first"]), ([self.films[0].key], pick()["last"]))
+        self.change(made, {"add": self.films[0].key})  # twice is once
+        self.assertEqual(pick()["only"], [self.films[0].key])
+        with patch.object(lists, "DATES", 1):
+            self.assertEqual(self.change(made, {"add": self.films[1].key})[0], 400)
+        self.change(made, {"add": self.films[1].key})
+        self.assertLess(pick()["first"], pick()["last"])
+
     def test_picks_outlive_their_events(self):
         made = self.make()
         self.events.path.write_text("[]")
         self.assertEqual(self.change(made, {"title": "Old", "public": True})[0], 200)
         pick = self.call("GET", f"/api/public/lists/{made}")[1]["picks"][0]
-        self.assertEqual((pick["title"], pick["venue"], pick["url"]), ("Stalker", "Brattle, 40 Brattle St", "https://b.example/2"))
+        self.assertEqual((pick["title"], pick["venue"], pick["url"]), ("Stalker", "Brattle, 40 Brattle St", "https://b.example/1"))
 
     def test_wrong_changes(self):
         made = self.make()
