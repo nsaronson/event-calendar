@@ -1813,7 +1813,71 @@ def assabet(name: str, settings: dict, window: Window) -> list[Event]:
     return list(events.values())
 
 
+def ticketure(name: str, settings: dict, window: Window) -> list[Event]:
+    """One category of a Ticketure ticket site (the Museum of Science), through
+    the request its own events page makes: films, prices and every showing."""
+    query = urlencode({"category._in": settings["ticket_category"], "hidden_type._in": "public_browsable",
+                       "_embed": "ticket_group,ticket_type,event_session"})
+    return parse_ticketure(name, settings, fetch_json(f"{settings['site']}/cached_api/events/available?{query}"), window)
+
+
+def parse_ticketure(name: str, settings: dict, data: dict, window: Window) -> list[Event]:
+    shows = {s["id"]: s for s in data["event_template"]["_data"] if s["category"] == settings["ticket_category"]}
+    show_of = {g["id"]: g["event_template_id"] for g in data["ticket_group"]["_data"]} if shows else {}
+    prices: dict[str, float] = {}  # the full price: the dearest ticket, not a discount
+    for ticket in data["ticket_type"]["_data"] if shows else []:
+        show, amount = show_of.get(ticket["ticket_group_id"]), money(f"${ticket['currency_amount']}")
+        if show and amount is not None:
+            prices[show] = max(amount, prices.get(show, 0))
+    events = []
+    for showing in data["event_session"]["_data"] if shows else []:
+        show, start = shows.get(showing["event_template_id"]), parse_time(showing["start_datetime"])
+        if not show or not window.has(start.date()):
+            continue
+        price = prices.get(show["id"])
+        events.append(Event(
+            source=name, uid=showing["id"], title=clean(show["name"]), start=start,
+            end=parse_time(showing["end_datetime"]) if showing.get("end_datetime") else None,
+            venue=settings["venue"], url=f"{settings['site']}/events/{show['id']}", price=price,
+            details=" · ".join(n for n in (f"${price:g}" if price else "", "Sold out" if showing.get("sold_out") else "") if n),
+        ))
+    return events
+
+
+def central_square(name: str, settings: dict, window: Window) -> list[Event]:
+    """Central Square Theater: each show's "Buy Tickets" page lists every performance."""
+    index = fetch("https://www.centralsquaretheater.org/shows-events/")
+    slugs = sorted(set(re.findall(r'href="https?://www\.centralsquaretheater\.org/calendar/buy-tickets-to-([a-z0-9-]+)/"', index)))
+    if not slugs:
+        raise ValueError("no shows on sale; the site may have changed")
+    urls = [f"https://www.centralsquaretheater.org/calendar/buy-tickets-to-{slug}/" for slug in slugs]
+    return [e for url, page in zip(urls, fetch_all(urls)) for e in parse_central_square(name, settings, url, page, window)]
+
+
+def parse_central_square(name: str, settings: dict, url: str, page: str, window: Window) -> list[Event]:
+    listed = find_typed(ld_blocks(page), {"Event"})
+    if not listed:
+        raise ValueError(f"no performances found on {url}")
+    events = []
+    for item in listed:
+        if str(item.get("eventStatus", "")).endswith(("EventCancelled", "EventPostponed")):
+            continue
+        # "2027-4-1T19:30-5:00": Boston time. The offset is wrong in summer, so it's left out.
+        start = datetime(*map(int, re.match(r"(\d+)-(\d+)-(\d+)T(\d+):(\d+)", item["startDate"]).groups()), tzinfo=TZ)
+        if not window.has(start.date()):
+            continue
+        title = clean(item["name"])
+        plain = re.sub(r"\s*\(captioned\)$", "", title, flags=re.I)
+        events.append(Event(
+            source=name, uid=item["@id"], title=plain, start=start, venue=settings["venue"], url=url,
+            details="Captioned" if plain != title else "",
+        ))
+    return events
+
+
 SOURCE_TYPES.update(
+    ticketure=ticketure,
+    central_square=central_square,
     libcal=libcal,
     assabet=assabet,
     aeronaut=aeronaut,

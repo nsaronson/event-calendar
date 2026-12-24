@@ -202,6 +202,8 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-24 | Broadway, ballet and the Huntington have one entry per performance, replacing one block per run; a run stays a block when its times aren't known | The site now folds repeats, so a run is still one row, and the Time filter needs times. The opening performance keeps the run's id, so stars stay |
 | 2026-12-24 | The Huntington's times come from its BosTix listings; its own page still decides the dates | Its site keeps times under /admin/ (robots.txt). When the dates disagree, the run stays one block. Weekday-morning school matinees are left out |
 | 2026-12-24 | AMC Assembly Row's showtimes, every film, come from Google's results through SerpApi, with my own key (free: 250 searches a month, and a sync uses one or two). `http.py` skips robots.txt for that one API address | Asked for, as an exception to respecting site rules: AMC blocks automated visits, and its own API needs a vendor key. No prices or ticket links, only the next 7 days; the format (IMAX, Dolby) is in the details |
+| 2026-12-24 | Of the Mugar Omni Theater's films, only the ticket site's "Omni Hollywood" category is listed | Asked for: no regular showings of educational films |
+| 2026-12-24 | Kendall Square Cinema's showtimes come from Google through SerpApi, like AMC's. A sync now uses two to four searches | Landmark's terms rule out automated reading of its site |
 
 ## Open questions
 

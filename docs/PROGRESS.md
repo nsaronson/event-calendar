@@ -23,9 +23,10 @@ and deploy it is in `README.md`.
     Big Night Live, Fenway concerts, Aeronaut (Eventbrite and its own calendar), Lamplighter, the Druid, Global Arts Live,
     Handel and Haydn
   - Theater: Boch Center, Broadway In Boston, Boston Ballet, Huntington, Emerson Colonial (BosTix), A.R.T.,
-    Lyric Stage, the Rockwell
+    Lyric Stage, the Rockwell, Central Square Theater
   - Film: Brattle, Coolidge, Harvard Film Archive, Capitol Theatre (Arlington), Somerville
-    Theatre (also concerts and stage shows), AMC Assembly Row (through SerpApi)
+    Theatre (also concerts and stage shows), AMC Assembly Row and Kendall Square Cinema
+    (through SerpApi), Mugar Omni Theater (feature films only)
   - Concerts and events: Crystal Ballroom
   - Sports: Red Sox, Bruins
   - Trivia, games and community: TriviaNearMe, Winter Hill, Remnant, Side Quest, Mighty
