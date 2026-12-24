@@ -25,6 +25,9 @@ USER_AGENT = "Mozilla/5.0 (compatible; social-calendar/1.0; personal event calen
 PLAIN_AGENT = "social-calendar/1.0 (personal event calendar; one request at a time)"
 PLAIN_HOSTS = {"www.somervilletheatre.com", "www.capitoltheatreusa.com", "www.crystalballroomboston.com"}
 ROBOTS_NAME = "social-calendar"
+# Used as their docs say, with our own key. SerpApi's robots.txt keeps crawlers
+# off this address, which is also where its customers' requests go.
+KEYED_APIS = {"https://serpapi.com/search.json"}
 RETRY = {429, 500, 502, 503, 504}
 MIN_GAP = 0.5  # seconds between requests to one host, unless robots.txt asks for more
 MAX_CRAWL_DELAY = 20  # Somerville's library asks for 20
@@ -151,6 +154,8 @@ def robots_rules(url: str):
 
 
 def allowed(url: str) -> bool:
+    if url.split("?")[0] in KEYED_APIS:
+        return True
     parts = urlsplit(url)
     path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
     return path_allowed(robots_rules(url), path)

@@ -29,6 +29,7 @@ exclude = ["parking", "suite rental", "gift card", "vip upgrade", "private event
 # Fixed so the same film at the same time in both is never taken for one showing.
 "Somerville Theatre" = { lat = 42.39669, lon = -71.12245 }
 "Capitol Theatre" = { lat = 42.40601, lon = -71.14268 }
+"AMC Assembly Row 12" = { lat = 42.39495, lon = -71.07973 }
 
 # Neighborhood shown for a venue, when the cities' maps give an odd answer.
 # Keys match the start of the venue name. Areas come from each venue's map
@@ -347,6 +348,15 @@ url = "https://www.capitoltheatreusa.com"
 venue = "Capitol Theatre, 204 Massachusetts Ave, Arlington, MA"
 category = "film"
 classify = true
+
+# AMC's own site refuses automated visits; these are the times Google shows.
+[sources.amc-assembly-row]
+type = "google_showtimes"
+theater = "AMC Assembly Row 12"        # exactly as Google names it
+location = "Somerville, Massachusetts, United States"
+venue = "AMC Assembly Row 12, 395 Artisan Way, Somerville, MA"
+url = "https://www.amctheatres.com/movie-theatres/boston/amc-assembly-row-12"
+category = "film"
 
 [sources.harvard-film-archive]
 type = "harvard_film_archive"
