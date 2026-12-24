@@ -12,7 +12,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from .http import allowed as http_allowed, fetch, fetch_json
 from .model import TZ, Event
@@ -420,7 +420,7 @@ def ld_blocks(page: str) -> list:
     blocks = []
     for block in re.findall(r'<script type="application/ld\+json"[^>]*>(.*?)</script>', page, re.S):
         try:
-            blocks.append(json.loads(block))
+            blocks.append(json.loads(block, strict=False))  # some have raw line breaks in their text
         except json.JSONDecodeError:
             continue  # one broken block shouldn't hide the rest
     return blocks
@@ -972,6 +972,98 @@ def parse_coolidge_film(name: str, path: str, page: str, window: Window) -> list
             source=name, uid=f"{path}|{start.isoformat()}", title=title, start=start,
             venue="Coolidge Corner Theatre, 290 Harvard St, Brookline, MA",
             url="https://coolidge.org" + path, details=" · ".join(dict.fromkeys(program)),
+        ))
+    return events
+
+
+def wp_theatre(name: str, settings: dict, window: Window) -> list[Event]:
+    """Sites using WordPress's "Theater" plugin (Somerville Theatre, Capitol).
+
+    Its feed lists every show with a date to come, but without times; each
+    show's own page has them. Settings: url = the site, venue. Films are always
+    "film"; anything else follows the source's category and classify settings.
+    """
+    feed = fetch(settings["url"].rstrip("/") + "/upcoming_events")
+    shows = list(dict.fromkeys(html.unescape(u.strip()) for u in re.findall(r"<item>.*?<link>(.*?)</link>", feed, re.S)))
+    if not shows:
+        raise ValueError("no shows in the upcoming events feed")
+    # Not tolerant: a page that fails must not make its shows look cancelled.
+    return [e for url, page in zip(shows, fetch_all(shows)) for e in parse_wp_theatre(name, settings, url, page, window)]
+
+
+def parse_wp_theatre(name: str, settings: dict, url: str, page: str, window: Window) -> list[Event]:
+    dates = [e for e in find_typed(ld_blocks(page), {"Event"}) if e.get("startDate")]
+    if not dates:
+        raise ValueError(f"no dates found on {url}")
+    article = re.search(r'<article[^>]* class="([^"]*)"', page)
+    film = bool(article and re.search(r"\bcategory-movies?\b", article.group(1)))
+    minutes = re.search(r"Duration: (\d+)", page)
+    blurb = re.search(r'class="production-synopis">(.*?)<!-- \.entry-content', page, re.S)
+    blurb = clean(blurb.group(1)) if blurb else ""
+
+    # The structured dates have the year; the ticket list beside them has the
+    # format or captions, the room, and whether it's sold out or cancelled.
+    listed = {}
+    tickets = page.split("wpt_context_production_events", 1)[-1].split("</main>")[0]
+    for block in tickets.split('<div class="wp_theatre_event">')[1:]:
+        def part(kind):
+            found = re.search(rf'<div class="[^"]*\bwp_theatre_event_{kind}">(.*?)</div>', block, re.S)
+            return clean(found.group(1)) if found else ""
+        status = re.search(r"tickets_status_(\w+)", block)
+        # A film can start in two rooms at once.
+        listed.setdefault((part("startdate"), part("starttime").lower()), []).append(
+            (part("remark"), part("venue"), status.group(1) if status else ""))
+
+    events = {}
+    for item in dates:
+        start = parse_time(item["startDate"])
+        if not isinstance(start, datetime) or not window.has(start.date()):
+            continue
+        rooms = listed.get((f"{start:%A %B} {start.day}", f"{start:%I:%M %p}".lstrip("0").lower()), [])
+        running = [r for r in rooms if r[2] != "cancelled"]
+        if rooms and not running:
+            continue
+        notes = [remark for remark, _, _ in running] + [room for _, room, _ in running]
+        if running and all(status == "soldout" for _, _, status in running):
+            notes.append("Sold out")
+        if not film:
+            notes.append(blurb[:300])
+        events[start] = Event(
+            source=name, uid=f"{urlsplit(url).path}|{item['startDate']}", title=calm_title(clean(item["name"])), start=start,
+            end=start + timedelta(minutes=int(minutes.group(1))) if minutes and int(minutes.group(1)) else None,
+            venue=settings["venue"], url=url, details=" · ".join(dict.fromkeys(n for n in notes if n)),
+            text="" if film else blurb, category="film" if film else "",
+        )
+    return list(events.values())
+
+
+def crystal_ballroom(name: str, settings: dict, window: Window) -> list[Event]:
+    """Crystal Ballroom: one page lists every show, with dates and times."""
+    return parse_crystal_ballroom(name, settings, fetch("https://www.crystalballroomboston.com/events/"), window)
+
+
+def parse_crystal_ballroom(name: str, settings: dict, page: str, window: Window) -> list[Event]:
+    events = []
+    for block in re.split(r"<article\b", page.split('id="event-listings"', 1)[-1].split("</main>")[0])[1:]:
+        link = re.search(r'<h2 class="entry-title"><a href="([^"]+)"[^>]*>(.*?)</a>', block, re.S)
+        meta = clean(block.split('class="event-meta"', 1)[-1].split('class="event-link"')[0].replace("<!--", "").replace("-->", ""))
+        when = re.search(r"\b([A-Z][a-z]{2} \d{1,2}, \d{4})\b", meta)
+        if not (link and when) or re.search(r"\b(cancell?ed|postponed)\b", clean(block), re.I):
+            continue
+        day = datetime.strptime(when.group(1), "%b %d, %Y").date()
+        if not window.has(day):
+            continue
+        show = re.search(r"Show (\d{1,2}:\d\d [ap]m)", meta, re.I)
+        doors = re.search(r"Doors (\d{1,2}:\d\d [ap]m)", meta, re.I)
+        ages = re.search(r"\d\d\+|All Ages", meta)
+        notes = [f"Doors {doors.group(1)}" if doors else "", ages.group(0) if ages else "",
+                 "Standing room only" if "Standing room only" in meta else "",
+                 "Sold out" if re.search(r"\bsold out\b", clean(block), re.I) else ""]
+        events.append(Event(
+            source=name, uid=f"{urlsplit(link.group(1)).path}|{day}", title=calm_title(tidy_title(clean(link.group(2)), settings)),
+            start=at(day, datetime.strptime(show.group(1).upper(), "%I:%M %p").strftime("%H:%M") if show else None),
+            venue="Crystal Ballroom, 55 Davis Square, Somerville, MA", url=link.group(1),
+            details=" · ".join(n for n in notes if n),
         ))
     return events
 
@@ -1557,6 +1649,8 @@ SOURCE_TYPES.update(
     ica=ica,
     harvard_film_archive=harvard_film_archive,
     coolidge=coolidge,
+    wp_theatre=wp_theatre,
+    crystal_ballroom=crystal_ballroom,
     eventbrite=eventbrite,
     huntington=huntington,
     squarespace_events=squarespace_events,

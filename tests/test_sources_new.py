@@ -6,7 +6,7 @@ from datetime import date, datetime, timezone
 from unittest.mock import patch
 
 from social_calendar import http, main, prices, sources
-from social_calendar.collect import categorise
+from social_calendar.collect import categorise, merge_duplicates
 from social_calendar.model import TZ, Event, SourceResult
 from social_calendar.sources import Window
 
@@ -130,6 +130,45 @@ class FilmTest(unittest.TestCase):
         self.assertEqual([e.start.strftime("%m-%d %H:%M") for e in found], ["01-12 16:05", "01-12 21:30"])
         self.assertEqual((found[0].title, found[0].details), ("Paper Tiger (2026)", "New Release"))
 
+    THEATRE = """<article id="post-1" class="post-1 wp_theatre_prod category-{kind}">
+        <span>Duration: 120</span><div class="production-synopis"><p>Folk quartet
+        in concert</p></div><!-- .entry-content --></article>
+        <script type="application/ld+json">[{dates}]</script>
+        <div class="wpt_listing wpt_context_production_events">{tickets}</div></main>"""
+
+    def theatre(self, kind, title, showings):
+        """showings: (ISO start, date as listed, time as listed, room, status)"""
+        dates = ",".join('{"@type": "Event", "name": "%s", "startDate": "%s", "text": "a\nb"}' % (title, s[0]) for s in showings)
+        tickets = "".join(
+            f'<div class="wp_theatre_event"><div class="wp_theatre_event_date wp_theatre_event_startdate">{day}</div>'
+            f'<div class="wp_theatre_event_time wp_theatre_event_starttime">{time}</div><div class="wp_theatre_event_venue"> {room}</div>'
+            f'<div class="wp_theatre_event_remark">35mm</div><span class="x wp_theatre_event_tickets_status_{status}"></span></div>'
+            for _, day, time, room, status in showings if day)
+        page = self.THEATRE.replace("{kind}", kind).replace("{dates}", dates).replace("{tickets}", tickets)
+        return sources.parse_wp_theatre("st", {"venue": "Somerville Theatre"}, "https://t.example/production/x/", page, WINDOW)
+
+    def test_wp_theatre_film(self):
+        found = self.theatre("movie", "Werwulf", [
+            ("2026-11-01T19:00", "", "", "", ""),  # over: only in the structured data
+            ("2027-01-15T14:00", "Friday January 15", "2:00 pm", "Cinema 2", "soldout"),
+            ("2027-01-15T14:00", "Friday January 15", "2:00 pm", "Cinema 3", "onsale"),
+            ("2027-01-16T19:15", "Saturday January 16", "7:15 pm", "Cinema 3", "soldout"),
+            ("2027-01-17T19:15", "Sunday January 17", "7:15 pm", "Cinema 3", "cancelled")])
+        self.assertEqual([(e.start.strftime("%m-%d %H:%M"), e.details) for e in found],
+                         [("01-15 14:00", "35mm · Cinema 2 · Cinema 3"), ("01-16 19:15", "35mm · Cinema 3 · Sold out")])
+        self.assertEqual((found[0].category, found[0].end.hour, found[0].start.tzinfo), ("film", 16, TZ))
+
+    def test_wp_theatre_live_show(self):
+        [e] = self.theatre("live-show", "DAKHABRAKHA", [("2027-01-29T20:00", "Friday January 29", "8:00 pm", "", "onsale")])
+        self.assertEqual((e.title, e.category, e.text), ("Dakhabrakha", "", "Folk quartet in concert"))
+
+    def test_wp_theatre_unreadable_page_fails(self):
+        # Rather than looking like every date was cancelled.
+        feed = "<rss><item><title>X</title><link>https://t.example/production/x/</link></item></rss>"
+        with patch.object(sources, "fetch", side_effect=[feed, "<html>Checking your browser</html>"]):
+            with self.assertRaises(ValueError):
+                sources.wp_theatre("st", {"url": "https://t.example", "venue": "T"}, WINDOW)
+
     def test_harvard_film_archive(self):
         page = """<div class="grid-3 m-calendar__spot--event event"><a href="/calendar/tale-of-cinema-2027-01" class="event__link"></a>
           <div class="event__series"> The Seasons of Hong Sangsoo </div>
@@ -138,6 +177,32 @@ class FilmTest(unittest.TestCase):
           <span class="tooltip">Screening on Film</span></div>"""
         [e] = sources.parse_hfa("hfa", page, WINDOW)
         self.assertEqual((e.title, e.start.hour, e.details), ("Tale of Cinema", 20, "Directed by Hong Sangsoo, 2005 · Screening on Film"))
+
+
+class CrystalBallroomTest(unittest.TestCase):
+    @staticmethod
+    def card(slug, title, day, times, extra=""):
+        return (f'<article id="event-1" class="event"><h2 class="entry-title"><a href="https://c.example/events/{slug}/" rel="bookmark">{title}</a></h2>'
+                f'<div class="event-meta"> <span> {day} </span> <span> {times} </span> <span> All Ages </span></div>'
+                f'<div class="event-link">{extra}</div></article>')
+
+    def test_listing(self):
+        page = '<div id="event-listings">' + "".join([
+            self.card("saha", "Global Arts Live Presents: SAHA GNAWA", "Sat, Feb 6, 2027", 'Show 8:00 pm <span class="meta-divider"></span> Doors 7:00 pm'),
+            self.card("fest", "NICE, a fest", "Fri, Mar 5, 2027", "Show <span></span> Doors"),
+            self.card("off", "Gone Band", "Sun, Feb 7, 2027", "Show 8:00 pm", "Cancelled"),
+            self.card("old", "Old Band", "Sat, Jan 2, 2027", "Show 8:00 pm")]) + "</div></main>"
+        saha, fest = sources.parse_crystal_ballroom("cb", {"title_drop": ["^Global Arts Live presents:?"]}, page, WINDOW)
+        self.assertEqual((saha.title, saha.start, saha.details), ("Saha Gnawa", datetime(2027, 2, 6, 20, tzinfo=TZ), "Doors 7:00 pm · All Ages"))
+        self.assertEqual((fest.title, fest.start), ("NICE, a fest", date(2027, 3, 5)))  # time not announced
+
+    def test_same_time_as_the_theatre_downstairs(self):
+        when, spot = datetime(2027, 1, 16, 20, tzinfo=TZ), (42.39669, -71.12245)
+        def show(source, title, venue):
+            return Event(source, title, title, when, venue, "https://x.example", geo=spot)
+        rows = [SourceResult("a", [show("a", "Oso Oso", "Crystal Ballroom, 55 Davis Square")]),
+                SourceResult("b", [show("b", "Dakhabrakha", "Somerville Theatre, 55 Davis Square")])]
+        self.assertEqual(merge_duplicates(rows, {"sources": {}}), 0)
 
 
 class IcaTest(unittest.TestCase):

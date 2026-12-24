@@ -20,6 +20,10 @@ from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
 
 USER_AGENT = "Mozilla/5.0 (compatible; social-calendar/1.0; personal event calendar; one request at a time)"
+# Some servers hang up on anything starting "Mozilla/5.0 (compatible", but welcome
+# a tool that just gives its name. Same tool, same facts, for these hosts only.
+PLAIN_AGENT = "social-calendar/1.0 (personal event calendar; one request at a time)"
+PLAIN_HOSTS = {"www.somervilletheatre.com", "www.capitoltheatreusa.com", "www.crystalballroomboston.com"}
 ROBOTS_NAME = "social-calendar"
 RETRY = {429, 500, 502, 503, 504}
 MIN_GAP = 0.5  # seconds between requests to one host, unless robots.txt asks for more
@@ -175,8 +179,9 @@ def _retry_after(error: urllib.error.HTTPError, attempt: int) -> float:
 
 def _get(url: str, headers: dict, *, method="GET", data=None, attempts=4) -> str:
     host = urlsplit(url).netloc
+    agent = PLAIN_AGENT if host in PLAIN_HOSTS else USER_AGENT
     request = urllib.request.Request(
-        url, data=data, method=method, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "gzip", **headers}
+        url, data=data, method=method, headers={"User-Agent": agent, "Accept-Encoding": "gzip", **headers}
     )
     for attempt in range(attempts):
         with _wait_turn(host):  # one request at a time per host, spaced out

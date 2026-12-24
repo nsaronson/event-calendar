@@ -21,7 +21,9 @@ and deploy it is in `README.md`.
     Big Night Live, Fenway concerts, Aeronaut (Eventbrite and its own calendar), Lamplighter, the Druid
   - Theater: Boch Center, Broadway In Boston, Boston Ballet, Huntington, A.R.T.,
     Lyric Stage, the Rockwell
-  - Film: Brattle, Coolidge, Harvard Film Archive
+  - Film: Brattle, Coolidge, Harvard Film Archive, Capitol Theatre (Arlington), Somerville
+    Theatre (also concerts and stage shows)
+  - Concerts and events: Crystal Ballroom
   - Sports: Red Sox, Bruins
   - Trivia and community: TriviaNearMe, Winter Hill, ICA, Somerville city calendar,
     Somerville Winter Farmers Market
@@ -68,8 +70,7 @@ and deploy it is in `README.md`.
 
 - Broadway In Boston, Boston Ballet and the Huntington have date ranges only, no
   showtimes.
-- Can't be read automatically: City Winery, Emerson Colonial, Crystal Ballroom,
-  Somerville Theatre, Symphony Hall, Royale, Scullers and Porter Square Books.
-  (Global Arts Live and Handel and Haydn cover part of the Somerville
-  Theatre, Crystal Ballroom and Symphony Hall.) Each is saved as a reminder (`./run.sh reminders --live`).
+- Can't be read automatically: City Winery, Emerson Colonial,
+  Symphony Hall, Royale, Scullers and Porter Square Books.
+  (Handel and Haydn covers part of Symphony Hall.) Each is saved as a reminder (`./run.sh reminders --live`).
 - A venue that changes its name completely has to be favorited or hidden again.

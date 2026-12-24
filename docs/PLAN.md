@@ -179,6 +179,8 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-21 | Favorites are only what you favorite on the site; the list in config.toml is gone | It marked Aeronaut, Satellite and Winter Hill as favorites, with no way to undo it on the site |
 | 2026-12-21 | Hide from the list: ✕ on each row, or swipe left; one date at a time, with "Hide every date" offered after | Asked for |
 | 2026-12-21 | Starred and Going events can't be hidden, and stay when their venue or series is hidden | A star means you want to see it |
+| 2026-12-23 | Added the Somerville Theatre and Capitol Theatre (`wp_theatre`): their feed lists the shows, each show's page its times. They get a plainer user agent, `social-calendar/1.0 (...)` | Their robots.txt allows everything, but their server hangs up on user agents starting `Mozilla/5.0 (compatible`. Giving just the tool's name works, so no pretending to be a browser |
+| 2026-12-23 | Added the Crystal Ballroom from its own events page (`crystal_ballroom`), as a backup source | Same cause and same fix as the two theatres. One page has every show's date and times. Backup, so shows shared with Global Arts Live or Passim keep their entry and stars |
 | 2026-12-23 | Hiding: a category can be "Only from favorites" (saved as `fav_only`); each day in Do Smth ends with a closed Hidden part; Unhide has Undo; the Hidden page has a search, day cards, and venues by event type | Over 50 trivia bars had been hidden one at a time |
 
 ## Open questions
@@ -284,7 +286,6 @@ if their websites change. Regular nights can always be added by hand.
 
 | Place | Why |
 |---|---|
-| Somerville Theatre, Crystal Ballroom | Their sites drop automated connections. Global Arts Live's shows there are included |
 | Gardner Museum, Emerson Colonial Theatre | Their sites refuse automated requests (403) |
 | Scullers Jazz Club | Its site gives no start times, and TicketWeb refuses automated requests |
 | Trina's Starlite Lounge, Parlor Sports | No website |

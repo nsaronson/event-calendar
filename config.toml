@@ -26,6 +26,9 @@ exclude = ["parking", "suite rental", "gift card", "vip upgrade", "private event
 "Wang Theatre" = { lat = 42.35047, lon = -71.06489 }
 "Shubert Theatre" = { lat = 42.34987, lon = -71.06491 }
 "Emerson Cutler Majestic Theatre" = { lat = 42.35204, lon = -71.06405 }
+# Fixed so the same film at the same time in both is never taken for one showing.
+"Somerville Theatre" = { lat = 42.39669, lon = -71.12245 }
+"Capitol Theatre" = { lat = 42.40601, lon = -71.14268 }
 
 # Neighborhood shown for a venue, when the cities' maps give an odd answer.
 # Keys match the start of the venue name. Areas come from each venue's map
@@ -110,6 +113,31 @@ category = "community"
 [[overrides]]
 match = "ciné-club"               # film nights at the Somerville library
 category = "film"
+
+[[overrides]]
+match = "dance collective"
+category = "theater"
+
+# At the Crystal Ballroom, whose listing gives only titles.
+[[overrides]]
+match = "luke kidgell"
+category = "comedy"
+
+[[overrides]]
+match = "reality gays"
+category = "comedy"
+
+[[overrides]]
+match = "legend of crystal shell"
+category = "theater"
+
+[[overrides]]
+match = "a long-expected party"
+category = "theater"
+
+[[overrides]]
+match = "love and pigeons"        # a play, at the Somerville Theatre
+category = "theater"
 
 [[overrides]]
 match = "momix"
@@ -242,8 +270,9 @@ category = "theater"
 type = "lyric_stage"
 category = "theater"
 
-# Presenters that rent halls: some shows at the Somerville Theatre, Crystal
-# Ballroom and Symphony Hall, whose own sites can't be read.
+# Presenters that rent halls: some shows at the Somerville Theatre
+# and Crystal Ballroom (also read from their own sites, below), and at Symphony
+# Hall, whose own site isn't read.
 [sources.global-arts-live]
 type = "global_arts_live"
 category = "music"
@@ -294,6 +323,30 @@ title_drop = ["\\s+-\\s+\\d{1,2}/\\d{1,2}/\\d{2}\\s*@.*$"]
 type = "coolidge"
 category = "film"
 exclude = ["private event", "rental"]
+
+# Films, concerts and other live shows.
+[sources.somerville-theatre]
+type = "wp_theatre"
+url = "https://www.somervilletheatre.com"
+venue = "Somerville Theatre, 55 Davis Square, Somerville, MA"
+category = "music"                     # films are always Film; this is for the live shows
+classify = true
+backup = true                          # shows Global Arts Live also lists keep that entry, and its stars
+
+[sources.crystal-ballroom]
+type = "crystal_ballroom"
+category = "music"
+classify = true
+backup = true                          # as above, for shows Global Arts Live and Passim also list
+exclude = ["festival pass"]
+title_drop = ["^(Global Arts Live|Vivo Performing Arts) presents:?\\s*", "\\*new date\\*", "\\((mon|tues|wednes|thurs|fri|satur|sun)day\\)$"]
+
+[sources.capitol-theatre]
+type = "wp_theatre"
+url = "https://www.capitoltheatreusa.com"
+venue = "Capitol Theatre, 204 Massachusetts Ave, Arlington, MA"
+category = "film"
+classify = true
 
 [sources.harvard-film-archive]
 type = "harvard_film_archive"
