@@ -114,7 +114,7 @@ def run_source(name: str, config: dict, window: Window) -> SourceResult:
     if not found and not source.get("allow_empty"):
         # Treated as a failure so a site redesign can't wipe the calendar.
         return SourceResult(name, error="found no upcoming events")
-    if config.get("hide_unknown_times", True):
+    if config.get("hide_unknown_times", True) and not source.get("show_unknown_times"):
         # Multi-day runs (a two-week Broadway engagement) are all-day on purpose.
         found = [e for e in found if e.timed or e.end is not None]
     excluded = config.get("exclude", []) + source.get("exclude", [])
@@ -157,7 +157,7 @@ def collect(config: dict, now: datetime) -> list[SourceResult]:
 # or a bar's calendar and TriviaNearMe). Keep one copy, preferring the venue's
 # own listing over a general listing site, then the source listed first.
 
-LISTING_SITES = {"ticketmaster", "trivianearme"}
+LISTING_SITES = {"ticketmaster", "trivianearme", "google_events"}
 FILLER = {"the", "a", "an", "and", "at", "with", "w", "vs", "live", "presents", "present", "tickets", "night", "show"}
 
 
@@ -178,12 +178,16 @@ def on_eventbrite(event: Event) -> bool:
 
 
 def same_show(a: Event, b: Event) -> bool:
-    if a.start != b.start or not same_place(a, b):
+    # A date alone (no time or last day) can be any show that day, if the titles match.
+    dated = any(not e.timed and e.end is None for e in (a, b)) and a.start != b.start
+    if (a.day != b.day if dated else a.start != b.start) or not same_place(a, b):
         return False
     venue_words = words(a.venue.split(",")[0]) | words(b.venue.split(",")[0])
     if on_eventbrite(a) and on_eventbrite(b) and words(a.venue.split(",")[0]) & words(b.venue.split(",")[0]):
         return True  # one ticketed event at a time, though its two titles can differ
     x, y = words(a.title) - venue_words, words(b.title) - venue_words
+    if dated and not (x and y):
+        return False
     if not x or not y:  # e.g. "Trivia at X" vs "Trivia Night": the time and place already match
         return True
     return len(x & y) / len(x | y) >= 0.5 or x <= y or y <= x
@@ -220,7 +224,7 @@ class Deduper:
             return 0
         unique, merged = [], 0
         for event in result.events:
-            slot = self.kept.setdefault(event.start, [])
+            slot = self.kept.setdefault(event.day, [])
             twin = next((k for k in slot if k.source != event.source and same_show(k, event)), None)
             if twin:
                 absorb_twin(twin, event)
@@ -244,7 +248,7 @@ def merge_duplicates(results: list[SourceResult], config: dict) -> int:
     for result in sorted((r for r in results if r.ok), key=rank):
         unique = []
         for event in result.events:
-            slot = kept.setdefault(event.start, [])
+            slot = kept.setdefault(event.day, [])
             twin = next((k for k in slot if k.source != event.source and same_show(k, event)), None)
             if twin:
                 absorb_twin(twin, event)

@@ -34,6 +34,22 @@ class SaveTest(unittest.TestCase):
         self.assertEqual(self.go(show())["unchanged"], 1)
         self.assertEqual(self.item()["first_seen"], "2027-01-10")
 
+    def test_partial_source_waits_before_gone(self):
+        config = {**CONFIG, "sources": {"club": {"partial": True}}}
+        start = (NOW + timedelta(days=60)).astimezone(TZ)
+        def go(days, *events):
+            changes = []
+            save(self.store, config, [SourceResult("club", list(events))], NOW + timedelta(days=days), changes=changes)
+            return self.item()["status"], self.item().get("missing_since"), [c["kind"] for c in changes]
+        go(0, show(start=start))
+        self.assertEqual(go(1), ("active", "2027-01-11", []))
+        self.assertEqual(go(10), ("active", "2027-01-11", []))
+        self.assertEqual(go(11, show(start=start)), ("active", None, []))  # listed again: the wait starts over
+        self.assertEqual(go(12), ("active", "2027-01-22", []))
+        self.assertEqual(go(25), ("active", "2027-01-22", []))
+        self.assertEqual(go(26), ("gone", "2027-01-22", ["gone"]))
+        self.assertEqual(go(27, show(start=start)), ("active", None, ["back"]))
+
     def test_update_keeps_first_seen(self):
         self.go(show())
         self.assertEqual(self.go(show(title="New"), now=NOW + timedelta(days=1))["updated"], 1)

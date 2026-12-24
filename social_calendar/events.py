@@ -8,6 +8,8 @@ Each event is one item, keyed by `id`. Rules when saving a day's results:
 - Same show (source, start, title, venue) under a new id, as when a source is read
   from another site: it keeps the id it was first saved with, and so its stars.
 - Sources that failed or were skipped: their events are left untouched.
+- A source marked `partial` in config.toml misses shows that are still on: one it
+  stops listing is only marked gone after PARTIAL_DAYS without it.
 - Past events are never changed, and expire a year after they happen.
 """
 from __future__ import annotations
@@ -25,6 +27,7 @@ from .model import TZ, Event, SourceResult
 
 LOCAL = Path(__file__).resolve().parent.parent / ".data" / "events.json"
 KEEP_PAST_DAYS = 365
+PARTIAL_DAYS = 14
 CONTENT = ("source", "title", "start", "end", "all_day", "venue", "url", "details", "category", "favorite", "geo",
            "city", "neighborhood", "price", "deal")
 
@@ -121,6 +124,10 @@ def save(store, config: dict, results: list[SourceResult], now: datetime, only: 
 
     for event_id, item in wanted.items():
         old = existing.get(event_id)
+        if old and old.get("missing_since"):  # a partial source lists it again
+            old = {k: v for k, v in old.items() if k != "missing_since"}
+            if old.get("hash") == item["hash"] and old.get("status") == "active":
+                changed.append(old)
         if old is None:
             changed.append({**item, "status": "active", "first_seen": today})
             counts["added"] += 1
@@ -143,6 +150,12 @@ def save(store, config: dict, results: list[SourceResult], now: datetime, only: 
             or not is_upcoming(old, now)
         ):
             continue
+        if config.get("sources", {}).get(old["source"], {}).get("partial"):
+            since = old.get("missing_since")
+            if not since:
+                changed.append({**old, "missing_since": today})
+            if not since or date.fromisoformat(today) - date.fromisoformat(since) < timedelta(days=PARTIAL_DAYS):
+                continue
         changed.append({**old, "status": "gone", "gone_since": today})
         counts["gone"] += 1
         changes.append({"id": event_id, "kind": "gone", "old": old, "new": None})

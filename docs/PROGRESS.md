@@ -27,7 +27,8 @@ and deploy it is in `README.md`.
   - Film: Brattle, Coolidge, Harvard Film Archive, Capitol Theatre (Arlington), Somerville
     Theatre (also concerts and stage shows), AMC Assembly Row and Kendall Square Cinema
     (through SerpApi), Mugar Omni Theater (feature films only)
-  - Concerts and events: Crystal Ballroom
+  - Concerts and events: Crystal Ballroom, and through SerpApi (dates only, not every show)
+    MGM Music Hall, House of Blues, Paradise, Brighton Music Hall, City Winery, Scullers
   - Sports: Red Sox, Bruins
   - Trivia, games and community: TriviaNearMe, Winter Hill, Remnant, Side Quest, Mighty
     Squirrel, ICA, Somerville city calendar, Somerville Winter Farmers Market, the Cambridge
@@ -69,8 +70,8 @@ and deploy it is in `README.md`.
 ## Waiting on a decision or a key
 
 - **Ticketmaster key** (free, developer.ticketmaster.com): would add the Celtics,
-  House of Blues, MGM Music Hall, Orpheum and Gillette concerts. Paradise and
-  Brighton Music Hall are also only on Ticketmaster and would need adding.
+  Orpheum and Gillette concerts, and the shows and times Google misses at MGM Music Hall,
+  House of Blues, Paradise and Brighton Music Hall.
 - **Venue newsletters by email**: needs a domain, and a choice between AI parsing
   (small cost) and simple pattern matching (misses a lot).
 - **SeatGeek**: key saved but unused; its terms bar storing the data.
@@ -80,7 +81,6 @@ and deploy it is in `README.md`.
 
 - A Huntington run whose dates differ between its site and BosTix shows as a date range, with no
   showtimes. The Emerson Colonial has only the shows posted on BosTix.
-- Can't be read automatically: City Winery,
-  Symphony Hall, Royale, Scullers and Porter Square Books.
+- Can't be read automatically: Symphony Hall, Royale and Porter Square Books.
   (Handel and Haydn covers part of Symphony Hall.) Each is saved as a reminder (`./run.sh reminders --live`).
 - A venue that changes its name completely has to be favorited or hidden again.

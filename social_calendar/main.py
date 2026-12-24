@@ -90,9 +90,9 @@ def run() -> tuple[str, str, bool]:
         # Backups and listing sites wait until the venues' own sites are in, so
         # duplicates keep the same version every day.
         (later.append if turn(result, config) else finish)(result)
-    for result in sorted(later, key=lambda r: turn(r, config)):
-        finish(result)
     order = list(config["sources"])
+    for result in sorted(later, key=lambda r: (turn(r, config), order.index(r.name))):
+        finish(result)
     results.sort(key=lambda r: order.index(r.name))
     mail_error = ""
     try:
@@ -169,7 +169,7 @@ def preview(names: list[str]) -> None:
     results = collect(config, datetime.now(timezone.utc))
     events = sorted((e for r in results for e in r.events), key=lambda e: (e.day, str(e.start)))
     for e in events:
-        time = e.start.astimezone(TZ).strftime("%-I:%M%p").lower() if e.timed else "all day"
+        time = e.start.astimezone(TZ).strftime("%-I:%M%p").lower() if e.timed else "all day" if e.end else "no time"
         star = "*" if e.favorite else " "
         print(f"{e.day:%a %b %d %Y}  {time:>8} {star} {e.category:<8} {e.title[:60]:<60}  {e.venue.split(',')[0]}")
     print("\n" + summarise(results))

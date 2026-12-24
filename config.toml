@@ -21,6 +21,7 @@ exclude = ["parking", "suite rental", "gift card", "vip upgrade", "private event
 [places]
 "TD Garden" = { lat = 42.36621, lon = -71.06213 }
 "Citizens Opera House" = { lat = 42.35381, lon = -71.06233 }
+"Scullers Jazz Club" = { lat = 42.35988, lon = -71.11835 }
 "Fenway Park" = { lat = 42.34665, lon = -71.09724 }
 "Gillette Stadium" = { lat = 42.09093, lon = -71.26436 }
 "Wang Theatre" = { lat = 42.35047, lon = -71.06489 }
@@ -168,6 +169,9 @@ category = "community"
 # classify       true = pick a category per event using the keywords above
 # exclude        extra title words to drop, for this source only
 # backup         true = when another venue source lists the same event, keep that one
+# show_unknown_times  true = list its events that have no start time, as "Check time"
+# partial        true = it misses shows that are still on, so one it stops listing
+#                stays for two weeks before it counts as gone
 # allow_empty    true = zero events is normal (off-season), so don't alert
 
 [sources.red-sox]
@@ -705,15 +709,79 @@ city = "Boston"
 category = "music"
 classify = true
 
-[sources.house-of-blues]
-type = "ticketmaster"
-venue_names = ["Citizens House of Blues Boston", "House of Blues Boston"]
+# These venues have no listing we can read (Ticketmaster needs a key we can't get; City
+# Winery's site asks robots to stay out; Scullers' has no times), so these are the shows
+# Google knows of: perhaps half. Its times are often wrong, so the site says "Check time".
+# Each is looked up once a week, with one SerpApi search per entry in `searches`.
+[sources.mgm-music-hall]
+type = "google_events"
+searches = ["MGM Music Hall at Fenway tickets", "MGM Music Hall at Fenway"]
+hall = "MGM Music Hall"
+location = "Boston, Massachusetts, United States"
+venue = "MGM Music Hall at Fenway, 2 Lansdowne St, Boston, MA"
+url = "https://crossroadspresents.com/pages/mgm-fenway-music-hall"
+show_unknown_times = true
+partial = true
 category = "music"
 classify = true
 
-[sources.mgm-music-hall]
-type = "ticketmaster"
-venue_names = ["MGM Music Hall at Fenway"]
+[sources.house-of-blues]
+type = "google_events"
+searches = ["House of Blues Boston tickets", "House of Blues Boston"]
+hall = "House of Blues"
+location = "Boston, Massachusetts, United States"
+venue = "House of Blues, 15 Lansdowne St, Boston, MA"
+url = "https://www.houseofblues.com/boston"
+show_unknown_times = true
+partial = true
+category = "music"
+classify = true
+
+[sources.paradise-rock-club]
+type = "google_events"
+searches = ["Paradise Rock Club tickets", "Paradise Rock Club"]
+hall = "Paradise Rock Club"
+location = "Boston, Massachusetts, United States"
+venue = "Paradise Rock Club, 967 Commonwealth Ave, Boston, MA"
+url = "https://crossroadspresents.com/pages/paradise-rock-club"
+show_unknown_times = true
+partial = true
+category = "music"
+classify = true
+
+[sources.brighton-music-hall]
+type = "google_events"
+searches = ["Brighton Music Hall tickets", "Brighton Music Hall"]
+hall = "Brighton Music Hall"
+location = "Boston, Massachusetts, United States"
+venue = "Brighton Music Hall, 158 Brighton Ave, Boston, MA"
+url = "https://crossroadspresents.com/pages/brighton-music-hall"
+show_unknown_times = true
+partial = true
+category = "music"
+classify = true
+
+[sources.city-winery]
+type = "google_events"
+searches = ["City Winery Boston tickets", "City Winery Boston"]
+hall = "City Winery"
+location = "Boston, Massachusetts, United States"
+venue = "City Winery, 80 Beverly St, Boston, MA"
+url = "https://citywinery.com/pages/locations/boston"
+show_unknown_times = true
+partial = true
+category = "music"
+classify = true
+
+[sources.scullers]
+type = "google_events"
+searches = ["Scullers Jazz Club tickets", "Scullers Jazz Club"]
+hall = "Scullers Jazz Club"
+location = "Boston, Massachusetts, United States"
+venue = "Scullers Jazz Club, 400 Soldiers Field Rd, Boston, MA"
+url = "https://scullersjazz.com/calendar/"
+show_unknown_times = true
+partial = true
 category = "music"
 classify = true
 

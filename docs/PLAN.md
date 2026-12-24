@@ -204,6 +204,8 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-24 | AMC Assembly Row's showtimes, every film, come from Google's results through SerpApi, with my own key (free: 250 searches a month, and a sync uses one or two). `http.py` skips robots.txt for that one API address | Asked for, as an exception to respecting site rules: AMC blocks automated visits, and its own API needs a vendor key. No prices or ticket links, only the next 7 days; the format (IMAX, Dolby) is in the details |
 | 2026-12-24 | Of the Mugar Omni Theater's films, only the ticket site's "Omni Hollywood" category is listed | Asked for: no regular showings of educational films |
 | 2026-12-24 | Kendall Square Cinema's showtimes come from Google through SerpApi, like AMC's. A sync now uses two to four searches | Landmark's terms rule out automated reading of its site |
+| 2026-12-24 | MGM Music Hall, House of Blues, Paradise, Brighton Music Hall, City Winery and Scullers come from Google's events through SerpApi, with dates but no times ("Check time"), linking to the venue's page. Each is looked up once a week, two searches each. A show missing from the results stays two weeks before it counts as gone | Asked for. No Ticketmaster key available; City Winery's own site keeps robots out, so this is the same exception as AMC. At MGM, Google had about half the shows and its times were often wrong. Weekly keeps all of it within 250 free searches a month |
+| 2026-12-24 | Not added that way: Orpheum and Roadrunner (few dates), Royale and Symphony Hall (mixed or repeated results), Celtics and Gillette (other events mixed in) | One test search each |
 
 ## Open questions
 
@@ -310,7 +312,5 @@ if their websites change. Regular nights can always be added by hand.
 |---|---|
 | Gardner Museum | Its site refuses automated requests (403) |
 | Some Emerson Colonial shows | Those it doesn't post on BosTix; its own site's terms (ATG Tickets) ban robots. Add them by hand |
-| Scullers Jazz Club | Its site gives no start times, and TicketWeb refuses automated requests |
 | Trina's Starlite Lounge, Parlor Sports | No website |
 | Tall Order | No calendar on its site; events are on Instagram |
-| Paradise Rock Club, Brighton Music Hall | Only through Ticketmaster, which needs a key (still on the reminders list) |
