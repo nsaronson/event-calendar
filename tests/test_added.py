@@ -58,8 +58,17 @@ class CheckTest(unittest.TestCase):
                 added.check_address(url)
 
 
+def fake_census(url):
+    """The Census address lookup, finding every address in Somerville."""
+    return {"result": {"addressMatches": [{"coordinates": {"x": -71.1, "y": 42.39}, "matchedAddress": "1 MAIN ST"}],
+                       "geographies": {"County Subdivisions": [{"NAME": "Somerville city"}]}}}
+
+
 class WebSourcesTest(unittest.TestCase):
     def setUp(self):
+        census = patch("social_calendar.geo.fetch_json", fake_census)
+        census.start()
+        self.addCleanup(census.stop)
         self.dir = tempfile.TemporaryDirectory()
         self.flags = LocalFlags(Path(self.dir.name) / "f.json")
         self.events = LocalStore(Path(self.dir.name) / "e.json")
