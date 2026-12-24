@@ -2294,7 +2294,26 @@ for (const sheet of [$("detail")]) {
 }
 $("detail").addEventListener("close", () => { state.detail = null; document.body.append($("toast")); });
 
-// Account menu, and the Sign in panel shown instead of it to visitors
+// Light or dark. Light until you pick; the script in the page's head applies it
+// before anything is drawn. The map redraws itself on "themechange".
+const isDark = () => document.documentElement.dataset.theme === "dark";
+function setTheme(dark) {
+  if (dark) document.documentElement.dataset.theme = "dark";
+  else delete document.documentElement.dataset.theme;
+  $("themeButton").setAttribute("aria-pressed", String(dark));
+  $("themeButton").title = `Switch to ${dark ? "light" : "dark"} mode`;
+  for (const word of document.querySelectorAll(".theme-word")) word.textContent = dark ? "Light mode" : "Dark mode";
+  document.dispatchEvent(new Event("themechange"));
+}
+setTheme(isDark());
+$("themeButton").onclick = $("themeMenu").onclick = $("themePhone").onclick = () => {
+  setTheme(!isDark());
+  try { localStorage.setItem("theme", isDark() ? "dark" : "light"); } catch { /* not remembered */ }
+};
+window.addEventListener("storage", (event) => { if (event.key === "theme") setTheme(event.newValue === "dark"); }); // changed in another tab
+
+// Account menu, and the Sign in panel shown instead of it to visitors (on phones,
+// under a gear, with How this works and the light/dark switch)
 for (const menu of [$("accountMenu"), $("signin")]) {
   const toggle = menu.querySelector(".menu-toggle"), list = menu.querySelector(".menu-list");
   const setOpen = (open) => { list.hidden = !open; toggle.setAttribute("aria-expanded", String(open)); };
@@ -3677,7 +3696,7 @@ function showWelcome() {
   $("welcome").scrollTop = 0; // on a small phone, start at the top of the note
 }
 $("welcomeSuggest").onclick = async () => { $("welcome").close(); await setTab("suggest"); window.scrollTo(0, 0); };
-$("howItWorks").onclick = $("howMenu").onclick = showWelcome;
+$("howItWorks").onclick = $("howMenu").onclick = $("howPhone").onclick = showWelcome;
 $("welcomeAll").onclick = () => $("welcome").close();
 $("welcomeTonight").onclick = async () => {
   $("welcome").close();
