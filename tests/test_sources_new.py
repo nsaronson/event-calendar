@@ -493,6 +493,55 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual((found[0].title, found[0].end), ("Board Games 'n' Snacks", datetime(2027, 1, 23, 16, 15, tzinfo=TZ)))
         self.assertEqual(found[3].venue.split(",")[0], "Somerville West Branch Library")
 
+
+class GoogleShowtimesTest(unittest.TestCase):
+    SOURCE = main.load_config()["sources"]["amc-assembly-row"]
+    WINDOW = Window(datetime(2026, 12, 30, 12, tzinfo=timezone.utc), 270)
+
+    def data(self, **changes):
+        def film(name, *showing):
+            return {"name": name, "showing": [{"time": times, "type": kind} for kind, times in showing]}
+        return {"knowledge_graph": {"title": "AMC Assembly Row 12"}, "showtimes": [
+            {"day": "Today", "movies": [film("Dune: Part Three", ("Standard", ["7:00pm", "12:15am"]), ("IMAX", ["7:00pm"]))]},
+            {"day": "Tomorrow", "movies": [film("Werwulf", ("Dolby Cinema", ["9:30am"]))]},
+            {"day": "Fri", "date": "Jan 1", "movies": [film("Werwulf", ("Standard", ["12:00pm"]))]}], **changes}
+
+    def collect(self, *replies):
+        asked = []
+        def reply(url, **_):
+            asked.append(url)
+            return replies[len(asked) - 1]
+        with patch.dict("os.environ", {"SERPAPI_API_KEY": "k"}), patch.object(sources, "fetch_json", reply):
+            return sources.google_showtimes("amc", self.SOURCE, self.WINDOW), asked
+
+    def test_times_and_formats(self):
+        found, asked = self.collect(self.data())
+        self.assertEqual(len(asked), 1)
+        self.assertEqual([(e.title, e.start, e.details) for e in found], [
+            ("Dune: Part Three", datetime(2026, 12, 30, 19, tzinfo=TZ), "Standard · IMAX"),
+            ("Dune: Part Three", datetime(2026, 12, 31, 0, 15, tzinfo=TZ), "Standard"),
+            ("Werwulf", datetime(2026, 12, 31, 9, 30, tzinfo=TZ), "Dolby Cinema"),
+            ("Werwulf", datetime(2027, 1, 1, 12, tzinfo=TZ), "Standard")])
+        self.assertEqual(len({e.key for e in found}), 4)
+
+    def test_asks_again_then_fails(self):
+        found, asked = self.collect(self.data(showtimes=[]), self.data())
+        self.assertEqual((len(found), len(asked)), (4, 2))
+        elsewhere = self.data(knowledge_graph={"title": "AMC Boston Common 19"})
+        with self.assertRaises(ValueError):  # a failure, so saved showings stay
+            self.collect(elsewhere, {"error": "Google hasn't returned any results for this query."})
+
+    def test_needs_a_key(self):
+        with patch.dict("os.environ", {"SERPAPI_API_KEY": ""}), self.assertRaises(sources.Skip):
+            sources.google_showtimes("amc", self.SOURCE, self.WINDOW)
+
+    def test_only_the_api_address_skips_robots(self):
+        with patch.object(http, "robots_rules", return_value=[(False, "/")]):
+            self.assertTrue(http.allowed("https://serpapi.com/search.json?q=x"))
+            self.assertFalse(http.allowed("https://serpapi.com/searches/x"))
+            self.assertFalse(http.allowed("https://example.com/search.json"))
+
+
 if __name__ == "__main__":
     unittest.main()
 

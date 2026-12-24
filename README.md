@@ -246,6 +246,12 @@ and add it to the Google client's JavaScript origins.
 5. Click the Amazon SES verification link emailed to each address, or change
    emails can't be sent.
 
+## AMC Assembly Row
+Its showtimes for the next 7 days are the ones Google shows, through
+[SerpApi](https://serpapi.com) with your own key, saved in `.secrets/keys.json`:
+`{"serpapi": "YOUR_KEY"}`. The free plan's 250 searches a month are plenty: each
+sync uses one or two. Without a key it's skipped.
+
 ## Ticketmaster sources
 Celtics, Orpheum, House of Blues, MGM Music Hall and Gillette concerts need
 your own key from developer.ticketmaster.com (*My Apps*, "Consumer Key"),
