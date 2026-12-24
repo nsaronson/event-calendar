@@ -89,6 +89,9 @@ class LocalFlags:
     def for_user(self, user: str) -> dict[str, dict]:
         return self._all().get(user, {})
 
+    def one(self, user: str, event_id: str) -> dict | None:
+        return self.for_user(user).get(event_id)
+
     def everyone(self) -> dict[str, dict[str, dict]]:
         return self._all()
 
@@ -128,6 +131,12 @@ class DynamoFlags:
                 break
             query["ExclusiveStartKey"] = page["LastEvaluatedKey"]
         return {i["event_id"]: {k: v for k, v in i.items() if k not in KEYS} for i in items}
+
+    def one(self, user: str, event_id: str) -> dict | None:
+        from boto3.dynamodb.conditions import Key
+
+        found = self.table.query(KeyConditionExpression=Key("user").eq(user) & Key("event_id").eq(event_id))["Items"]
+        return {k: v for k, v in found[0].items() if k not in KEYS} if found else None
 
     def everyone(self) -> dict[str, dict[str, dict]]:
         """Every user's flags. The table is small: a few people, a few hundred marks."""

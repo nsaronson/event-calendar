@@ -6,10 +6,11 @@
 # Safe to rerun. Pushing to main publishes changes to the code and the site by
 # itself (scripts/release.sh, on GitHub); this is for changes to template.yaml
 # or .secrets/, and for setting up.
+# Anyone can sign in; SIGNIN_EMAILS is who can also get emails about changes.
 set -eu
 cd "$(dirname "$0")/.."
 : "${ALERT_EMAIL:?Set ALERT_EMAIL to the address that should get failure alerts}"
-: "${SIGNIN_EMAILS:?Set SIGNIN_EMAILS to the Google account(s) allowed to sign in}"
+: "${SIGNIN_EMAILS:?Set SIGNIN_EMAILS to the Google account(s) that can get change emails}"
 export AWS_REGION="${AWS_REGION:-us-east-1}" AWS_DEFAULT_REGION="${AWS_REGION:-us-east-1}"
 export SAM_CLI_TELEMETRY=0
 # The site's domain, which must be in this account's Route 53. DOMAIN= for none.

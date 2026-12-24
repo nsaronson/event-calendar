@@ -3,11 +3,11 @@
 Every morning at 6:00 (Boston time) this collects events from the venues and
 teams in `config.toml` into a DynamoDB table. A small website lets you browse
 them: Tonight, This weekend, Upcoming, New, Starred and Been to views, plus
-search, category filters, distance from your home address, and star, hide and
-going. Repeating events (weekly trivia, multi-night runs) are spotted
+search, category filters, distance from your home address, star, hide and
+going, and lists of picks to share. Repeating events (weekly trivia, multi-night runs) are spotted
 automatically, and you can hide one date, a whole series, or a venue. Each event has
-"Add to Google Calendar" and `.ics` buttons. You sign in with your Google
-account; only the accounts you list can get in.
+"Add to Google Calendar" and `.ics` buttons. Anyone can sign in with a
+Google account, and make lists of events to share.
 
 Progress and next steps: `docs/PROGRESS.md`. Plans and decisions: `docs/PLAN.md`.
 
@@ -31,9 +31,20 @@ Edit `config.toml`, then:
 ## Who sees what
 Anyone can browse the events (All and Venues, with search and filters). Stars,
 Going, Saved, hidden things, distance and Profile need a
-sign-in, and only the accounts in `SIGNIN_EMAILS` can sign in. Visitors get a separate
+sign-in. Visitors get a separate
 list (`/api/public/events`) that never reads personal data; CloudFront keeps a copy
-for 10 minutes, so they can be that far behind a sync.
+for 10 minutes, so they can be that far behind a sync. A published list
+(`/api/public/lists/<id>`) is the one other thing visitors can read. Lists are kept apart
+from stars and hides, and the owner's email is never sent out.
+
+**Anyone with a Google account can sign in**, once the Google project is published (see
+"Deploying to AWS"). They get their own stars, favorites and lists. The Dashboard stays with
+`ALERT_EMAIL`. Change emails go only to the accounts in `SIGNIN_EMAILS`, since Amazon SES
+sends only to addresses it has verified; nobody else sees that setting.
+
+**Published lists** are on the Dashboard under Lists, with who made each. Take down removes one from
+view and stops it being published again until you choose Allow again. Readers can use "Report this
+list", which arrives in the Dashboard with the other notes. A person can have 20 lists.
 
 ## What the site does for you
 - **Opens on Upcoming, the next 14 days.** The row at the top of All is the one place to
@@ -79,6 +90,12 @@ for 10 minutes, so they can be that far behind a sync.
   `config.toml` until you use "Undo my edits".
 - **Hiding** an event, a series or a venue takes it out of every list and the map;
   a message offers Undo for a few seconds.
+- **Lists of picks** (account menu → My lists, or Make a list at the foot of the page): put events of any kind on a list, say why each is worth
+  going to, order them, and publish it as a link anyone can open without signing in.
+  A pick is a show, so its times stay current; it can be narrowed to some dates. Picks with
+  no dates left move to Been and gone. "Add to list" is also in an event's details, and "Copy as text" gives
+  a version to paste into a message. Drafts are private, and each person sees only their own lists.
+  Published changes reach visitors within about a minute.
 - **Repeating events**: a "Next date | Every date" switch above the list (All
   tab). Each repeating event's `↻ +N` button opens just that one.
 - **Event details**: tap an event for Going, Star, Add to calendar, Directions,
@@ -193,10 +210,10 @@ so; run `deploy.sh`, and that publishes everything.
    Confirm the alert subscription email AWS sends you.
 2. **Google sign-in** (about two minutes). At console.cloud.google.com:
    - Create a project (or reuse one).
-   - Under *Google Auth Platform*, set it up as External. Leave it in
-     **Testing** and add your Google account under *Audience* > *Test users*;
-     then only those accounts can sign in at all. (Sign-in only asks for name
-     and email, so the 7-day expiry and verification don't apply.)
+   - Under *Google Auth Platform*, set it up as External. While it's in
+     **Testing**, only the accounts under *Audience* > *Test users* can sign in.
+     To let anyone in, choose *Audience* > **Publish app**. Sign-in only asks for
+     name and email, which aren't sensitive scopes.
    - Under *Clients*, create a **Web application** client. In *Authorized
      JavaScript origins*, add the site address from step 1, plus
      `http://localhost` and `http://localhost:8000` for local testing. No
