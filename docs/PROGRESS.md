@@ -22,7 +22,7 @@ and deploy it is in `README.md`.
   - Music: Sinclair, Passim, Lizard Lounge, Middle East, Lilypad, Cantab, the Jungle,
     Big Night Live, Fenway concerts, Aeronaut (Eventbrite and its own calendar), Lamplighter, the Druid, Global Arts Live,
     Handel and Haydn
-  - Theater: Boch Center, Broadway In Boston, Boston Ballet, Huntington, A.R.T.,
+  - Theater: Boch Center, Broadway In Boston, Boston Ballet, Huntington, Emerson Colonial (BosTix), A.R.T.,
     Lyric Stage, the Rockwell
   - Film: Brattle, Coolidge, Harvard Film Archive, Capitol Theatre (Arlington), Somerville
     Theatre (also concerts and stage shows)
@@ -77,9 +77,9 @@ and deploy it is in `README.md`.
 
 ## Known gaps
 
-- Broadway In Boston, Boston Ballet and the Huntington have date ranges only, no
-  showtimes.
-- Can't be read automatically: City Winery, Emerson Colonial,
+- A Huntington run whose dates differ between its site and BosTix shows as a date range, with no
+  showtimes. The Emerson Colonial has only the shows posted on BosTix.
+- Can't be read automatically: City Winery,
   Symphony Hall, Royale, Scullers and Porter Square Books.
   (Handel and Haydn covers part of Symphony Hall.) Each is saved as a reminder (`./run.sh reminders --live`).
 - A venue that changes its name completely has to be favorited or hidden again.

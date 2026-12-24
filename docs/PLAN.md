@@ -198,6 +198,9 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-24 | The Time filter is one bar with two handles, 8 AM to midnight by the half hour, instead of preset windows. Notches every two hours, named every four. A handle at its end means no limit | Asked for |
 | 2026-12-24 | A film at several theaters on a day is one row, with a line per theater: its times, then the theater. Titles match without the year or format ("The Debut (2026)", "in 70mm"); the format moves beside the theater. Only on dates within two weeks, where every date is shown | Asked for. The theaters share most new releases. Starring one asks which showing; hiding one hides it at all of them |
 | 2026-12-24 | Filters choose which rows and times the list shows; a row's details always have every time that day, at every theater. The Time menu has its own Clear | Asked for |
+| 2026-12-24 | Emerson Colonial added from BosTix, ArtsBoston's calendar, where the theater posts its own shows; Broadway In Boston's shows there come from its site | The Colonial's own site (ATG Tickets) answers now, but its terms ban robots. BosTix's robots.txt allows these pages and no terms against it were found. It has most shows, not all. Fore.events not used: it copies other sites, and its terms bar copying |
+| 2026-12-24 | Broadway, ballet and the Huntington have one entry per performance, replacing one block per run; a run stays a block when its times aren't known | The site now folds repeats, so a run is still one row, and the Time filter needs times. The opening performance keeps the run's id, so stars stay |
+| 2026-12-24 | The Huntington's times come from its BosTix listings; its own page still decides the dates | Its site keeps times under /admin/ (robots.txt). When the dates disagree, the run stays one block. Weekday-morning school matinees are left out |
 
 ## Open questions
 
@@ -302,7 +305,8 @@ if their websites change. Regular nights can always be added by hand.
 
 | Place | Why |
 |---|---|
-| Gardner Museum, Emerson Colonial Theatre | Their sites refuse automated requests (403) |
+| Gardner Museum | Its site refuses automated requests (403) |
+| Some Emerson Colonial shows | Those it doesn't post on BosTix; its own site's terms (ATG Tickets) ban robots. Add them by hand |
 | Scullers Jazz Club | Its site gives no start times, and TicketWeb refuses automated requests |
 | Trina's Starlite Lounge, Parlor Sports | No website |
 | Tall Order | No calendar on its site; events are on Instagram |

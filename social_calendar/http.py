@@ -23,7 +23,7 @@ USER_AGENT = "Mozilla/5.0 (compatible; social-calendar/1.0; personal event calen
 # Some servers hang up on anything starting "Mozilla/5.0 (compatible", but welcome
 # a tool that just gives its name. Same tool, same facts, for these hosts only.
 PLAIN_AGENT = "social-calendar/1.0 (personal event calendar; one request at a time)"
-PLAIN_HOSTS = {"www.somervilletheatre.com", "www.capitoltheatreusa.com", "www.crystalballroomboston.com"}
+PLAIN_HOSTS = {"www.somervilletheatre.com", "www.capitoltheatreusa.com", "www.crystalballroomboston.com", "bostix.org"}
 ROBOTS_NAME = "social-calendar"
 RETRY = {429, 500, 502, 503, 504}
 MIN_GAP = 0.5  # seconds between requests to one host, unless robots.txt asks for more

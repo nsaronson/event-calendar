@@ -25,6 +25,7 @@ exclude = ["parking", "suite rental", "gift card", "vip upgrade", "private event
 "Gillette Stadium" = { lat = 42.09093, lon = -71.26436 }
 "Wang Theatre" = { lat = 42.35047, lon = -71.06489 }
 "Shubert Theatre" = { lat = 42.34987, lon = -71.06491 }
+"Emerson Colonial Theatre" = { lat = 42.35226, lon = -71.06530 }
 "Emerson Cutler Majestic Theatre" = { lat = 42.35204, lon = -71.06405 }
 # Fixed so the same film at the same time in both is never taken for one showing.
 "Somerville Theatre" = { lat = 42.39669, lon = -71.12245 }
@@ -226,8 +227,19 @@ allow_empty = true
 # The Opera House, via the two companies that perform there.
 [sources.broadway-in-boston]
 type = "broadway_in_boston"
-theaters = ["Citizens Opera House"]   # add "Emerson Colonial Theatre" etc. for more
+theaters = ["Citizens Opera House", "Emerson Colonial Theatre"]   # its season is in both
 category = "theater"
+
+# The Colonial's own site (ATG Tickets) bars automated reading in its terms, so this
+# is what the theater posts on BosTix, ArtsBoston's calendar: most shows, not all.
+[sources.emerson-colonial]
+type = "bostix"
+page = "https://bostix.org/venue/citi-emerson-colonial-theatre/"
+site = "https://us.atgtickets.com/venues/emerson-colonial-theatre/"   # not read; so Add a web page knows it's covered
+venue = "Emerson Colonial Theatre, 106 Boylston St, Boston, MA"
+category = "theater"
+classify = true
+backup = true                         # Broadway In Boston's shows keep that entry
 
 # ------------------------------------------- Clubs and theaters, own websites
 [sources.sinclair]
@@ -432,7 +444,8 @@ classify = true
 exclude = ["parking"]
 
 [sources.huntington]
-type = "huntington"           # productions as date runs; performance times aren't public to tools
+type = "huntington"           # productions from its own page...
+bostix = "https://bostix.org/organization/huntington-theatre-company/"   # ...and times from its BosTix listings
 category = "theater"
 
 [sources.boston-ballet]
