@@ -1285,6 +1285,10 @@ function buildCategories() {
 
 // Everything except which tab you're on.
 function passesFilters(e, { history = false, anyCategory = false, anyArea = false, anyDate = false, evenHidden = false } = {}) {
+  // First, as it's quickest: search.js works out what matches once per search.
+  // One venue is exactly that venue; its name is in the search box.
+  const found = state.venue ? null : searchEvents(history ? state.history : state.events, state.search);
+  if (state.venue ? nameKey(venueName(e)) !== nameKey(state.venue) : found && !found.events.has(e)) return false;
   const now = Date.now();
   if (!history) {
     if (!evenHidden && isHidden(e) && !state.showHidden) return false;
@@ -1294,12 +1298,6 @@ function passesFilters(e, { history = false, anyCategory = false, anyArea = fals
   if (!anyCategory && (state.categories.size ? !state.categories.has(e.category) : state.notCategories.has(e.category))) return false;
   if (state.maxMiles && !(distance(e) <= state.maxMiles)) return false;
   if (!anyArea && !areaMatches(e)) return false;
-  if (state.venue) return nameKey(venueName(e)) === nameKey(state.venue); // its name is in the search box
-  const words = state.search.toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length) {
-    const text = `${e.title} ${e.venue} ${areaText(e)} ${e.category_name} ${e.about || ""} ${e.details || ""}`.toLowerCase();
-    if (!words.every((w) => text.includes(w))) return false;
-  }
   return true;
 }
 
@@ -2002,6 +2000,7 @@ function tagPicker(e) {
         x.category_name = categoryName(x.category);
         x.auto_category = select.value ? automatic : null;
       }
+      forgetSearch(state.events);
       state.detail.tagged = shown.length > 1 ? `Saved for ${shown.length === 2 ? "both" : `all ${shown.length}`} dates` : "Saved";
       render();
     } catch (error) { state.detail.tagged = error.message; }
@@ -2142,6 +2141,36 @@ function missNote() {
   return others ? note(`Nothing ${dateWords()}, but ${countText(others, "event")} on other dates.`, "Show all dates", () => setRange("")) : null;
 }
 
+function clearSearch() {
+  Object.assign(state, { search: "", venue: "" });
+  filtersChanged();
+  $("search").focus({ preventScroll: true });
+}
+
+// Nothing on any date: what's in the way, and the way out.
+function nothingNote() {
+  const { search, venue } = state;
+  const found = venue ? state.events.filter((e) => nameKey(venueName(e)) === nameKey(venue)) : searchEvents(state.events, search) && [...searchEvents(state.events, search).events];
+  const what = venue ? `at ${venue}` : `that matches “${search.trim()}”`;
+  const again = (more) => { Object.assign(state, startFilters(state.tab), { search, venue }, more); filtersChanged(); };
+  if (!found) return note("Nothing matches these filters on any date.", "Clear filters", clearFilters);
+  if (!found.length) {
+    return venue ? note(`Nothing is listed ${what} right now.`, "See all venues", () => { state.prefs = "venues"; setTab("venues"); window.scrollTo(0, 0); })
+      : note(`Nothing matches “${search.trim()}” on any date.`, "Clear search", clearSearch);
+  }
+  if (!state.showHidden && found.every(isHidden)) return note(`Everything ${what} is hidden.`, "Show it anyway", () => again({ date: "", showHidden: true }));
+  if (!Object.values(filterValues()).some(Boolean)) return note(`Nothing ${what} is still to come.`, "Clear search", clearSearch);
+  return note(`Nothing ${what} fits these filters, on any date.`, "Clear the filters, keep the search", () => again(venue ? { date: "" } : {}));
+}
+
+// "Showing results for karaoke", under the count, when what was typed is misspelled.
+function showSpelling() {
+  const lists = state.tab === "all" ? [state.events] : state.tab === "mine" ? [state.events, state.history] : [];
+  const instead = !state.venue && lists.map((events) => searchEvents(events, state.search)?.instead).find(Boolean);
+  $("searchNote").hidden = !instead;
+  $("searchNote").textContent = instead ? `Showing results for ${instead}` : "";
+}
+
 // The All tab. Near dates: each day's groups start with their top rows. Later: one-off
 // shows first, then runs, with weekly events left out until asked for.
 function allContent(shown) {
@@ -2222,6 +2251,7 @@ function render() {
   $("list").hidden = suggesting || listing;
   $("prefs").hidden = !prefs;
   $("hiddenShown").hidden = !state.showHidden || prefs;
+  showSpelling();
   const list = $("list");
   if (suggesting) {
     $("count").textContent = "";
@@ -2259,13 +2289,10 @@ function render() {
   let content = [];
   if (state.tab === "all") {
     content = allContent(shown);
-    if (state.venue && !state.events.some((e) => nameKey(venueName(e)) === nameKey(state.venue))) {
-      content = [note(`Nothing is listed at ${state.venue} right now.`, "See all venues", () => { state.prefs = "venues"; setTab("venues"); window.scrollTo(0, 0); })];
-    }
+    if (!shown.length && !content.length && state.events.length) content = [nothingNote()];
     const passed = passedNote();
     if (passed) content.unshift(passed);
-    const anyLeft = content.length > 0;
-    setStatus(shown.length || anyLeft || !state.events.length ? "" : "No events match. Try removing a filter.");
+    setStatus("");
   } else if (state.tab === "foryou") {
     suggest();
     const fresh = shown.filter(isNew);
@@ -2289,6 +2316,9 @@ function render() {
     state.mineShowsPast = true;
     content.push(block("Been to", "Events you marked Going show up here afterwards.", past, { reverse: true, cards: true }));
     state.mineShowsPast = false;
+    if (state.search.trim() && ![going, starred, favs, past].some((items) => items.length)) {
+      content = [note(`Nothing you've saved matches “${state.search.trim()}”.`, "Clear search", clearSearch)];
+    }
     setStatus("");
   }
   list.replaceChildren(...content);
@@ -2525,6 +2555,7 @@ for (const menu of [$("accountMenu"), $("signin")]) {
 }
 
 // A new search looks at what isn't hidden, even after opening something hidden.
+$("search").onfocus = () => searchIndex(state.events); // ready before the first letter
 $("search").oninput = (event) => { Object.assign(state, { search: event.target.value, venue: "", showHidden: false }); render(); };
 
 // ---------------------------------------------------------- suggestions
@@ -2766,13 +2797,12 @@ function venueGroup(heading, tag, color, parts, category) {
 // Upcoming events at the venues the search leaves. Hidden venues are in the
 // Hidden section instead.
 function venueEvents() {
-  const now = Date.now(), words = state.venueSearch.toLowerCase().split(/\s+/).filter(Boolean);
+  const now = Date.now(), matches = textSearch(state.venueSearch);
   return state.events.filter((e) => {
     const name = venueName(e);
     if (!e.all_day && new Date(e.start).getTime() < now - 30 * 60e3) return false;
     if (state.hiddenVenues.has(name)) return false;
-    const text = `${name} ${areaText(e)}`.toLowerCase();
-    return words.every((w) => text.includes(w));
+    return matches(`${name} ${areaText(e)}`);
   });
 }
 const inVenueArea = (e) => {
@@ -2989,8 +3019,7 @@ function favOnlyBox() {
 }
 
 function hiddenLists() {
-  const words = state.hiddenSearch.toLowerCase().split(/\s+/).filter(Boolean), finding = words.length > 0;
-  const match = (text) => words.every((w) => text.toLowerCase().includes(w));
+  const match = textSearch(state.hiddenSearch), finding = state.hiddenSearch.trim() !== "";
   const items = state.events.filter((e) => state.flags[e.id]?.hide && !isKept(e) && match(`${e.title} ${venueName(e)} ${areaText(e)} ${e.category_name}`))
     .sort((a, b) => a.start.localeCompare(b.start));
   const rows = (kind, names) => nameRows(kind, names, "Unhide", toggleHidden).filter((x) => match(`${x.name} ${x.facts} ${x.tags.map(categoryName).join(" ")}`));

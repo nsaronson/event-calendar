@@ -55,6 +55,13 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
   anything you've starred, favorited or are going to always show. Later puts one-off shows first
   and leaves weekly events out until you ask. A search that finds nothing in these dates
   says how many matches there are on others.
+- **Search** (`site/search.js`) goes by word: each word typed must begin a word in the title,
+  venue, neighborhood, city, category or details, in any order. Capitals, accents, punctuation
+  and hyphens don't matter. Everyday words find a kind of event too ("stand-up" finds comedy,
+  "free" what costs nothing; the list is `SEARCH_KINDS`, at the top of that file). A word found nowhere is
+  taken for a misspelling, and the page says "Showing results for karaoke". Street addresses
+  count only if nothing else matches or the search looks like one ("harvard st", "328 broadway").
+  Descriptions count least: by whole word, and not for the name of a kind of event.
 - **Map** (All → Map): the events your filters leave, one marker per place, with the
   places listed beside it. It follows the same dates. The background
   comes from [OpenFreeMap](https://openfreemap.org) (free, no key, OpenStreetMap data) and
