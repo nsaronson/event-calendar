@@ -52,7 +52,7 @@ def messages(changes: list[dict], everyone: dict) -> dict[str, list[str]]:
 def send_all(changes: list[dict], flags, ses=None) -> int:
     if not changes:
         return 0
-    found = messages(changes, flags.everyone())
+    found, failed = messages(changes, flags.everyone()), []
     sender, site = os.environ.get("NOTIFY_FROM"), os.environ.get("SITE_URL", "")
     for user, items in found.items():
         subject = f"Go Do Something: {len(items)} change{'s' if len(items) != 1 else ''} to your plans"
@@ -66,6 +66,13 @@ def send_all(changes: list[dict], flags, ses=None) -> int:
             import boto3
 
             ses = boto3.client("ses")
-        ses.send_email(Source=sender, Destination={"ToAddresses": [user]},
-                       Message={"Subject": {"Data": subject}, "Body": {"Text": {"Data": body}}})
-    return len(found)
+        try:
+            ses.send_email(Source=sender, Destination={"ToAddresses": [user]},
+                           Message={"Subject": {"Data": subject}, "Body": {"Text": {"Data": body}}})
+        except Exception as error:  # one address that can't be reached mustn't stop the rest
+            failed.append(error)
+    if failed and len(failed) == len(found):
+        raise failed[0]
+    if failed:
+        print(f"change emails that couldn't be sent: {len(failed)} ({type(failed[0]).__name__})")
+    return len(found) - len(failed)

@@ -1,8 +1,10 @@
-"""Lists of picks that someone signed in puts together and sends out as a link.
+"""Lists of picks that anyone signed in can put together and send out as a link.
 
-Each is one item in the flags table under "_lists", apart from anyone's stars
-and hides, so showing a list to visitors never reads personal data. The
-owner's email is kept on it but never sent out.
+Each is one item in the flags table under "_lists:<email>", apart from that
+person's stars and hides, so showing a list to visitors never reads those. The
+published ones also have a short entry under "_published", which says whose
+each is and lets the site's owner see them all and take one down. The email is
+never sent to visitors.
 
 A pick is a show (a title at a venue), not one date. It may be narrowed to some
 dates ("only"), and keeps its own copy of the show's details, so an old list
@@ -16,14 +18,19 @@ from datetime import datetime
 
 from .flags import name_key
 
-LISTS = "_lists"
+PUBLISHED = "_published"
 ID = r"[0-9a-f]{12}"
 LIMITS = {"title": 100, "by": 60, "intro": 2000}
-NOTE, PICKS, DATES, EACH = 1000, 60, 60, 50  # well within DynamoDB's 400 KB an item
+NOTE, PICKS, DATES, EACH = 1000, 60, 60, 20  # well within DynamoDB's 400 KB an item
 
 
 class Missing(Exception):
     """No such list, or it's someone else's."""
+
+
+def shelf(user: str) -> str:
+    """Where one person's lists are kept."""
+    return f"_lists:{user}"
 
 
 def venue_name(venue: str) -> str:
@@ -102,6 +109,8 @@ def edited(current: dict, change: dict, events) -> dict:
         found["picks"].sort(key=lambda p: place.get(name_key(p["key"]), len(place)))  # anything unmentioned goes last
     if "public" in change:
         found["public"] = change["public"] is True
+        if found["public"] and found.get("blocked"):
+            raise ValueError("this list was taken down by the site's owner, so it can't be published")
         if found["public"] and not found["picks"]:
             raise ValueError("add something to the list first")
     return found
@@ -114,38 +123,71 @@ def shown(list_id: str, item: dict) -> dict:
 
 def mine(flags, user: str) -> list[dict]:
     """Newest first."""
-    found = [{**shown(key, item), "public": bool(item.get("public")), "created": item["created"]}
-             for key, item in flags.for_user(LISTS).items() if item["owner"] == user]
+    found = [{**shown(key, item), "public": bool(item.get("public")), "blocked": bool(item.get("blocked")), "created": item["created"]}
+             for key, item in flags.for_user(shelf(user)).items()]
     return sorted(found, key=lambda i: i["created"], reverse=True)
 
 
-def public(flags, list_id: str, allowed) -> dict | None:
-    """What anyone with the link sees: nothing for a draft, or once its owner can't sign in."""
-    item = flags.for_user(LISTS).get(list_id)
-    return shown(list_id, item) if item and item.get("public") and allowed(item["owner"]) else None
+def public(flags, list_id: str) -> dict | None:
+    """What anyone with the link sees; nothing for a draft."""
+    entry = flags.one(PUBLISHED, list_id)
+    item = flags.one(shelf(entry["owner"]), list_id) if entry else None
+    return shown(list_id, item) if item and item.get("public") else None
+
+
+def published(flags) -> list[dict]:
+    """Every published or taken-down list, newest first, for the site's owner."""
+    found = [{"id": key, **entry} for key, entry in flags.for_user(PUBLISHED).items()]
+    return sorted(found, key=lambda i: i["at"], reverse=True)
+
+
+def announce(flags, user: str, list_id: str, item: dict, at: str) -> None:
+    """Keep the list's entry under "_published" in line with it."""
+    if item.get("public") or item.get("blocked"):
+        flags.change(PUBLISHED, list_id, lambda now: {"at": at, **(now or {}), "owner": user, "title": item["title"],
+                                                      "by": item.get("by", ""), "blocked": bool(item.get("blocked"))})
+    else:
+        flags.put(PUBLISHED, list_id, None)
 
 
 def create(flags, user: str, by: str, data: dict, events, now: datetime) -> str:
-    if len(mine(flags, user)) >= EACH:
+    if len(flags.for_user(shelf(user))) >= EACH:
         raise ValueError(f"you have {EACH} lists; delete an old one first")
     at = now.isoformat(timespec="seconds")
-    blank = {"owner": user, "by": by, "title": "", "intro": "", "picks": [], "public": False, "created": at, "updated": at}
+    blank = {"by": by, "title": "", "intro": "", "picks": [], "public": False, "created": at, "updated": at}
     item = edited(blank, {k: v for k, v in data.items() if k in ("title", "by", "intro", "add")}, events)
     list_id = secrets.token_hex(6)
-    flags.put(LISTS, list_id, item)
+    flags.put(shelf(user), list_id, item)
     return list_id
 
 
 def change(flags, user: str, list_id: str, data: dict, events, now: datetime) -> None:
+    at = now.isoformat(timespec="seconds")
+
     def edit(current: dict | None) -> dict:
-        if not current or current["owner"] != user:
+        if not current:
             raise Missing
-        return {**edited(current, data, events), "updated": now.isoformat(timespec="seconds")}
-    flags.change(LISTS, list_id, edit)
+        return {**edited(current, data, events), "updated": at}
+    item = flags.change(shelf(user), list_id, edit)
+    if item.get("public") or "public" in data:
+        announce(flags, user, list_id, item, at)
 
 
 def delete(flags, user: str, list_id: str) -> None:
-    def edit(current: dict | None) -> None:
-        if not current or current["owner"] != user:
+    if flags.one(shelf(user), list_id) is None:
+        raise Missing
+    flags.put(shelf(user), list_id, None)
+    flags.put(PUBLISHED, list_id, None)
+
+
+def block(flags, list_id: str, blocked: bool) -> None:
+    """Take a list down. Its maker keeps it as a draft, but can't publish it unless it's unblocked."""
+    entry = flags.one(PUBLISHED, list_id)
+    if entry is None:
+        raise Missing
+
+    def edit(current: dict | None) -> dict:
+        if not current:
             raise Missing
-    flags.change(LISTS, list_id, edit)
+        return {**current, "public": False, "blocked": blocked}
+    announce(flags, entry["owner"], list_id, flags.change(shelf(entry["owner"]), list_id, edit), entry["at"])

@@ -79,6 +79,7 @@ function applySettings(data) {
   if (data.feed) state.feed = data.feed;
   if ("emails" in data) state.emails = data.emails;
   $("prefEmails").checked = state.emails;
+  $("emailPrefs").hidden = !data.can_email;
   const feedUrl = location.origin + state.feed;
   $("feedGoogle").href = "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent(feedUrl.replace(/^https?:/, "webcal:"));
   state.hiddenVenues = new NameSet(data.hidden_venues);
@@ -674,7 +675,7 @@ async function load() {
     state.onceKeys = new Set(data.once || []);
     showAskCount(data.ask || 0);
     state.lists = data.lists || [];
-    if (!mine && !["all", "venues", "suggest"].includes(state.tab) && !(state.tab === "lists" && listsPage.id)) await setTab("all");
+    if (!mine && !["all", "venues", "suggest", "lists"].includes(state.tab)) await setTab("all");
     state.events = data.events; state.flags = data.flags || {};
     state.categoryInfo = data.categories || {};
     applySettings(data);
@@ -686,6 +687,7 @@ async function load() {
     pruneAreas();
     render();
     await openPlace();
+    if (mine) finishAsked();
     openShared();
     if (greet && !document.querySelector("dialog[open]")) showWelcome();
     greet = false;
@@ -805,7 +807,12 @@ function signOut() {
   load();
 }
 
-function signinMessage(text) { $("signinMessage").textContent = text; $("signinMessage").hidden = !text; }
+let googleReady = false;
+function googleButton(box) {
+  if (googleReady) google.accounts.id.renderButton(box, { theme: "outline", size: "large", shape: "pill" });
+  return box;
+}
+function signinMessage(text) { listNews(text); $("signinMessage").textContent = text; $("signinMessage").hidden = !text; }
 
 function loadGoogle(clientId) {
   const script = document.createElement("script");
@@ -820,7 +827,9 @@ function loadGoogle(clientId) {
         catch (error) { signinMessage(error.message); }
       },
     });
-    google.accounts.id.renderButton($("gbutton"), { theme: "outline", size: "large", shape: "pill" });
+    googleReady = true;
+    googleButton($("gbutton"));
+    if (state.tab === "lists") redrawLists();
   };
   document.head.append(script);
 }
@@ -1668,6 +1677,7 @@ function renderDetail() {
     try { await navigator.clipboard.writeText(url); share.textContent = "Link copied"; } catch { prompt("Copy this link:", url); }
   };
   if (signedIn()) more.append(favMenu(e, series), listMenu(e), hideMenu(e, flag, series));
+  else more.append(button("small-button", "Add to list", () => { listsPage.asked = e.id; openList(""); }));
   if (state.onceKeys?.has(e.id)) {
     const change = el("button", "small-button", "Edit");
     change.type = "button";
@@ -2847,7 +2857,7 @@ $("signOut").onclick = () => {
 
 // ---------------------------------------------------------------- admin
 
-const dash = { tab: "overview", sources: [], added: [] };
+const dash = { tab: "overview", sources: [], added: [], published: [] };
 
 function showDashTab(tab) {
   dash.tab = tab;
@@ -3025,7 +3035,9 @@ function showHealth() {
 }
 
 async function loadAdmin() {
-  const { run, sources } = await send("/api/admin", "GET");
+  const { run, sources, published } = await send("/api/admin", "GET");
+  dash.published = published;
+  showPublished();
   dash.sources = sources;
   showLastRun(run);
   showHealth();
@@ -3044,6 +3056,7 @@ $("openAdmin").onclick = async () => {
   $("adminDialog").showModal();
   try { await Promise.all([loadAdmin(), loadSources()]); } catch (error) { say(error.message); }
 };
+$("footLists").onclick = $("signinLists").onclick = () => { closeMenus(); openList(""); };
 $("openLists").onclick = () => { closeMenus(); openList(""); };
 $("signOutMenu").onclick = () => $("signOut").click();
 $("homeCancel").onclick = () => $("homeDialog").close();
@@ -3244,11 +3257,11 @@ function showInbox() {
 
 // ------------------------------------------------------- lists of picks
 //
-// Someone signed in puts together a list of shows, with a note on each, and sends
+// Anyone with a Google account can put together a list of events of any kind, with a note on each, and sends
 // out its link (#list/<id>), which anyone can open once it's published. A pick
 // is a show, so its times always come from the events now on the site.
 
-const listsPage = { id: "", preview: false, shared: null, drawn: "", expanded: new Set() };
+const listsPage = { id: "", asked: "", preview: false, shared: null, drawn: "", expanded: new Set() };
 const PICK_TIMES = 6; // times shown before "more"
 const myList = (id) => state.lists.find((l) => l.id === id);
 const listLink = (id) => `${location.origin}/#list/${id}`;
@@ -3312,6 +3325,13 @@ async function newList(event) {
   const made = await changeLists("/api/lists", "POST", { title: "My picks", ...(event ? { add: event.id } : {}) }, { quiet: true });
   if (made) openList(made.id);
 }
+// A visitor tapped "Add to list" and then signed in: carry on from there.
+function finishAsked() {
+  const event = eventById(listsPage.asked);
+  listsPage.asked = "";
+  if (!event) return;
+  if (state.lists.length) openDetail([event.id], 0); else newList(event);
+}
 window.addEventListener("beforeunload", (event) => { if (wording.size || listSavesLeft) { flushWords(); event.preventDefault(); } });
 
 // In an event's details: put its show on a list, or take it off.
@@ -3340,7 +3360,9 @@ function showingsOf(pick, all = false) {
     && (x.all_day ? lastDay(x) >= today() : new Date(x.start).getTime() >= Date.now() - 30 * 60e3))
     .sort((a, b) => a.start.localeCompare(b.start));
 }
-const showingText = (x) => `${shortDay(firstDay(x))}, ${timeText(x)}`;
+const showingText = (x) => (x.all_day && lastDay(x) !== firstDay(x) ? `${shortDate(firstDay(x))} – ${shortDate(lastDay(x))}` : `${shortDay(firstDay(x))}, ${timeText(x)}`);
+// "Every Thursday" for a regular night on a list with all its dates.
+const regularly = (pick, times) => { const s = !pick.only.length && times.length > 1 && state.series.get(seriesKey(times[0])); return s && s.weekly ? s.label : ""; };
 function pastDates(pick) {
   const [from, to] = [pick.first, pick.last].map((at) => (at.length > 10 ? localDay(new Date(at)) : at));
   const year = to.slice(0, 4) === today().slice(0, 4) ? "" : `, ${to.slice(0, 4)}`;
@@ -3351,9 +3373,9 @@ function listAsText(list) {
   const picks = list.picks.map((p) => [p, showingsOf(p)]).filter(([, times]) => times.length);
   const lines = [list.title, ...(list.intro ? ["", list.intro] : [])];
   picks.forEach(([pick, times], i) => {
-    const more = times.length - 4;
+    const often = regularly(pick, times), few = often ? 1 : 4, more = times.length - few;
     lines.push("", `${i + 1}. ${pick.title} (${venueName(pick)})`, ...(pick.note ? [pick.note] : []),
-      times.slice(0, 4).map(showingText).join("; ") + (more > 0 ? `; and ${countText(more, "more time")}` : ""), ...(pick.url ? [pick.url] : []));
+      often ? `${often}, ${timeText(times[0])}; next ${shortDay(firstDay(times[0]))}` : times.slice(0, few).map(showingText).join("; ") + (more > 0 ? `; and ${countText(more, "more time")}` : ""), ...(pick.url ? [pick.url] : []));
   });
   if (list.public) lines.push("", `The list, with current times: ${listLink(list.id)}`);
   return lines.join("\n");
@@ -3377,7 +3399,7 @@ function renderLists() {
   listsPage.drawn = drawn;
   setStatus("");
   document.title = own?.title || PAGE_TITLE;
-  if (!id) { $("listsView").replaceChildren(...listIndex()); return; }
+  if (!id) { $("listsView").replaceChildren(...(signedIn() ? listIndex() : [listsWelcome()])); return; }
   if (own) { $("listsView").replaceChildren(...(preview ? [previewBar(own), readList(own)] : editList(own))); return; }
   $("listsView").replaceChildren();
   setStatus("Loading…");
@@ -3400,19 +3422,28 @@ function emptyList(title, text) {
   return box;
 }
 
+function listsWelcome() {
+  const box = el("div", "list-none"), event = eventById(listsPage.asked), said = el("p", "list-saved", "");
+  said.setAttribute("role", "alert");
+  box.append(el("h2", "", "Make your own list"),
+    el("p", "", "Films worth the trip, the best trivia nights, a weekend for visiting parents: pick some events, say why they're worth going to, and send your friends the link. They don't need an account to read it."),
+    el("p", "", event ? `Sign in with Google to start one with ${event.title}.` : "Sign in with Google to start one."), googleButton(el("div", "list-signin")), said);
+  return box;
+}
 function listIndex() {
   const head = el("div", "list-top");
   head.append(el("h2", "", "My lists"), button("small-button primary", "New list", () => newList()));
-  const lead = el("p", "list-lead", "Pick some shows, say why they're worth going to, and send out the link. Only you can see a list until you publish it.");
+  const lead = el("p", "list-lead", "Pick some events, say why they're worth going to, and send out the link. Only you can see a list until you publish it.");
   const rows = state.lists.map((list) => {
     const row = button("list-row", undefined, () => openList(list.id));
-    row.append(el("strong", "", list.title), el("span", "", `${countText(list.picks.length, "pick")} · ${list.public ? "Published" : "Draft"}`));
+    row.append(el("strong", "", list.title), el("span", "", `${countText(list.picks.length, "pick")} · ${listState(list)}`));
     return row;
   });
   return [head, lead, ...rows];
 }
 
 // A list as everyone else sees it.
+const listState = (list) => (list.public ? "Published" : list.blocked ? "Taken down" : "Draft");
 function readList(list) {
   const page = el("article", "list-page"), coming = [], over = [];
   for (const pick of list.picks) (showingsOf(pick).length ? coming : over).push(pick);
@@ -3426,26 +3457,56 @@ function readList(list) {
   }
   const foot = el("div", "list-foot");
   foot.append(el("span", "", "Times are kept up to date from each venue."), button("small-button", "See everything that's on", async () => { await setTab("all"); window.scrollTo(0, 0); }));
-  page.append(foot);
+  const own = myList(list.id), about = el("p", "list-about", own ? "" : "Lists are put together by people who use the site. ");
+  if (!own) about.append(button("inline-link", "Make your own", () => openList("")), " · ", button("inline-link", "Report this list", () => reportList(list)));
+  page.append(foot, about);
   return page;
+}
+async function reportList(list) {
+  suggestion.kind = "fix";
+  await setTab("suggest");
+  $("suggestNote").value = `About the list "${list.title}" (${listLink(list.id)}):\n`;
+  window.scrollTo(0, 0);
+  $("suggestNote").focus();
+}
+// In the Dashboard: every published list, and a way to take one down.
+function showPublished() {
+  const rows = dash.published.map((list) => {
+    const li = el("li"), words = el("div", "dash-main"), link = el("a", "", list.title);
+    link.href = listLink(list.id); link.target = "_blank"; link.rel = "noopener";
+    words.append(list.blocked ? el("strong", "", list.title) : link, el("span", "muted", [list.by && `By ${list.by}`, list.owner, shortDate(localDay(new Date(list.at))), list.blocked ? "taken down" : ""].filter(Boolean).join(" · ")));
+    const act = button(list.blocked ? "dash-edit" : "dash-remove", list.blocked ? "Allow again" : "Take down", async () => {
+      if (!list.blocked && !confirm(`Take down ${list.title}? Its maker keeps it as a draft but can't publish it again unless you allow it.`)) return;
+      act.disabled = true;
+      try { dash.published = (await send(`/api/admin/lists/${list.id}`, "PUT", { blocked: !list.blocked })).published; showPublished(); }
+      catch (error) { act.disabled = false; say(error.message); }
+    });
+    act.setAttribute("aria-label", `${act.textContent}: ${list.title}`);
+    li.append(words, act);
+    return li;
+  });
+  const all = el("ul", "dash-list");
+  all.append(...rows);
+  $("publishedLists").replaceChildren(el("p", "dash-lead", "Lists people have published. Drafts aren't shown."), rows.length ? all : el("p", "dash-empty", "None yet."));
+  $("publishedCount").textContent = rows.length || "";
 }
 function readPick(pick, list) {
   const times = showingsOf(pick), card = el("section", "pick-card" + (times.length ? "" : " is-over"));
   card.style.setProperty("--cat", colorOf(pick.category));
-  card.append(el("h3", "", pick.title), el("p", "pick-venue", times.length ? venueName(pick) : `${venueName(pick)} · ${pastDates(pick)}`));
+  card.append(el("h3", "", pick.title), el("p", "pick-venue", times.length ? [venueName(pick), regularly(pick, times)].filter(Boolean).join(" · ") : `${venueName(pick)} · ${pastDates(pick)}`));
   if (pick.note) card.append(el("p", "pick-note", pick.note));
   if (!times.length) return card;
-  const open = listsPage.expanded.has(pick.key), row = el("div", "pick-times");
-  for (const x of open ? times : times.slice(0, PICK_TIMES)) {
+  const few = regularly(pick, times) ? 3 : PICK_TIMES, open = listsPage.expanded.has(pick.key), row = el("div", "pick-times");
+  for (const x of open ? times : times.slice(0, few)) {
     const b = button("pick-time", showingText(x), () => openDetail([x.id], 0));
     b.setAttribute("aria-label", `${pick.title}, ${showingText(x)}: details`);
     row.append(b);
   }
-  if (!open && times.length > PICK_TIMES) row.append(button("clear-link", `${times.length - PICK_TIMES} more`, () => {
+  if (!open && times.length > few) row.append(button("clear-link", `${times.length - few} more`, () => {
     listsPage.expanded.add(pick.key);
     const fresh = readPick(pick, list);
     card.replaceWith(fresh);
-    fresh.querySelectorAll(".pick-time")[PICK_TIMES].focus();
+    fresh.querySelectorAll(".pick-time")[few].focus();
   }));
   card.append(row);
   return card;
@@ -3454,7 +3515,7 @@ function readPick(pick, list) {
 function previewBar(list) {
   const bar = el("div", "list-bar");
   bar.append(button("small-button", "‹ Back to editing", () => { listsPage.preview = false; redrawLists(); window.scrollTo(0, 0); }),
-    el("span", "list-state", list.public ? "Published" : "Draft: only you can see this"));
+    el("span", "list-state", list.public ? "Published" : `${listState(list)}: only you can see this`));
   return bar;
 }
 
@@ -3479,7 +3540,7 @@ function editList(list) {
   const bar = el("div", "list-bar");
   const saved = el("span", "list-saved", "");
   saved.setAttribute("role", "status");
-  bar.append(button("small-button", "‹ My lists", () => { flushWords(); openList(""); }), el("span", "list-state", list.public ? "Published" : "Draft"), saved);
+  bar.append(button("small-button", "‹ My lists", () => { flushWords(); openList(""); }), el("span", "list-state", listState(list)), saved);
 
   const act = el("div", "list-acts");
   const preview = button("small-button", "Preview", () => { flushWords(); listSaves.then(() => { listsPage.preview = true; redrawLists(); window.scrollTo(0, 0); }); });
@@ -3491,7 +3552,7 @@ function editList(list) {
     }));
   } else {
     const publish = button("small-button primary", "Publish", () => changeList(list.id, { public: true }));
-    publish.disabled = !list.picks.length;
+    publish.disabled = !list.picks.length || list.blocked;
     act.append(publish, preview, copyText);
   }
   preview.disabled = copyText.disabled = !list.picks.length;
@@ -3508,7 +3569,7 @@ function editList(list) {
     flushWords();
     if (await changeLists(`/api/lists/${list.id}`, "DELETE", undefined, { quiet: true })) { wording.clear(); openList(""); }
   });
-  return [bar, act, fields, heading, findPick(list), ...picks, remove];
+  return [bar, act, ...(list.blocked ? [el("p", "list-lead", "The site's owner took this list down, so it can't be published. Think that's a mistake? Use Say Smth to get in touch.")] : []), fields, heading, findPick(list), ...picks, remove];
 }
 
 function editPick(list, pick, i) {
@@ -3571,8 +3632,8 @@ function pickDates(list, pick, all) {
 // Find a show by title or venue and add it, without leaving the list.
 function findPick(list) {
   const box = el("div", "pick-find"), input = el("input"), found = el("div", "pick-found");
-  input.type = "search"; input.placeholder = "Add a film or show: title or venue"; input.autocomplete = "off";
-  input.setAttribute("aria-label", "Find a show to add");
+  input.type = "search"; input.placeholder = "Add an event: title or venue"; input.autocomplete = "off";
+  input.setAttribute("aria-label", "Find an event to add");
   input.oninput = () => {
     const wanted = nameKey(input.value), shows = new Map();
     if (input.value.trim().length > 1) {
@@ -3670,7 +3731,7 @@ async function goTo(route) {
   const [name, sub] = route.split("/");
   let tab = name === "list" ? "lists" : Object.keys(PLACES).find((t) => PLACES[t] === name) || "all";
   if (tab === "lists") { flushWords(); Object.assign(listsPage, { id: sub || "", preview: false, drawn: "", expanded: new Set() }); }
-  if (!signedIn() && !(tab === "lists" && sub) && !["venues", "suggest"].includes(tab)) tab = "all";
+  if (!signedIn() && !["venues", "suggest", "lists"].includes(tab)) tab = "all";
   if (tab === "venues") state.prefs = sub || "venues";
   await setTab(tab);
 }

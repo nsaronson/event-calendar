@@ -10,6 +10,7 @@ POST /api/suggest         leave a suggestion or a note (no sign-in needed); the 
 GET  /api/events          upcoming events, my flags and settings
 GET  /api/admin           the last sync's summary, and how each source did (owner only,
                           like everything under /api/sources and /api/reminders)
+PUT  /api/admin/lists/<id>  {"blocked": true} takes down anyone's list; false lets them publish it again
 POST /api/admin/clear-new  {"at": ...}: empty that update's list of new shows
 PUT  /api/flags/<id>      change my flags on one event: {"star": true} etc.
 GET  /api/lists           my lists of picks; POST {"title", "add": <event id>} makes one
@@ -93,12 +94,15 @@ def settings(profile: dict, user: str) -> dict:
         "fav_venues": profile.get("fav_venues", []),
         "fav_series": profile.get("fav_series", []),
         "fav_only": profile.get("fav_only", []),  # categories shown only from favorites
-        "emails": profile.get("emails", True),
+        "emails": can_email(user) and profile.get("emails", True),
+        "can_email": can_email(user),
         "feed": f"/api/feed/{auth.feed_token(user, int(profile.get('feed_version', 0)), auth.secret())}.ics",
     }
 
 
 def allowed_emails() -> set[str]:
+    """Anyone with a Google account can sign in. These accounts, whose addresses
+    Amazon SES has verified, can also get change emails."""
     return {e.strip().lower() for e in os.environ.get("ALLOWED_EMAILS", "").split(",") if e.strip()}
 
 
@@ -113,7 +117,7 @@ def on_aws() -> bool:
     return bool(os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
 
 
-def may_sign_in(user: str) -> bool:
+def can_email(user: str) -> bool:
     return user in allowed_emails() or (os.environ.get("DEV_USER") == user and not on_aws())
 
 
@@ -138,8 +142,8 @@ def signed_in_user(headers: dict) -> str:
     if not token:
         raise AuthError("not signed in")
     if token.startswith("s1."):
-        return auth.read_session(token, auth.secret(), allowed_emails())
-    return auth.verify(token, os.environ["GOOGLE_CLIENT_ID"], allowed_emails())
+        return auth.read_session(token, auth.secret(), None)
+    return auth.verify(token, os.environ["GOOGLE_CLIENT_ID"], None)
 
 
 def listing(events, mine: dict) -> dict:
@@ -201,7 +205,7 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
 
     found = re.fullmatch(rf"/api/public/lists/({lists.ID})", path)
     if method == "GET" and found:
-        shared = lists.public(flags, found.group(1), may_sign_in)
+        shared = lists.public(flags, found.group(1))
         if shared is None:
             return reply(404, {"error": "This list isn't available. It may have been taken down."})
         response = reply(200, shared)
@@ -219,12 +223,14 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
             if os.environ.get("DEV_USER") and not on_aws():
                 who = {"email": os.environ["DEV_USER"], "name": "Me"}
             else:
-                who = auth.verify_claims(token, os.environ["GOOGLE_CLIENT_ID"], allowed_emails())
+                who = auth.verify_claims(token, os.environ["GOOGLE_CLIENT_ID"], None)
         except (AuthError, KeyError) as error:
             return reply(401, {"error": str(error) or "not signed in"})
         profile, _ = split_profile(flags.for_user(who["email"]))
-        if profile.get("name") != who["name"]:
-            flags.change(who["email"], PROFILE, lambda now: {**(now or {}), "name": who["name"]})
+        # The daily update emails everyone who hasn't turned that off, so it starts off for those it can't reach.
+        wanted = {"name": who["name"], **({} if can_email(who["email"]) else {"emails": False})}
+        if any(profile.get(k) != v for k, v in wanted.items()):
+            flags.change(who["email"], PROFILE, lambda now: {**(now or {}), **wanted})
         session, expires = auth.make_session(who["email"], who["name"], auth.secret())
         return reply(200, {"session": session, "expires": expires, "user": who["email"], "name": who["name"]})
 
@@ -240,7 +246,7 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
                            **({"hand": [h["key"] for h in hand], "ask": sum(h["ask"] for h in hand) + len(inbox.listing(flags)),
                               "once": [o["event"] for o in posts.listing(flags)]} if is_admin(user) else {})})
 
-    if path in ("/api/admin", "/api/admin/clear-new", "/api/sources") or path.startswith(("/api/sources/", "/api/reminders", "/api/hand/", "/api/posts", "/api/once", "/api/tag", "/api/suggest/")):
+    if path in ("/api/admin", "/api/admin/clear-new", "/api/sources") or path.startswith(("/api/admin/lists/", "/api/sources/", "/api/reminders", "/api/hand/", "/api/posts", "/api/once", "/api/tag", "/api/suggest/")):
         if not is_admin(user):
             return reply(403, {"error": "only the calendar's owner can do this"})
         if method == "POST" and path == "/api/admin/clear-new":
@@ -250,10 +256,20 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
                 return reply(400, {"error": "say which update"})
             health.clear_new(flags, at)
             return reply(200, {"cleared": at})
-        if path != "/api/admin":
+        found = re.fullmatch(rf"/api/admin/lists/({lists.ID})", path)
+        if method == "PUT" and found:
+            try:
+                lists.block(flags, found.group(1), json.loads(body or "{}")["blocked"] is True)
+            except lists.Missing:
+                return reply(404, {"error": "no such list"})
+            except (ValueError, KeyError, TypeError):
+                return reply(400, {"error": "say whether to block it"})
+            return reply(200, {"published": lists.published(flags)})
+        if not path.startswith("/api/admin"):
             return sources_route(method, path, body, user, events, flags)
-        if method == "GET":
-            return reply(200, {"run": health.last_run(flags), "sources": health.overview(flags, load_config())})
+        if method == "GET" and path == "/api/admin":
+            return reply(200, {"run": health.last_run(flags), "sources": health.overview(flags, load_config()),
+                               "published": lists.published(flags)})
 
     found = re.fullmatch(r"/api/flags/([0-9a-f]{40})", path)
     if method == "PUT" and found:
@@ -296,7 +312,7 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
 
         def edit(now: dict | None) -> dict | None:
             profile = dict(now or {})
-            if "emails" in change:
+            if "emails" in change and can_email(user):
                 profile["emails"] = bool(change["emails"])
             if change.get("new_feed_link"):
                 profile["feed_version"] = int(profile.get("feed_version", 0)) + 1
@@ -359,8 +375,6 @@ def calendar_feed(token: str, events, flags) -> dict:
     except AuthError:
         return reply(404, {"error": "not found"})
     profile, mine = split_profile(flags.for_user(user))
-    if not may_sign_in(user):
-        return reply(404, {"error": "not found"})
     if version != int(profile.get("feed_version", 0)):
         return reply(404, {"error": "this link was replaced; copy the new one from your Profile"})
     now = datetime.now(timezone.utc)

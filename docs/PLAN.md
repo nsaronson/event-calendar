@@ -183,7 +183,9 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-23 | Added the Crystal Ballroom from its own events page (`crystal_ballroom`), as a backup source | Same cause and same fix as the two theatres. One page has every show's date and times. Backup, so shows shared with Global Arts Live or Passim keep their entry and stars |
 | 2026-12-23 | Hiding: a category can be "Only from favorites" (saved as `fav_only`); each day in Do Smth ends with a closed Hidden part; Unhide has Undo; the Hidden page has a search, day cards, and venues by event type | Over 50 trivia bars had been hidden one at a time |
 | 2026-12-23 | Each task gets its own branch and folder, then a pull request; `main` takes nothing else. Rules in `CLAUDE.md` | Two agents were sharing one folder, and every push to `main` goes live |
-| 2026-12-23 | Lists of picks: anyone who can sign in can put shows on a list with notes and publish it at `#list/<id>`. Kept under `_lists` in the flags table; seen only through the link, not on the main site. No comments, follows, likes or emails | A friend already sends out film picks. It's one person publishing, not the friends features removed on 12-19 |
+| 2026-12-23 | Lists of picks: events of any kind, with notes, published at `#list/<id>`. Kept under `_lists:<email>` in the flags table, with an entry per published list under `_published`; seen only through the link, not on the main site. No comments, follows, likes or emails | A friend already sends out film picks. It's one person publishing, not the friends features removed on 12-19 |
+| 2026-12-23 | Anyone with a Google account can sign in and make lists. Replaces "restricted to my email". The Dashboard stays the owner's, and lists published lists with Take down; readers can report one. Google rather than no sign-in at all, so a list has someone behind it and can be edited from any device | Asked for: making a list shouldn't need an invitation |
+| 2026-12-23 | Change emails only for the accounts in `SIGNIN_EMAILS`; one address that fails no longer stops the rest | Amazon SES sends only to addresses it has verified |
 
 ## Open questions
 

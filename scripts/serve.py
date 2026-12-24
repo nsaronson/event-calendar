@@ -2,8 +2,8 @@
 
     ./scripts/serve.sh
         Test mode: sign-in is skipped.
-    GOOGLE_CLIENT_ID=xxx.apps.googleusercontent.com ALLOWED_EMAILS=you@gmail.com ./scripts/serve.sh
-        Real Google sign-in.
+    GOOGLE_CLIENT_ID=xxx.apps.googleusercontent.com ./scripts/serve.sh
+        Real Google sign-in, for any account. ADMIN_EMAILS=you@gmail.com keeps the Dashboard to you.
 
 Then open http://localhost:8000 (Google sign-in needs "localhost", not 127.0.0.1).
 """
@@ -19,8 +19,6 @@ sys.path.insert(0, str(ROOT))
 REAL_SIGN_IN = bool(os.environ.get("GOOGLE_CLIENT_ID"))
 if REAL_SIGN_IN:
     os.environ.pop("DEV_USER", None)
-    if not os.environ.get("ALLOWED_EMAILS"):
-        sys.exit("Set ALLOWED_EMAILS to the Google account(s) that may sign in.")
 else:
     os.environ.setdefault("DEV_USER", "me@localhost")
 os.environ.pop("EVENTS_TABLE", None)

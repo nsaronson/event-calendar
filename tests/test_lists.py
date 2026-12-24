@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from social_calendar import api, auth, lists
+from social_calendar import api, auth, lists, notify
 from social_calendar.events import LocalStore, save
 from social_calendar.flags import LocalFlags
 from social_calendar.model import TZ, Event, SourceResult
@@ -23,7 +23,7 @@ class ListsTest(unittest.TestCase):
         film = lambda n, title, days: Event("brattle", n, title, soon + timedelta(days=days), "Brattle, 40 Brattle St", f"https://b.example/{n}", category="film")
         self.films = [film("1", "Stalker", 0), film("2", "Stalker", 1), film("3", "Playtime", 3)]
         save(self.events, CONFIG, [SourceResult("brattle", self.films)], datetime.now(timezone.utc))
-        self.env = patch.dict(os.environ, {"GOOGLE_CLIENT_ID": "app", "ALLOWED_EMAILS": "sam@x.com,me@x.com",
+        self.env = patch.dict(os.environ, {"GOOGLE_CLIENT_ID": "app", "ALLOWED_EMAILS": "me@x.com",
                                            "ADMIN_EMAILS": "me@x.com", "SESSION_SECRET": "s", "AWS_LAMBDA_FUNCTION_NAME": "f"})
         self.env.start()
         os.environ.pop("DEV_USER", None)
@@ -69,11 +69,50 @@ class ListsTest(unittest.TestCase):
         missing = self.raw("GET", f"/api/public/lists/{made}")
         self.assertEqual((missing["statusCode"], missing["headers"]["Cache-Control"]), (404, "no-store"))
 
-    def test_gone_once_the_owner_cannot_sign_in(self):
+    def test_the_site_owner_can_take_a_list_down(self):
         made = self.make()
+        seen = lambda: self.call("GET", "/api/admin", token=self.me)[1]["published"]
+        block = lambda on, token: self.call("PUT", f"/api/admin/lists/{made}", {"blocked": on}, token)[0]
+        self.assertEqual((seen(), block(True, self.me)), ([], 404))  # drafts are nobody else's business
         self.change(made, {"public": True})
-        with patch.dict(os.environ, {"ALLOWED_EMAILS": "me@x.com"}):
-            self.assertEqual(self.call("GET", f"/api/public/lists/{made}")[0], 404)
+        self.change(made, {"title": "Renamed"})
+        self.assertEqual([(p["id"], p["title"], p["owner"], p["blocked"]) for p in seen()], [(made, "Renamed", "sam@x.com", False)])
+        self.assertEqual(block(True, self.sam), 403)
+        self.assertEqual(block(True, self.me), 200)
+        self.assertEqual(self.call("GET", f"/api/public/lists/{made}")[0], 404)
+        self.assertEqual(self.change(made, {"public": True})[0], 400)
+        self.assertEqual(self.change(made, {"title": "Still mine"})[0], 200)
+        self.assertEqual((seen()[0]["blocked"], self.call("GET", "/api/lists", token=self.sam)[1]["lists"][0]["blocked"]), (True, True))
+        self.assertEqual(block(False, self.me), 200)
+        self.assertEqual((seen(), self.change(made, {"public": True})[0]), ([], 200))
+        self.call("DELETE", f"/api/lists/{made}", token=self.sam)
+        self.assertEqual(seen(), [])
+
+    def test_anyone_can_sign_in_but_only_known_addresses_get_emails(self):
+        profile = lambda token: {k: self.call("GET", "/api/events", token=token)[1][k] for k in ("admin", "emails", "can_email")}
+        self.assertEqual(profile(self.sam), {"admin": False, "emails": False, "can_email": False})
+        self.assertEqual(profile(self.me), {"admin": True, "emails": True, "can_email": True})
+        self.call("PUT", "/api/profile", {"emails": True}, self.sam)
+        self.call("PUT", f"/api/flags/{self.films[0].key}", {"star": True}, self.sam)
+        self.call("PUT", f"/api/flags/{self.films[0].key}", {"star": True}, self.me)
+        old = self.events.load()[self.films[0].key]
+        gone = [{"id": old["id"], "kind": "gone", "old": old, "new": old}]
+        self.assertEqual(list(notify.messages(gone, self.flags.everyone())), ["me@x.com"])
+
+    def test_one_bad_address_does_not_stop_the_other_emails(self):
+        old = self.events.load()[self.films[0].key]
+        gone, sent = [{"id": old["id"], "kind": "gone", "old": old, "new": old}], []
+        for who in ("a@x.com", "b@x.com"):
+            self.flags.put(who, old["id"], {"star": True})
+
+        class Ses:
+            def send_email(self, Destination, **_):
+                if Destination["ToAddresses"] == ["a@x.com"]:
+                    raise RuntimeError("not verified")
+                sent.extend(Destination["ToAddresses"])
+        with patch.dict(os.environ, {"NOTIFY_FROM": "me@x.com"}):
+            self.assertEqual(notify.send_all(gone, self.flags, Ses()), 1)
+        self.assertEqual(sent, ["b@x.com"])
 
     def test_each_person_has_their_own(self):
         made = self.make()

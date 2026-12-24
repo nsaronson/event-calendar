@@ -23,7 +23,7 @@
   <div class="hide-menu account guest-only" id="signin">
     <button type="button" class="small-button menu-toggle" id="signinButton" aria-haspopup="dialog" aria-expanded="false">Sign in</button>
     <div class="menu-list right signin-panel" role="dialog" aria-label="Sign in" hidden>
-      <p>For the calendar's owner: favorites, stars and hidden venues.</p>
+      <p>Star events, keep favorites, and <button type="button" class="inline-link" id="signinLists">make lists to share</button>. Any Google account works.</p>
       <div id="gbutton"></div>
       <p id="signinMessage" class="signin-message" role="alert" hidden></p>
     </div>
@@ -168,7 +168,7 @@
   </div>
 </main>
 <div id="toast" class="toast" role="status" hidden><span id="toastText"></span> <button type="button" id="toastAll" hidden>Hide every date</button> <button type="button" id="toastUndo">Undo</button></div>
-<footer class="site-foot"><a href="privacy.html">Privacy policy</a></footer>
+<footer class="site-foot"><button type="button" class="inline-link" id="footLists">Make a list</button> · <a href="privacy.html">Privacy policy</a></footer>
 
 <dialog id="detail" class="sheet detail-sheet" aria-label="Event details">
   <div id="detailBody"></div>
@@ -189,7 +189,7 @@
     <button type="button" class="primary" id="welcomeTonight">What's on tonight?</button>
     <button type="button" id="welcomeAll">Let me browse</button>
   </div>
-  <p class="hint guest-only">Have an account? Sign in to star your favorites.</p>
+  <p class="hint guest-only">Sign in with Google to star your favorites and make lists to share.</p>
 </dialog>
 
 <dialog id="homeDialog" class="home-dialog" aria-labelledby="profileTitle">
@@ -210,8 +210,10 @@
       <button type="button" id="feedCopy">Copy link</button>
       <button type="button" id="feedReset">Make a new link</button>
     </div>
+    <div id="emailPrefs">
     <h2 class="second">Emails</h2>
     <label class="check"><input type="checkbox" id="prefEmails"> Email me when something I starred or am going to changes or is cancelled</label>
+    </div>
     <p id="settingsMessage" class="hint" role="status"></p>
     <div class="buttons end">
       <button type="button" id="signOut">Sign out</button>
@@ -312,7 +314,7 @@
     <button type="button" id="adminDone" class="dash-close" aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button>
   </header>
   <nav id="dashTabs" class="dash-tabs" aria-label="Dashboard sections">
-    <button type="button" data-v="overview">Overview</button><button type="button" data-v="hand">Added by hand</button><button type="button" data-v="health">Status</button><button type="button" data-v="reminders">Reminders <span class="fold-count" id="reminderCount"></span></button>
+    <button type="button" data-v="overview">Overview</button><button type="button" data-v="hand">Added by hand</button><button type="button" data-v="health">Status</button><button type="button" data-v="lists">Lists <span class="fold-count" id="publishedCount"></span></button><button type="button" data-v="reminders">Reminders <span class="fold-count" id="reminderCount"></span></button>
   </nav>
   <div class="dash-body" id="dashBody">
     <section data-panel="overview" aria-label="Overview"><div id="inbox"></div><div id="lastRun"></div></section>
@@ -341,6 +343,7 @@
       </div>
       <div id="healthList"></div>
     </section>
+    <section data-panel="lists" id="publishedLists" aria-label="Published lists" hidden></section>
     <section data-panel="reminders" aria-label="Reminders" hidden>
       <p class="dash-lead">Spots to look into later. Nothing here is collected yet.</p>
       <form id="reminderForm" class="inline-form">

@@ -58,13 +58,13 @@ def rs256_valid(message: bytes, signature: bytes, n: int, e: int) -> bool:
     return hmac.compare_digest(decoded, expected)
 
 
-def verify(token: str, client_id: str, allowed: set[str], now: float | None = None, keys=None) -> str:
+def verify(token: str, client_id: str, allowed: set[str] | None, now: float | None = None, keys=None) -> str:
     """Returns the signed-in email address, or raises AuthError."""
     return verify_claims(token, client_id, allowed, now, keys)["email"]
 
 
-def verify_claims(token: str, client_id: str, allowed: set[str], now: float | None = None, keys=None) -> dict:
-    """Checks a Google sign-in token; returns {"email", "name"}."""
+def verify_claims(token: str, client_id: str, allowed: set[str] | None, now: float | None = None, keys=None) -> dict:
+    """Checks a Google sign-in token; returns {"email", "name"}. allowed=None is any account."""
     now = time.time() if now is None else now
     try:
         head, body, sig = token.split(".")
@@ -86,15 +86,14 @@ def verify_claims(token: str, client_id: str, allowed: set[str], now: float | No
     if not isinstance(claims.get("exp"), (int, float)) or claims["exp"] < now - 60:
         raise AuthError("expired")
     email = str(claims.get("email", "")).lower()
-    if not claims.get("email_verified") or email not in allowed:
+    if not email or not claims.get("email_verified") or (allowed is not None and email not in allowed):
         raise AuthError("this account isn't allowed")
     return {"email": email, "name": str(claims.get("given_name") or claims.get("name") or email.split("@")[0])}
 
 
 # ------------------------------------------------------------ our own logins
 # Google's sign-in token lasts an hour. After checking it once, we hand out
-# our own signed login that lasts 30 days. The allowed-emails list is still
-# checked on every request, so removing someone takes effect at once.
+# our own signed login that lasts 30 days.
 
 SESSION_DAYS = 30
 SECRET_FILE = Path(__file__).resolve().parent.parent / ".secrets" / "session.key"
@@ -134,7 +133,7 @@ def make_session(email: str, name: str, key: bytes, now: float | None = None) ->
     return f"s1.{body}.{_sign('session:' + body, key)}", expires
 
 
-def read_session(token: str, key: bytes, allowed: set[str], now: float | None = None) -> str:
+def read_session(token: str, key: bytes, allowed: set[str] | None, now: float | None = None) -> str:
     try:
         _, body, mac = token.split(".")
         claims = json.loads(b64(body))
@@ -144,7 +143,7 @@ def read_session(token: str, key: bytes, allowed: set[str], now: float | None = 
         raise AuthError("bad login")
     if claims.get("x", 0) < (time.time() if now is None else now):
         raise AuthError("login expired")
-    if claims.get("e") not in allowed:
+    if not claims.get("e") or (allowed is not None and claims["e"] not in allowed):
         raise AuthError("this account isn't allowed")
     return claims["e"]
 
