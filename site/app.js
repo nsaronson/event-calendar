@@ -1248,7 +1248,8 @@ function row(group, more) {
   const e = group[0];
   const flags = group.map((x) => state.flags[x.id] || {});
   const going = flags.some((f) => f.going), starred = flags.some((f) => f.star);
-  const hidden = state.tab !== "mine" && group.every(isHidden);
+  const undoing = state.tab === "venues"; // Somewhere → Hidden: nothing dimmed, and Unhide in words
+  const hidden = state.tab !== "mine" && !undoing && group.every(isHidden);
   const r = el("div", "row" + (hidden ? " hidden-event" : "") + (going ? " is-going" : ""));
   r.style.setProperty("--cat", colorOf(e.category));
   r.tabIndex = 0;
@@ -1313,8 +1314,19 @@ function row(group, more) {
   if (away !== null) areaCol.append(el("span", "small", `${milesText(away)}${walkText(away) ? " · " + walkText(away) : ""}`));
 
   const buttons = el("div", "row-buttons mine-only");
-  buttons.append(star);
   r.append(whenCell(group), cat, what, areaCol, buttons);
+  if (undoing) {
+    const unhide = el("button", "venue-action", "Unhide");
+    unhide.type = "button";
+    unhide.setAttribute("aria-label", `Unhide ${e.title}`);
+    unhide.onclick = (event) => {
+      event.stopPropagation();
+      group.forEach((x, i) => flags[i].hide && setFlag(x.id, { hide: false }));
+    };
+    buttons.append(unhide);
+    return r;
+  }
+  buttons.append(star);
   if (signedIn() && state.tab !== "mine" && !group.some(isKept)) {
     const hide = el("button", "icon hide-row", hidden ? "↺" : "✕");
     hide.type = "button";
@@ -2398,6 +2410,7 @@ function foldAllButton() {
     const fold = b.textContent === "Collapse all";
     const heads = fold ? groupFolds() : [...document.querySelectorAll("#list .fold-head")];
     setFolded(heads.map((h) => h.dataset.fold), fold);
+    if (!fold) for (const key of [...state.closedDays]) if (key.startsWith("hidden|")) state.closedDays.delete(key);
     render();
     document.getElementById("foldAll")?.focus({ preventScroll: true });
   };
@@ -2533,10 +2546,20 @@ function choiceList(title, none, rows, key) {
   if (rows.length) head.append(el("span", "block-count", String(rows.length)));
   if (!rows.length) { box.append(head, el("p", "block-empty", none)); return box; }
   const list = el("ul", "choice-list");
-  list.append(...rows.map(({ name, facts, category, open, undo, undoWord }) => {
+  list.append(...rows.map(({ name, facts, category, tags = [], open, undo, undoWord }) => {
     const li = el("li"), text = open ? el("button", "choice-open") : el("div", "choice-open");
     if (open) { text.type = "button"; text.onclick = open; }
-    text.append(el("span", "choice-name", name), el("span", "choice-facts", facts));
+    const top = el("span", "choice-top");
+    top.append(el("span", "choice-name", name), ...tags.map((key) => {
+      const tag = tagOf(key);
+      tag.style.setProperty("--cat", colorOf(key));
+      return tag;
+    }));
+    text.append(top, el("span", "choice-facts", facts));
+    if (tags.length) {
+      li.classList.add("has-cat");
+      li.style.setProperty("--cat", colorOf(tags[0]));
+    }
     if (category) {
       li.classList.add("has-cat");
       li.style.setProperty("--cat", colorOf(category));
@@ -2553,7 +2576,8 @@ function choiceList(title, none, rows, key) {
   return box;
 }
 
-// Saved venue or series names, with how many events each has coming up.
+// Saved venue or series names, with how many events each has coming up and
+// tags for the kinds of event, most common first.
 function nameRows(kind, names, undoWord, undo) {
   const of = kind === "venue" ? venueName : seriesKey;
   const found = new Map();
@@ -2565,8 +2589,12 @@ function nameRows(kind, names, undoWord, undo) {
   return [...names].sort((a, b) => a.localeCompare(b)).map((saved) => {
     const events = found.get(nameKey(saved)) || [], [name, venue] = saved.split("|");
     const search = events.length && (kind === "venue" ? venueName(events[0]) : `${events[0].title.trim()} ${venueName(events[0])}`);
+    const kinds = new Map();
+    for (const e of events) kinds.set(e.category, (kinds.get(e.category) || 0) + 1);
+    const repeats = kind === "series" && events.length && state.series.get(seriesKey(events[0]));
     return { name, undoWord, undo: () => undo(kind, saved),
-      facts: [venue, events.length ? countText(events.length, "upcoming event") : state.events.length ? "No upcoming events under this name" : ""].filter(Boolean).join(" · "),
+      tags: [...kinds].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([key]) => key),
+      facts: [venue, repeats?.weekly && repeats.label, events.length ? countText(events.length, "upcoming event") : state.events.length ? "No upcoming events under this name" : ""].filter(Boolean).join(" · "),
       open: events.length ? () => showVenue(search, events.some(isHidden)) : null };
   });
 }
@@ -2581,15 +2609,24 @@ function favoriteLists() {
   ];
 }
 
+// Single hidden events, in the same day cards as the main list.
+function hiddenEvents() {
+  const items = state.events.filter((e) => state.flags[e.id]?.hide && !isKept(e)).sort((a, b) => a.start.localeCompare(b.start));
+  const box = el("section", "choices hidden-events"), head = el("h2", "block-head", "Events");
+  if (!items.length) { box.append(head, el("p", "block-empty", "None coming up. Use ✕ on an event to hide just that date.")); return box; }
+  head.append(el("span", "block-count", String(items.length)));
+  const body = el("div");
+  body.append(...days(items, { cards: "hidden|" }));
+  box.append(...foldable(head, "hidden|events", body));
+  return box;
+}
+
 function hiddenLists() {
-  const single = state.events.filter((e) => state.flags[e.id]?.hide && !isKept(e));
   return [
     withFoldAll(el("p", "venues-note", "These stay out of every list and the map. ")),
-    choiceList("Venues", "None. Hide a venue from its row in Venues, or from one of its events.", nameRows("venue", state.hiddenVenues, "Unhide", toggleHidden), "hidden|venues"),
+    hiddenEvents(),
     choiceList("Repeating shows", "None. Open a repeating event and hide the series.", nameRows("series", state.hiddenSeries, "Unhide", toggleHidden), "hidden|series"),
-    choiceList("Single events", "None coming up. Open an event and use Hide for just that date.", single.map((e) => ({
-      name: e.title, undoWord: "Unhide", undo: () => setFlag(e.id, { hide: false }), open: () => openDetail([e.id], 0),
-      facts: `${shortDay(firstDay(e))}${e.all_day ? "" : `, ${timeText(e)}`} · ${venueName(e)}` })), "hidden|events"),
+    choiceList("Venues", "None. Hide a venue from its row in Venues, or from one of its events.", nameRows("venue", state.hiddenVenues, "Unhide", toggleHidden), "hidden|venues"),
   ];
 }
 

@@ -458,6 +458,8 @@ button.choice-open { cursor: pointer; }
 button.choice-open:hover .choice-name { text-decoration: underline; }
 .choice-list li.has-cat { border-left: 4px solid var(--cat); padding-left: 10px; }
 .choice-open .tag { justify-self: start; margin-top: 4px; }
+.choice-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.choice-top .tag { margin-top: 0; }
 .choice-name { font-weight: 600; overflow-wrap: anywhere; }
 .choice-facts { font-size: 13px; color: var(--muted); }
 .toast { position: fixed; z-index: 20; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: 14px; box-shadow: var(--shadow); }
@@ -779,3 +781,19 @@ body.guest .welcome li.mine-only { display: none; }
 @media (max-width: 430px) { .masthead .tabs { gap: 0; } .masthead .tabs button { padding: 6px; } }
 @media (max-width: 385px) { .masthead .tabs button { padding: 6px 4.5px; font-size: 12.5px; } }
 @media (max-width: 370px) { .masthead .tabs button { padding: 6px 3.5px; } h1 img { width: 28px; height: 28px; } #signinButton { padding-left: 9px; padding-right: 9px; } }
+
+/* Somewhere → Hidden: the same day cards, with Unhide in words and, on phones,
+   the category as a full tag. */
+.hidden-events .row { grid-template-columns: 62px minmax(0, 1fr) auto; }
+.hidden-events .row-buttons { margin-top: 0; }
+.hidden-events .day + .day { margin-top: 6px; }
+.hidden-events .day-body > .row:last-child { border-bottom: 0; }
+@media (max-width: 759px) {
+  .hidden-events .cat-word {
+    padding: 1px 8px; border: 1px solid color-mix(in srgb, var(--cat, #888) 50%, transparent); border-radius: 999px;
+    background: color-mix(in srgb, var(--cat, #888) 22%, var(--card)); color: var(--ink);
+  }
+  .hidden-events .row .sub { row-gap: 4px; }
+  .hidden-events .row .sub > .venue { white-space: normal; }
+}
+@media (min-width: 760px) { .hidden-events .row { grid-template-columns: 84px 118px minmax(0, 1fr) minmax(120px, 200px) auto; } }

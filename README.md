@@ -64,7 +64,9 @@ for 10 minutes, so they can be that far behind a sync.
   shows gaps and is also the filter (a picked city opens into its neighborhoods).
   Picking a venue opens All with just that venue. Favorites and Hidden: everything
   you've favorited or hidden (venues, shows, single events), each with a button to
-  undo it. Opening something there shows its events even if it's hidden.
+  undo it. Hidden starts with single events, in day cards that fold like the main
+  list's, then repeating shows and venues; each is tagged with its kinds of event.
+  Opening something there shows its events even if it's hidden.
 - **Added by hand** (in the Dashboard): weekly events, including the ones
   typed into `config.toml`, can be added, edited, removed and put back. An event's
   own page has Edit too. Edits are kept with the site's data and win over
