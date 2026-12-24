@@ -114,7 +114,7 @@ def run_source(name: str, config: dict, window: Window) -> SourceResult:
     if not found and not source.get("allow_empty"):
         # Treated as a failure so a site redesign can't wipe the calendar.
         return SourceResult(name, error="found no upcoming events")
-    if config.get("hide_unknown_times", True):
+    if config.get("hide_unknown_times", True) and not source.get("show_unknown_times"):
         # Multi-day runs (a two-week Broadway engagement) are all-day on purpose.
         found = [e for e in found if e.timed or e.end is not None]
     excluded = config.get("exclude", []) + source.get("exclude", [])

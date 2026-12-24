@@ -168,6 +168,9 @@ category = "community"
 # classify       true = pick a category per event using the keywords above
 # exclude        extra title words to drop, for this source only
 # backup         true = when another venue source lists the same event, keep that one
+# show_unknown_times  true = list its events that have no start time, as "Check time"
+# partial        true = it misses shows that are still on, so one it stops listing
+#                stays for two weeks before it counts as gone
 # allow_empty    true = zero events is normal (off-season), so don't alert
 
 [sources.red-sox]
@@ -711,9 +714,18 @@ venue_names = ["Citizens House of Blues Boston", "House of Blues Boston"]
 category = "music"
 classify = true
 
+# No Ticketmaster key to be had, so these are the shows Google knows of: about half.
+# Google's times are often wrong, so the site says "Check time" instead.
 [sources.mgm-music-hall]
-type = "ticketmaster"
-venue_names = ["MGM Music Hall at Fenway"]
+type = "google_events"
+searches = ["MGM Music Hall at Fenway tickets", "MGM Music Hall at Fenway"]  # one SerpApi search each, every sync
+hall = "MGM Music Hall"
+location = "Boston, Massachusetts, United States"
+venue = "MGM Music Hall at Fenway, 2 Lansdowne St, Boston, MA"
+url = "https://crossroadspresents.com/pages/mgm-fenway-music-hall"
+details = "Check the date and time with the venue. This listing comes from Google, which misses some shows here."
+show_unknown_times = true
+partial = true
 category = "music"
 classify = true
 

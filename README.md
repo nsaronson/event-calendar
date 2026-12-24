@@ -252,8 +252,14 @@ Their showtimes for the next 7 days are the ones Google shows, through
 `{"serpapi": "YOUR_KEY"}`. The free plan's 250 searches a month are plenty: each
 sync uses one or two per theater. Without a key they're skipped.
 
+## MGM Music Hall
+Also from Google through SerpApi, with the same key: two searches a sync. Google
+lists about half the shows and often has the time wrong, so they appear with a date
+and "Check time", and link to the venue's page. One that Google stops listing stays
+for two weeks, since its results vary from day to day.
+
 ## Ticketmaster sources
-Celtics, Orpheum, House of Blues, MGM Music Hall and Gillette concerts need
+Celtics, Orpheum, House of Blues and Gillette concerts need
 your own key from developer.ticketmaster.com (*My Apps*, "Consumer Key"),
 saved as `.secrets/keys.json`: `{"ticketmaster": "YOUR_KEY"}`. Without one
 they're skipped.

@@ -6,7 +6,7 @@ from datetime import date, datetime, timezone
 from unittest.mock import patch
 
 from social_calendar import http, main, prices, sources
-from social_calendar.collect import categorise, merge_duplicates
+from social_calendar.collect import categorise, merge_duplicates, run_source
 from social_calendar.model import TZ, Event, SourceResult
 from social_calendar.sources import Window
 
@@ -540,6 +540,48 @@ class GoogleShowtimesTest(unittest.TestCase):
             self.assertTrue(http.allowed("https://serpapi.com/search.json?q=x"))
             self.assertFalse(http.allowed("https://serpapi.com/searches/x"))
             self.assertFalse(http.allowed("https://example.com/search.json"))
+
+
+class GoogleEventsTest(unittest.TestCase):
+    CONFIG = main.load_config()
+    SOURCE = CONFIG["sources"]["mgm-music-hall"]
+    WINDOW = Window(datetime(2026, 12, 24, 17, tzinfo=timezone.utc), 270)
+
+    @staticmethod
+    def listing(title, day, clock="8:00 PM", hall="MGM Music Hall at Fenway", kind="Concert"):
+        return {"title": title, "type": kind, "venue": {"name": hall},
+                "date": {"start_date": day, "when": f"{day}, {clock}" if clock else day}}
+
+    def test_dates_without_times(self):
+        found = sources.parse_google_events("mgm", self.SOURCE, [
+            self.listing("Gov't Mule", "Dec 31", "9:00 AM"), self.listing("FLO", "Feb 12", "11:00 PM"),
+            self.listing("Dylan Scott", "Feb 7", "3:00 AM"),  # the evening of the 6th
+            self.listing("The Xscape Room Tour", "Jan 23"), self.listing("Xscape Tickets", "Jan 23", None),
+            self.listing("Elsewhere", "Jan 5", hall="Paradise Rock Club"), self.listing("Undated", ""),
+            {"title": "Nothing else"}], self.WINDOW)
+        self.assertEqual([(e.title, e.start) for e in found], [
+            ("Gov't Mule", date(2026, 12, 31)), ("Xscape", date(2027, 1, 23)),
+            ("Dylan Scott", date(2027, 2, 6)), ("FLO", date(2027, 2, 12))])
+
+    def test_year(self):
+        for text, today, want in [("Dec 20", date(2026, 12, 24), date(2026, 12, 20)), ("Dec 1", date(2026, 12, 24), date(2027, 12, 1)),
+                                  ("Dec 31", date(2027, 1, 2), date(2027, 12, 31)), ("Feb 29", date(2027, 12, 1), date(2028, 2, 29)),
+                                  ("Soon", date(2027, 1, 2), None)]:
+            self.assertEqual(sources.coming_date(text, today), want)
+
+    def run_with(self, *replies):
+        with patch.dict("os.environ", {"SERPAPI_API_KEY": "k"}), patch.object(sources, "fetch_json", side_effect=replies):
+            return run_source("mgm-music-hall", self.CONFIG, self.WINDOW)
+
+    def test_shown_though_untimed(self):
+        result = self.run_with({"events_results": [self.listing("Styx", "Feb 21")]},
+                               {"events_results": [self.listing("Styx", "Feb 21"), self.listing("Guster", "Feb 27")]})
+        self.assertEqual([(e.title, e.timed, e.category) for e in result.events], [("Styx", False, "music"), ("Guster", False, "music")])
+        self.assertTrue(self.run_with({"error": "no results"}, {}).error)  # a failure, so saved shows stay
+
+    def test_needs_a_key(self):
+        with patch.dict("os.environ", {"SERPAPI_API_KEY": ""}), self.assertRaises(sources.Skip):
+            sources.google_events("mgm", self.SOURCE, self.WINDOW)
 
 
 if __name__ == "__main__":

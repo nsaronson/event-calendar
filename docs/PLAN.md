@@ -204,6 +204,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-24 | AMC Assembly Row's showtimes, every film, come from Google's results through SerpApi, with my own key (free: 250 searches a month, and a sync uses one or two). `http.py` skips robots.txt for that one API address | Asked for, as an exception to respecting site rules: AMC blocks automated visits, and its own API needs a vendor key. No prices or ticket links, only the next 7 days; the format (IMAX, Dolby) is in the details |
 | 2026-12-24 | Of the Mugar Omni Theater's films, only the ticket site's "Omni Hollywood" category is listed | Asked for: no regular showings of educational films |
 | 2026-12-24 | Kendall Square Cinema's showtimes come from Google through SerpApi, like AMC's. A sync now uses two to four searches | Landmark's terms rule out automated reading of its site |
+| 2026-12-24 | MGM Music Hall comes from Google's events through SerpApi, with dates but no times ("Check time"), linking to the venue's page. A sync now uses four to six searches. A show missing from the results stays two weeks before it counts as gone | No Ticketmaster key available. In a test Google had about half the shows, and its times were often wrong. Its results vary, so a missing show doesn't mean a cancelled one |
 
 ## Open questions
 

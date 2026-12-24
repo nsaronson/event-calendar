@@ -1156,6 +1156,57 @@ def parse_google_showtimes(name: str, settings: dict, data: dict, window: Window
     ) for (title, start), kinds in formats.items()]
 
 
+def google_events(name: str, settings: dict, window: Window) -> list[Event]:
+    """A venue's shows as Google lists them, through SerpApi (our key; one search
+    a run for each of `searches`). Google finds only some of the shows, a
+    different set each search, and its start times are often wrong, so events
+    get a date and no time. Settings: searches, hall = the venue's name on
+    Google, location, venue, url. Use with show_unknown_times and partial."""
+    key = os.environ.get("SERPAPI_API_KEY")
+    if not key:
+        raise Skip("no SerpApi key yet")
+    listed = []
+    for search in settings["searches"]:
+        query = urlencode({"engine": "google_events", "q": search, "location": settings["location"],
+                           "hl": "en", "gl": "us", "api_key": key})
+        listed += fetch_json(f"https://serpapi.com/search.json?{query}", attempts=2).get("events_results") or []
+    return parse_google_events(name, settings, listed, window)
+
+
+def parse_google_events(name: str, settings: dict, listed: list[dict], window: Window) -> list[Event]:
+    by_day: dict[date, Event] = {}
+    for item in listed:
+        if settings["hall"].lower() not in ((item.get("venue") or {}).get("name") or "").lower():
+            continue  # somewhere else in town
+        dates = item.get("date") or {}
+        day = coming_date(dates.get("start_date") or "", window.first)
+        if not day:
+            continue
+        # "Feb 7, 3:00 AM" is the show on the evening of the 6th.
+        if re.search(r"\b(12|[1-5]):\d\d AM", dates.get("when") or ""):
+            day -= timedelta(days=1)
+        title = re.sub(r"\s+tickets$", "", clean(item["title"]), flags=re.I)
+        # One show can be listed several ways; the shortest title is the plainest.
+        if day not in by_day or len(title) < len(by_day[day].title):
+            by_day[day] = Event(
+                source=name, uid=day.isoformat(), title=title, start=day, venue=settings["venue"],
+                url=settings["url"], details=settings.get("details", ""), text=item.get("type") or "",
+            )
+    return [by_day[day] for day in sorted(by_day)]
+
+
+def coming_date(text: str, today: date) -> date | None:
+    """"Feb 7" as a date: this year's, or next year's if that was over a week ago."""
+    for year in (today.year, today.year + 1):
+        try:
+            day = datetime.strptime(f"{text} {year}", "%b %d %Y").date()
+        except ValueError:  # not a date, or Feb 29 in the wrong year
+            continue
+        if day >= today - timedelta(days=7):
+            return day
+    return None
+
+
 def wp_theatre(name: str, settings: dict, window: Window) -> list[Event]:
     """Sites using WordPress's "Theater" plugin (Somerville Theatre, Capitol).
 
@@ -1893,7 +1944,7 @@ SOURCE_TYPES.update(
     ica=ica,
     harvard_film_archive=harvard_film_archive,
     coolidge=coolidge,
-    google_showtimes=google_showtimes,
+    google_showtimes=google_showtimes, google_events=google_events,
     wp_theatre=wp_theatre,
     crystal_ballroom=crystal_ballroom,
     eventbrite=eventbrite,

@@ -608,8 +608,10 @@ function weekendRange() {
   return [friday, addDays(friday, 2)];
 }
 
+// A date with neither a time nor a last day: the source doesn't know when it starts.
+const dayText = (e) => (e.end ? "All day" : "Check time");
 const timeText = (e) => e.all_day
-  ? (e.end ? `Runs to ${new Date(e.end + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}` : "All day")
+  ? (e.end ? `Runs to ${new Date(e.end + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}` : dayText(e))
   : new Date(e.start).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: TZ });
 
 // ------------------------------------------------------- calendar export
@@ -1338,7 +1340,8 @@ function whenCell(group) {
     const started = firstDay(e) <= today();
     if (e.end && e.end.slice(0, 10) !== firstDay(e)) {
       cell.append(el("span", "", started ? "Running" : "Opens"), el("span", "small", `to ${shortDate(e.end.slice(0, 10))}`));
-    } else cell.append(el("span", "", "All day"));
+    } else if (e.end) cell.append(el("span", "", "All day"));
+    else cell.append(el("span", "", "Check"), el("span", "small", "time")); // too wide for one line on a phone
     return cell;
   }
   // Up to three times stack. With more, or a film at several theaters (its lines
@@ -1710,7 +1713,7 @@ function renderDetail() {
   if (e.all_day) {
     when.textContent = e.end && e.end.slice(0, 10) !== firstDay(e)
       ? `${shortDate(firstDay(e))} – ${shortDate(e.end.slice(0, 10))} · times on the event page`
-      : `${name || long} · all day`;
+      : `${name || long} · ${e.end ? "all day" : "check the time with the venue"}`;
   } else when.textContent = `${name ? name + ", " : ""}${long} · ${timeText(e)}`;
 
   const parts = [top, title, when];
@@ -1841,7 +1844,7 @@ function datesSection(current) {
     const times = el("span", "date-times");
     for (const x of showings) {
       const flag = state.flags[x.id] || {};
-      const text = x.all_day ? (x.end && x.end.slice(0, 10) !== day ? `to ${shortDate(x.end.slice(0, 10))}` : "All day") : timeText(x);
+      const text = x.all_day ? (x.end && x.end.slice(0, 10) !== day ? `to ${shortDate(x.end.slice(0, 10))}` : dayText(x)) : timeText(x);
       const b = el("button", x.id === current.id ? "on" : "", `${flag.going ? "✓ " : flag.star ? "★ " : ""}${text}`);
       b.type = "button";
       b.setAttribute("aria-label", `${shortDay(day)}, ${text}${flag.going ? ", going" : flag.star ? ", starred" : ""}`);

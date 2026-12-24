@@ -27,7 +27,7 @@ and deploy it is in `README.md`.
   - Film: Brattle, Coolidge, Harvard Film Archive, Capitol Theatre (Arlington), Somerville
     Theatre (also concerts and stage shows), AMC Assembly Row and Kendall Square Cinema
     (through SerpApi), Mugar Omni Theater (feature films only)
-  - Concerts and events: Crystal Ballroom
+  - Concerts and events: Crystal Ballroom, MGM Music Hall (through SerpApi; dates only, about half its shows)
   - Sports: Red Sox, Bruins
   - Trivia, games and community: TriviaNearMe, Winter Hill, Remnant, Side Quest, Mighty
     Squirrel, ICA, Somerville city calendar, Somerville Winter Farmers Market, the Cambridge
@@ -69,7 +69,8 @@ and deploy it is in `README.md`.
 ## Waiting on a decision or a key
 
 - **Ticketmaster key** (free, developer.ticketmaster.com): would add the Celtics,
-  House of Blues, MGM Music Hall, Orpheum and Gillette concerts. Paradise and
+  House of Blues, Orpheum and Gillette concerts, and the MGM Music Hall shows and
+  times that Google misses. Paradise and
   Brighton Music Hall are also only on Ticketmaster and would need adding.
 - **Venue newsletters by email**: needs a domain, and a choice between AI parsing
   (small cost) and simple pattern matching (misses a lot).
