@@ -4,7 +4,7 @@
 //
 // A showing is one time of a show, with what picks.js asks about it, and its `event`:
 // `{ event, category, title, venue, minutes, dates, edge, screens, chain, weekly, library,
-// pinned }`.
+// pinned, big }`; `big`, a film that's a big release.
 
 const isWeekend = (weekday) => weekday === 0 || weekday === 6;
 const byMinutes = (a, b) => (pickMinutes(a) ?? Infinity) - (pickMinutes(b) ?? Infinity) || 0;
@@ -33,8 +33,36 @@ function showRow(showings, weekday) {
 function planDay(shows, options) {
   const keys = new Map([...shows].map(([key, showings]) => [showRow(showings, options.weekday), key]));
   const trivia = [...keys.keys()].filter((row) => row.category === "trivia");
-  const { parts, rest } = pickDay([...keys.keys()].filter((row) => !trivia.includes(row)), options);
+  const { parts, rest } = fillQuiet(pickDay([...keys.keys()].filter((row) => !trivia.includes(row)), options), options);
   return new Map([...parts, { name: "", rows: [...rest, ...trivia] }].flatMap(({ name, rows }) => rows.map((row) => [keys.get(row), { row, part: name }])));
+}
+
+// A day with fewer than this many picked gets the best of what's left, up to it: with a lot
+// hidden, some would otherwise be nothing but closed lines. What's hidden is never in `rest`.
+const QUIET_DAY = 4;
+function fillQuiet({ parts, rest }, { weekday, more = new Set(), less = new Set() }) {
+  const picked = parts.flatMap((part) => part.rows), added = [];
+  const times = PICK_PARTS[isWeekend(weekday) ? "weekend" : weekday === 5 ? "friday" : "weeknight"];
+  const partOf = (row) => times.findLast((part) => pickMinutes(row) >= part.from);
+  // Big releases come after everything else, then a library's classes, then other community events.
+  const worth = (row) => {
+    const shown = [...picked, ...added], count = (test) => shown.filter(test).length;
+    return (row.big ? -20 : row.library ? -10 : row.category === "community" ? -5 : 0) + rarity(row, isWeekend(weekday)) + (more.has(row.category) ? 1 : 0)
+      - count((x) => x.category === row.category) - 0.6 * count((x) => x.venue === row.venue);
+  };
+  while (picked.length + added.length < QUIET_DAY) {
+    const titles = new Set([...picked, ...added].map(pickTitle));
+    // Not what's on every week, has no time or is before work ends, or what you want less of.
+    const able = rest.filter((row) => !added.includes(row) && !row.weekly && row.minutes !== null && partOf(row).size && !less.has(row.category) && !titles.has(pickTitle(row)));
+    if (!able.length) break;
+    added.push(able.sort((a, b) => worth(b) - worth(a) || a.screens - b.screens || byMinutes(a, b))[0]);
+  }
+  const names = [...new Set([...times, ...parts].map((part) => part.name))];
+  return {
+    parts: names.map((name) => ({ name, rows: [...(parts.find((part) => part.name === name)?.rows || []), ...added.filter((row) => partOf(row).name === name)].sort(byMinutes) }))
+      .filter((part) => part.rows.length),
+    rest: rest.filter((row) => !added.includes(row)),
+  };
 }
 
 // The line something is folded into: "trivia", "weekly", "film", "time" (none listed) or its category.
