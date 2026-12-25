@@ -120,6 +120,9 @@ class SearchTest(unittest.TestCase):
     def test_nothing_typed(self):
         for query in ("", "  ", "?!"):
             self.assertIsNone(self.search(query))
+        # The page asks this as it opens, so the index isn't built until there's something to look for.
+        self.assertEqual(run("""const before = [searchEvents(events, ""), searchIndexes.has(events)];
+            searchEvents(events, "jazz"); console.log(JSON.stringify([...before, searchIndexes.has(events)]));"""), [None, False, True])
 
     def test_a_changed_category_is_noticed(self):
         self.assertEqual(run("""searchEvents(events, "comedy"); events[0].category_name = "Film"; events[0].category = "film";
