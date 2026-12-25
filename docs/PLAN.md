@@ -1,6 +1,6 @@
 # Social calendar: plan
 
-Last updated 2026-12-19. This is the living plan: decisions, open questions and next steps.
+Last updated 2026-12-25. This is the living plan: decisions, open questions and next steps.
 How to *use* the tool is in `README.md`.
 
 ## Problem
@@ -36,7 +36,7 @@ favorites and exclusions.
 
 ## Storage
 
-One DynamoDB table, one item per event (`social_calendar/events.py`). Off AWS, a local file
+One DynamoDB table, one item per event (`social_calendar/storage/events.py`). Off AWS, a local file
 (`.data/events.json`) stands in for it. Each item has:
 
 - **A stable id** built from the source and the source's own id for the event, so the same
@@ -223,6 +223,7 @@ Mostly yes, for one person and roughly 20 sources:
 | 2026-12-25 | The whole list still comes in one answer, not two weeks first. Instead the page asks for it before `app.js` has loaded, works out each day and time once, and visitors get CloudFront's older copy (up to an hour) while a new one is fetched | On a simulated mid-range phone on 4G the first events showed in 2.0 s, or 4.1 s when CloudFront had no copy; now 1.2 s and 3.2 s. Reading the JSON takes under 10 ms and it's already compressed (2.6 MB to 0.4 MB), so loading in stages would add a lot of rules (picks, repeats, counts) for little |
 | 2026-12-25 | The list everyone gets is made once, after a sync or a change, and kept compressed in the Flags table (`prebuilt.py`). Signed in, `/api/mine` adds what's personal and names the version of the list to use, which is part of the list's address (`/api/public/events/<version>`). A missing, damaged or out-of-date list is made again by whoever asks first. The page leaves out what has ended | Reading the whole events table took about 2.3 s, on every signed-in visit and whenever CloudFront had no copy. The Flags table because both functions can already use it, so `template.yaml` needn't change; S3 would need new permissions. A version, not a time limit, so an edit shows at once |
 | 2026-12-25 | The search index is built when it's first needed (the search box is tapped, or a link has a search in it), not on every visit. Drawing the first days first and the rest a moment later was tried and left out, as was `content-visibility` on days | On a simulated mid-range phone the index held up the first events by about 0.11 s. Splitting the drawing would show them about 0.1 s sooner again, but finish the list 0.1 s later and need care wherever a day isn't drawn yet; `content-visibility` saved 0.05 s and cuts off menus that open past the end of a day |
+| 2026-12-25 | The code is grouped by what it does: `social_calendar/` into `sources`, `collecting`, `storage` and `website`, and the page into files under `site/js` and `site/css`. Rows above this one use the old names (`sources.py`, `app.js`). The page's files stay plain scripts, loaded in order and sharing names; `scripts/build_site.py` joins them when publishing. The README is split too, with the details in `docs/`: using the site, how it works, adding sources and deploying | One file had grown to 4,672 lines and another to 2,046, and names like `store.py` and `tags.py` didn't say what was in them. Joined, because on a simulated mid-range phone 17 scripts and 11 stylesheets showed the first events about 0.17 s later than before; joined, it's the same as before. And the page's code arrives whole or not at all |
 
 ## Open questions
 

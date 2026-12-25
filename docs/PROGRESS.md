@@ -65,7 +65,7 @@ and deploy it is in `README.md`.
 - If sign-in doesn't work at `https://godosmth.com`, check it's in the Google client's
   *Authorized JavaScript origins*.
 - Run `scripts/deploy.sh` only after changing `template.yaml` or `.secrets/` (README,
-  "Deploying to AWS").
+  "Deploying"; details in `docs/deploying.md`).
 
 ## Waiting on a decision or a key
 

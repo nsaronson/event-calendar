@@ -14,7 +14,7 @@ working at once. So nobody edits or commits in the main folder, which stays on `
 
    Name the branch after the task. Work only in that folder, and leave other
    agents' folders and branches alone.
-2. **Try it** there: `./run.sh test`, `node --check` on any changed `site/*.js`, and for
+2. **Try it** there: `./run.sh test`, `node --check` on any changed `site/js/*.js`, and for
    page changes a look in a browser at desktop and phone widths. `.data/` isn't in git,
    so copy it in first (`cp -R <main folder>/.data .`); never point tests at the main
    folder's copy, which has real stars and hides. For the site on another port:
