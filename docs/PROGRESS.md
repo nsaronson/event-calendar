@@ -84,6 +84,3 @@ and deploy it is in `README.md`.
 - Can't be read automatically: Symphony Hall, Royale and Porter Square Books.
   (Handel and Haydn covers part of Symphony Hall.) Each is saved as a reminder (`./run.sh reminders --live`).
 - A venue that changes its name completely has to be favorited or hidden again.
-- To fix later: Passim's Open Mic and the Comedy Studio's Free Comedy Open-Mic are sometimes merged
-  as one show, being close by at the same time. Which one is kept can change between syncs (seen on
-  three dates), which could send a false "no longer listed" email.
