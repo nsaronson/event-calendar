@@ -1,4 +1,4 @@
-"""Build social_calendar/areas.json: neighborhood outlines for Boston, Cambridge, Somerville.
+"""Build social_calendar/storage/areas.json: neighborhood outlines for Boston, Cambridge, Somerville.
 
 Run rarely (the cities change these maybe once a decade):
 
@@ -23,7 +23,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parent.parent / "social_calendar" / "areas.json"
+OUT = Path(__file__).resolve().parent.parent / "social_calendar" / "storage" / "areas.json"
 UA = {"User-Agent": "social-calendar/1.0 (personal event calendar)"}
 BOSTON = ("https://data.boston.gov/dataset/bf1a7b50-4c72-4637-b0fa-11d632e3aff1/resource/"
           "e5849875-a6f6-4c9c-9d8a-5048b0fbd03e/download/boston_neighborhood_boundaries.geojson")

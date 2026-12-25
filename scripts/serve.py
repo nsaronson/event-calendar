@@ -71,7 +71,7 @@ if not (ROOT / ".data" / "events.json").exists():
 def restart_on_change():
     """Start afresh when the Python code changes, so it never runs out of step
     with config.toml. Waits while any file is half-written or has a mistake."""
-    files = lambda: [*(ROOT / "social_calendar").glob("*.py"), Path(__file__).resolve()]
+    files = lambda: [*(ROOT / "social_calendar").rglob("*.py"), Path(__file__).resolve()]
     stamp = lambda: {f: f.stat().st_mtime_ns for f in files()}
     seen = stamp()
     while True:

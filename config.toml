@@ -1,5 +1,5 @@
 # Everything you'd normally want to change lives in this file.
-# Preview changes:  ./run.sh preview      Publish them:  ./scripts/deploy.sh
+# Preview changes:  ./run.sh preview      Publish them:  merge to main
 
 horizon_days = 270            # how far ahead to look
 weekly_checked = 2026-12-20   # when the weekly events below were last checked; the Dashboard asks again after 60 days

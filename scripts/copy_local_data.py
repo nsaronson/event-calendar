@@ -43,7 +43,7 @@ with dynamo.Table(flags_table).batch_writer() as batch:
         for event_id, flag in items.items():
             batch.put_item(Item=clean({"user": user, "event_id": event_id, **flag}))
             marks += 1
-# The site's stored list of events is out of date now (social_calendar/prebuilt.py).
+# The site's stored list of events is out of date now (social_calendar/storage/public_events.py).
 dynamo.Table(flags_table).put_item(Item={"user": "_events", "event_id": "mark", "at": uuid.uuid4().hex})
 print(f"stars, settings, sources and reminders: {marks}")
 
