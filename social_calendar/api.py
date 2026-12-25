@@ -3,13 +3,18 @@
 GET  /api/config          sign-in settings (no sign-in needed)
 POST /api/session         swap a Google sign-in (1 hour) for our own 30-day login
 GET  /api/feed/<t>.ics    my starred and going events as a calendar feed (the link is the key)
-GET  /api/public/events   upcoming events, for anyone (no sign-in needed)
+GET  /api/public/events   upcoming events, for anyone (no sign-in needed); some may have
+                          ended since the list was made. /api/public/events/<version>
+                          is the same list, for a page that knows which one it needs
 GET  /api/public/lists/<id>  a published list of picks, for anyone with its link
 GET  /api/public/event/<id>, /api/public/list/<id>  small web pages: what a texted link
                           previews as, which send people on to the site (previews.py)
 POST /api/suggest         leave a suggestion or a note (no sign-in needed); the owner
                           reads them in GET /api/sources, and DELETE /api/suggest/<id>
-GET  /api/events          upcoming events, my flags and settings
+GET  /api/mine            what's added to that list when I'm signed in: my flags and settings,
+                          delisted events I marked, and the version of the list to use
+GET  /api/events          both in one, made from scratch: for pages opened before
+                          /api/mine, and if the other two fail
 GET  /api/admin           the last sync's summary, and how each source did (owner only,
                           like everything under /api/sources and /api/reminders)
 PUT  /api/admin/lists/<id>  {"blocked": true} takes down anyone's list; false lets them publish it again
@@ -55,7 +60,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import auth, health, http, ics, inbox, lists, posts, previews, tags
+from . import auth, health, http, ics, inbox, lists, posts, prebuilt, previews, tags
 from .auth import AuthError
 from . import added
 from .collect import categorise, category_list, load_config as read_config, run_source
@@ -66,12 +71,6 @@ from .sources import Window
 from .flags import get_flags, name_key, updated
 from .geo import census_match
 
-PUBLIC_FIELDS = (
-    "id", "title", "start", "end", "all_day", "venue", "url", "details",
-    "category", "category_name", "favorite", "first_seen", "status", "source", "geo",
-    "city", "neighborhood", "price", "deal", "auto_category",
-)
-ABOUT = "about"  # the description; sent only for events that have one
 _last_good: dict = {}
 
 
@@ -160,38 +159,37 @@ def signed_in_user(headers: dict) -> str:
 
 def listing(events, mine: dict) -> dict:
     """Upcoming events and what's needed to show them; `mine` adds delisted ones I marked."""
-    now = datetime.now(timezone.utc)
-    stored = events.load().values()
-    listed = [
-        {k: e.get(k) for k in PUBLIC_FIELDS} | ({ABOUT: e[ABOUT]} if e.get(ABOUT) else {})
-        for e in stored
-        if is_upcoming(e, now) and (e.get("status") == "active" or e["id"] in mine)
-    ]
-    # The day each source was first collected: what it had then isn't "new",
-    # it's just the source being added. (Past events are kept a year, so
-    # this survives the first batch of events ending.)
-    started = {}
-    for e in stored:
-        if e.get("first_seen") and e.get("source"):
-            started[e["source"]] = min(started.get(e["source"], "9999"), e["first_seen"])
-    listed.sort(key=lambda e: e["start"])
+    return prebuilt.listing(events.load().values(), category_list(load_config()), lambda e: prebuilt.is_active(e) or e["id"] in mine)
+
+
+def public_events(events, shelf, headers: dict, asked: str = "") -> dict:
+    """What anyone can see, as prebuilt.py made it: nothing about any person is in it.
+    CloudFront keeps a copy for PUBLIC_SECONDS, and for STALE_SECONDS more it answers
+    from that copy while it fetches a new one. An address with a version (`asked`)
+    never means a different list, so it's kept for as long as CloudFront and browsers like."""
     categories = category_list(load_config())
-    for e in listed:  # saved under a category since removed from config.toml
-        if e["category"] not in categories and "other" in categories:
-            e["category"], e["category_name"] = "other", categories["other"]["name"]
-    return {"events": listed, "categories": categories, "source_started": started}
+    try:
+        version, text = prebuilt.ready(events, shelf, categories, asked=asked)
+    except Exception as error:  # the list is a shortcut; without it, make one as ever
+        print(f"warning: couldn't use the stored list: {type(error).__name__}: {error}")
+        version, text = "", prebuilt.pack(prebuilt.public_listing(events.load().values(), categories))
+    kept = f"public, max-age=60, s-maxage={PUBLIC_SECONDS}, stale-while-revalidate={STALE_SECONDS}"
+    if asked:
+        kept = "public, max-age=86400, immutable" if version == asked else "no-store"
+    response = {"statusCode": 200, "headers": {"Content-Type": "application/json", "Cache-Control": kept, "Vary": "Accept-Encoding"}}
+    if "gzip" in headers.get("accept-encoding", ""):
+        response["headers"]["Content-Encoding"] = "gzip"
+        return {**response, "body": text, "isBase64Encoded": True}
+    return {**response, "body": prebuilt.unpack(text)}
 
 
-def public_events(events) -> dict:
-    """What anyone can see. Never reads the flags table, so nothing about the
-    owner can be in it. CloudFront keeps a copy for PUBLIC_SECONDS, and for
-    STALE_SECONDS more it answers from that copy while it fetches a new one."""
-    found = listing(events, {})
-    for e in found["events"]:
-        del e["favorite"]  # my picks in config.toml
-    response = reply(200, found)
-    response["headers"]["Cache-Control"] = f"public, max-age=60, s-maxage={PUBLIC_SECONDS}, stale-while-revalidate={STALE_SECONDS}"
-    return response
+def personal(user: str, events, flags) -> dict:
+    """Everything in /api/events that isn't the same for everyone."""
+    profile, mine = split_profile(flags.for_user(user))
+    hand = added.hand_events(flags, load_config()) if is_admin(user) else []
+    return {"user": user, "admin": is_admin(user), "flags": mine, "lists": lists.mine(flags, user), **settings(profile, user),
+            **({"hand": [h["key"] for h in hand], "ask": sum(h["ask"] for h in hand) + len(inbox.listing(flags)),
+                "once": [o["event"] for o in posts.listing(flags)]} if is_admin(user) else {})}
 
 
 def route(method: str, path: str, headers: dict, body: str, events=None, flags=None) -> dict:
@@ -200,13 +198,17 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
             "client_id": os.environ.get("GOOGLE_CLIENT_ID", ""),
             "dev": bool(os.environ.get("DEV_USER")) and not os.environ.get("AWS_LAMBDA_FUNCTION_NAME"),
         })
-    events = events or get_store()
-    if method == "GET" and path == "/api/public/events":
-        return public_events(events)
+    flags = flags or get_flags()
+    shelf = flags.shelf()
+    events = prebuilt.Marked(events or get_store(), shelf)  # whatever changes events makes the stored list out of date
+    lower = {k.lower(): v for k, v in headers.items()}
+    found = re.fullmatch(r"/api/public/events(?:/([0-9a-f]{16}))?", path)
+    if method == "GET" and found:
+        return public_events(events, shelf, lower, found.group(1) or "")
+    one_event = lambda event_id: prebuilt.event(events, shelf, category_list(load_config()), event_id)
     found = re.fullmatch(r"/api/public/event/([0-9a-f]{40})", path)
     if method in ("GET", "HEAD") and found:
-        return previews.event_page(events.load().get(found.group(1)), datetime.now(timezone.utc))
-    flags = flags or get_flags()
+        return previews.event_page(one_event(found.group(1)), datetime.now(timezone.utc))
     found = re.fullmatch(rf"/api/public/list/({lists.ID})", path)
     if method in ("GET", "HEAD") and found:
         return previews.list_page(lists.public(flags, found.group(1)))
@@ -236,7 +238,6 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
     found = re.fullmatch(r"/api/feed/(f1\.[A-Za-z0-9_-]+\.\d+\.[A-Za-z0-9_-]+)\.ics", path)
     if method == "GET" and found:
         return calendar_feed(found.group(1), events, flags)
-    lower = {k.lower(): v for k, v in headers.items()}
 
     if method == "POST" and path == "/api/session":
         token = lower.get("authorization", "").removeprefix("Bearer ").strip()
@@ -261,11 +262,14 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
         return reply(401, {"error": str(error)})
 
     if method == "GET" and path == "/api/events":
-        profile, mine = split_profile(flags.for_user(user))
-        hand = added.hand_events(flags, load_config()) if is_admin(user) else []
-        return reply(200, {"user": user, "admin": is_admin(user), "flags": mine, "lists": lists.mine(flags, user), **settings(profile, user), **listing(events, mine),
-                           **({"hand": [h["key"] for h in hand], "ask": sum(h["ask"] for h in hand) + len(inbox.listing(flags)),
-                              "once": [o["event"] for o in posts.listing(flags)]} if is_admin(user) else {})})
+        mine = personal(user, events, flags)
+        return reply(200, {**mine, **listing(events, mine["flags"])})
+
+    if method == "GET" and path == "/api/mine":
+        version, text = prebuilt.ready(events, shelf, category_list(load_config()), prebuilt.UNLISTED)
+        mine, now = personal(user, events, flags), datetime.now(timezone.utc)
+        marked = [e for e in json.loads(prebuilt.unpack(text))["events"] if e["id"] in mine["flags"] and is_upcoming(e, now)]
+        return reply(200, {**mine, "version": version, "unlisted": marked})
 
     if path in ("/api/admin", "/api/admin/clear-new", "/api/sources") or path.startswith(("/api/admin/lists/", "/api/sources/", "/api/reminders", "/api/hand/", "/api/posts", "/api/once", "/api/tag", "/api/suggest/")):
         if not is_admin(user):
@@ -295,7 +299,7 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
     found = re.fullmatch(r"/api/flags/([0-9a-f]{40})", path)
     if method == "PUT" and found:
         event_id = found.group(1)
-        event = events.load().get(event_id)
+        event = one_event(event_id)
         if event is None and not flags.one(user, event_id):  # a past one can still lose its marks
             return reply(404, {"error": "no such event"})
         try:

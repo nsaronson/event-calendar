@@ -723,32 +723,55 @@ function downloadIcs(e) {
 // --------------------------------------------------------------- API
 
 // The events and settings were asked for at the top of index.html, before this file
-// arrived. Each is used once, and only by whoever was signed in then; null if not, or if it failed.
+// arrived. Each is used once, and what's personal only by whoever was signed in then;
+// null if not, or if it failed.
 async function askedEarly(path) {
   const { [path]: answer, token } = window.early || {};
   if (!answer) return null;
   delete window.early[path];
-  return token === state.token ? answer : null;
+  return path !== "/api/mine" || token === state.token ? answer : null;
 }
 
 async function api(path, options = {}) {
   const headers = { "Content-Type": "application/json" };
-  if (state.token) headers.Authorization = `Bearer ${state.token}`;
+  if (state.token && !path.startsWith("/api/public/")) headers.Authorization = `Bearer ${state.token}`;
   const response = (!options.method && await askedEarly(path)) || await fetch(path, { ...options, headers });
   if (response.status === 401) { signOut(); throw new Error("Please sign in again."); }
   if (!response.ok) throw new Error(`Something went wrong (${response.status}).`);
   return response.json();
 }
 
-// Signed in: everything. Otherwise the public list, with the personal features
-// hidden (.mine-only in style.css, and signedIn() where things are drawn).
+// Everyone gets the same list. Signed in, what's yours is added to it; otherwise the
+// personal features are hidden (.mine-only in style.css, and signedIn() where things are drawn).
 const signedIn = () => Boolean(state.token || state.dev);
+const SHARED = "/api/public/events";
+// The list was made earlier, so some of it may have ended. Same rule as is_upcoming in events.py.
+const stillOn = (e) => (e.all_day ? lastDay(e) >= today() : new Date(e.start).getTime() > Date.now());
+const byStart = (a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0); // those at the same time stay in the order they came
+async function everything(mine) {
+  if (!mine) {
+    const list = await api(SHARED);
+    return { ...list, events: list.events.filter(stillOn) };
+  }
+  try {
+    let [list, own] = await Promise.all([api(SHARED), api("/api/mine")]);
+    // CloudFront or the browser may have kept an older list than the one there is now.
+    if (list.version !== own.version) list = await api(`${SHARED}/${own.version}`);
+    const events = list.events.filter(stillOn);
+    // Ones their venue stopped listing, that you'd marked. Unless listed again since.
+    const listed = new Set(own.unlisted.length ? events.map((e) => e.id) : []);
+    return { ...list, ...own, events: [...events, ...own.unlisted.filter((e) => !listed.has(e.id))].sort(byStart) };
+  } catch (error) {
+    if (!signedIn()) throw error; // the sign-in had run out
+    return api("/api/events"); // both in one, made from scratch
+  }
+}
 let loads = 0;
 async function load() {
   const turn = ++loads, mine = signedIn();
   setStatus("Loading…");
   try {
-    const data = await api(mine ? "/api/events" : "/api/public/events");
+    const data = await everything(mine);
     if (turn !== loads) return; // signed in or out meanwhile; the newer load wins
     document.body.classList.toggle("guest", !mine);
     document.body.classList.toggle("admin", Boolean(data.admin));

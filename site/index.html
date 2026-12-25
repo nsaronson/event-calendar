@@ -26,10 +26,10 @@
     const saved = JSON.parse(localStorage.getItem("session") || "null");
     if (saved && saved.expires * 1000 > Date.now() + 60e3) token = saved.token;
   } catch { /* signed out */ }
-  const path = token ? "/api/events" : "/api/public/events";
   window.early = {
     token,
-    [path]: fetch(path, token ? { headers: { Authorization: `Bearer ${token}` } } : {}).catch(() => null),
+    "/api/public/events": fetch("/api/public/events").catch(() => null),
+    ...(token ? { "/api/mine": fetch("/api/mine", { headers: { Authorization: `Bearer ${token}` } }).catch(() => null) } : {}),
     "/api/config": fetch("/api/config").catch(() => null),
   };
 })();

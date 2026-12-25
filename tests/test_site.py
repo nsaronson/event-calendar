@@ -57,7 +57,8 @@ class SiteTest(unittest.TestCase):
             const fetch = async (path, options = {}) => {
               asked.push([options.method || "GET", path, options.headers?.Authorization || ""]);
               if (broken) { broken = false; throw new Error("offline"); }
-              return { status, ok: status === 200, json: async () => path };
+              const refused = status === 401 && path === "/api/mine";
+              return { status: refused ? 401 : 200, ok: !refused, json: async () => path };
             };
             """ + "\n".join(functions) + """
             async function visit(session, work) {
@@ -73,26 +74,26 @@ class SiteTest(unittest.TestCase):
             (async () => {
               const out = {};
               out.guest = await visit(null, () => api("/api/public/events"));
-              out.mine = await visit(me, () => api("/api/events"));
+              out.mine = await visit(me, () => Promise.all([api("/api/public/events"), api("/api/mine")]));
               out.expired = await visit({ token: "s1.old", expires: 1 }, () => api("/api/public/events"));
               out.again = await visit(null, async () => { await api("/api/public/events"); await api("/api/public/events"); });
-              out.signedInSince = await visit(null, () => { state.token = "s1.new"; return api("/api/events"); });
-              out.otherAccount = await visit(me, () => { state.token = "s1.new"; return api("/api/events"); });
+              out.signedInSince = await visit(null, () => { state.token = "s1.new"; return Promise.all([api("/api/public/events"), api("/api/mine")]); });
+              out.otherAccount = await visit(me, () => { state.token = "s1.new"; return api("/api/mine"); });
               asked.length = 0; start(); state.token = storedToken();
               out.config = [Boolean(await askedEarly("/api/config")), await askedEarly("/api/config"), asked.length];
               broken = true;
               out.failed = await visit(null, () => api("/api/public/events"));
               status = 401;
-              out.refused = await visit(me, () => api("/api/events").catch(() => { status = 200; return api("/api/public/events"); }));
+              out.refused = await visit(me, () => api("/api/mine").catch(() => { status = 200; return api("/api/public/events"); }));
               console.log(JSON.stringify(out));
             })();"""], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        public, mine = "GET /api/public/events", "GET /api/events Bearer s1.me"
+        public, mine = "GET /api/public/events", "GET /api/mine Bearer s1.me"
         self.assertEqual(json.loads(result.stdout), {
-            "guest": [public], "mine": [mine], "expired": [public], "again": [public, public],
-            "signedInSince": [public, "GET /api/events Bearer s1.new"],
-            "otherAccount": [mine, "GET /api/events Bearer s1.new"],
-            "config": [True, None, 2], "failed": [public, public], "refused": [mine, public],
+            "guest": [public], "mine": [public, mine], "expired": [public], "again": [public, public],
+            "signedInSince": [public, "GET /api/mine Bearer s1.new"],
+            "otherAccount": [public, mine, "GET /api/mine Bearer s1.new"],
+            "config": [True, None, 3], "failed": [public, public], "refused": [public, mine],
         })
 
     @unittest.skipUnless(shutil.which("node"), "needs node")

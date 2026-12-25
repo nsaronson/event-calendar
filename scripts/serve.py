@@ -7,6 +7,7 @@
 
 Then open http://localhost:8000 (Google sign-in needs "localhost", not 127.0.0.1).
 """
+import base64
 import os
 import sys
 import threading
@@ -34,7 +35,7 @@ class Handler(SimpleHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length).decode() if length else ""
         result = route(method, self.path.split("?")[0], dict(self.headers), body)
-        data = result["body"].encode()
+        data = base64.b64decode(result["body"]) if result.get("isBase64Encoded") else result["body"].encode()
         self.send_response(result["statusCode"])
         for key, value in result["headers"].items():
             self.send_header(key, value)

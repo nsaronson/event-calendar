@@ -113,6 +113,25 @@ class LocalFlags:
     def put(self, user: str, event_id: str, flag: dict | None) -> None:
         self.change(user, event_id, lambda _: flag)
 
+    def shelf(self) -> LocalShelf:
+        return LocalShelf(self.path.with_name(f"{self.path.stem}-list.json"))
+
+
+class LocalShelf(LocalFlags):
+    """Where prebuilt.py keeps its lists on this computer: a file of its own, which can
+    be made again at any time, so it needs no backups."""
+
+    def _all(self) -> dict:
+        try:
+            return json.loads(self.path.read_text())
+        except (OSError, ValueError):
+            return {}
+
+    def _write(self, data: dict) -> None:
+        new = self.path.with_suffix(".tmp")
+        new.write_text(json.dumps(data))
+        os.replace(new, self.path)
+
 
 class DynamoFlags:
     def __init__(self, table_name: str, table=None):
@@ -125,7 +144,7 @@ class DynamoFlags:
     def for_user(self, user: str) -> dict[str, dict]:
         from boto3.dynamodb.conditions import Key
 
-        items, query = [], {"KeyConditionExpression": Key("user").eq(user)}
+        items, query = [], {"KeyConditionExpression": Key("user").eq(user), "ConsistentRead": True}
         while True:
             page = self.table.query(**query)
             items += page["Items"]
@@ -137,7 +156,7 @@ class DynamoFlags:
     def one(self, user: str, event_id: str) -> dict | None:
         from boto3.dynamodb.conditions import Key
 
-        found = self.table.query(KeyConditionExpression=Key("user").eq(user) & Key("event_id").eq(event_id))["Items"]
+        found = self.table.query(KeyConditionExpression=Key("user").eq(user) & Key("event_id").eq(event_id), ConsistentRead=True)["Items"]
         return {k: v for k, v in found[0].items() if k not in KEYS} if found else None
 
     def everyone(self) -> dict[str, dict[str, dict]]:
@@ -146,11 +165,16 @@ class DynamoFlags:
         while True:
             page = self.table.scan(**scan)
             for i in page["Items"]:
+                if "data" in i and "pieces" in i:  # prebuilt.py's lists
+                    continue
                 found.setdefault(i["user"], {})[i["event_id"]] = {
                     k: v for k, v in i.items() if k not in KEYS}
             if "LastEvaluatedKey" not in page:
                 return found
             scan["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+
+    def shelf(self) -> DynamoFlags:
+        return self  # prebuilt.py's lists are in the same table, under names of their own
 
     def put(self, user: str, event_id: str, flag: dict | None) -> None:
         if flag:

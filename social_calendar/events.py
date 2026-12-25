@@ -208,6 +208,10 @@ class LocalStore:
             return {}
         return {i["id"]: i for i in json.loads(self.path.read_text())}
 
+    def signature(self) -> str:
+        """Changes when the file does, even if something else wrote it."""
+        return str(self.path.stat().st_mtime_ns) if self.path.exists() else ""
+
     def write(self, items: list[dict]) -> None:
         if not items:
             return
@@ -231,13 +235,16 @@ class DynamoStore:
         self.table = table
 
     def load(self) -> dict[str, dict]:
-        items, query = [], {}
+        items, query = [], {"ConsistentRead": True}  # never a list without what was just saved
         while True:
             page = self.table.scan(**query)
             items += page["Items"]
             if "LastEvaluatedKey" not in page:
                 return {i["id"]: i for i in items}
             query["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+
+    def signature(self) -> str:
+        return ""  # nothing else writes the table; prebuilt.Marked keeps track
 
     def write(self, items: list[dict]) -> None:
         with self.table.batch_writer() as batch:
