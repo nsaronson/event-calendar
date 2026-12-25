@@ -66,9 +66,7 @@ function distance(e) {
   return home && there ? miles(home, there) : null;
 }
 
-// Streets add roughly a third to the straight line; walking is about 3 mph.
 const milesText = (d) => `${d < 10 ? d.toFixed(1) : Math.round(d)} mi`;
-const walkText = (d) => (d <= 1.5 ? `~${Math.max(5, Math.round((d * 1.3 / 3) * 60 / 5) * 5)} min walk` : "");
 
 function directionsLink(e) {
   const query = { api: "1", destination: e.venue, travelmode: "transit" };
@@ -1520,10 +1518,9 @@ function row(group, more) {
   const where = [e.neighborhood || e.city, away !== null ? milesText(away) : ""].filter(Boolean);
   if (where.length) {
     const extra = el("span", "place-extra", ` · ${where[0]}`);
-    // Wider screens have room for the city and the walk too.
+    // Wider screens have room for the city too.
     if (e.neighborhood && e.city) extra.append(el("span", "wide-place", `, ${e.city}`));
     if (where[1]) extra.append(` · ${where[1]}`);
-    if (away !== null && walkText(away)) extra.append(el("span", "wide-place", ` · ${walkText(away)}`));
     place.append(extra);
   }
   sub.append(tagOf(e.category, e.category_name, "cat-word"));
@@ -1989,7 +1986,7 @@ function renderDetail() {
   if (address) where.append(el("span", "", address));
   const facts = [areaText(e)];
   const away = distance(e);
-  if (away !== null) facts.push(`${milesText(away)} from home${walkText(away) ? ", " + walkText(away) : ""}`);
+  if (away !== null) facts.push(`${milesText(away)} from home`);
   where.append(el("span", "muted", facts.filter(Boolean).join(" · ")));
   parts.push(where);
 
