@@ -89,6 +89,7 @@ def load_config() -> dict:
 
 
 PUBLIC_SECONDS = 600
+STALE_SECONDS = 3000  # then an older copy is shown while a new one is fetched, up to an hour (MaxTTL in template.yaml)
 NAME_LISTS = ("fav_venues", "fav_series", "hidden_venues", "hidden_series", "hidden_films", "fav_only", "more_of", "less_of")
 OPPOSITE = {"more_of": "less_of", "less_of": "more_of"}  # a name is in one or neither
 PROFILE = "profile"  # stored alongside flags, under this id instead of an event id
@@ -183,12 +184,13 @@ def listing(events, mine: dict) -> dict:
 
 def public_events(events) -> dict:
     """What anyone can see. Never reads the flags table, so nothing about the
-    owner can be in it. CloudFront keeps a copy for PUBLIC_SECONDS."""
+    owner can be in it. CloudFront keeps a copy for PUBLIC_SECONDS, and for
+    STALE_SECONDS more it answers from that copy while it fetches a new one."""
     found = listing(events, {})
     for e in found["events"]:
         del e["favorite"]  # my picks in config.toml
     response = reply(200, found)
-    response["headers"]["Cache-Control"] = f"public, max-age=60, s-maxage={PUBLIC_SECONDS}"
+    response["headers"]["Cache-Control"] = f"public, max-age=60, s-maxage={PUBLIC_SECONDS}, stale-while-revalidate={STALE_SECONDS}"
     return response
 
 

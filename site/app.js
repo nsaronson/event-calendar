@@ -655,7 +655,13 @@ const addDays = (day, n) => {
 };
 const weekday = (day) => new Date(day + "T12:00:00Z").getUTCDay(); // 0 = Sunday
 
-function firstDay(e) { return e.all_day ? e.start.slice(0, 10) : localDay(new Date(e.start)); }
+const startDays = new Map(); // worked out once per start time: it's slow on a phone, and asked thousands of times
+function firstDay(e) {
+  if (e.all_day) return e.start.slice(0, 10);
+  let day = startDays.get(e.start);
+  if (!day) startDays.set(e.start, day = localDay(new Date(e.start)));
+  return day;
+}
 function lastDay(e) { return e.all_day && e.end ? e.end.slice(0, 10) : firstDay(e); }
 function onDay(e, day) { return firstDay(e) <= day && day <= lastDay(e); }
 
@@ -668,9 +674,10 @@ function weekendRange() {
 
 // A date with neither a time nor a last day: the source doesn't know when it starts.
 const dayText = (e) => (e.end ? "All day" : "Check time");
+const clockFormat = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: TZ }); // making one each time is slow
 const timeText = (e) => e.all_day
   ? (e.end ? `Runs to ${new Date(e.end + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}` : dayText(e))
-  : new Date(e.start).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: TZ });
+  : clockFormat.format(new Date(e.start));
 
 // ------------------------------------------------------- calendar export
 
@@ -715,10 +722,19 @@ function downloadIcs(e) {
 
 // --------------------------------------------------------------- API
 
+// The events and settings were asked for at the top of index.html, before this file
+// arrived. Each is used once, and only by whoever was signed in then; null if not, or if it failed.
+async function askedEarly(path) {
+  const { [path]: answer, token } = window.early || {};
+  if (!answer) return null;
+  delete window.early[path];
+  return token === state.token ? answer : null;
+}
+
 async function api(path, options = {}) {
   const headers = { "Content-Type": "application/json" };
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
-  const response = await fetch(path, { ...options, headers });
+  const response = (!options.method && await askedEarly(path)) || await fetch(path, { ...options, headers });
   if (response.status === 401) { signOut(); throw new Error("Please sign in again."); }
   if (!response.ok) throw new Error(`Something went wrong (${response.status}).`);
   return response.json();
@@ -4623,7 +4639,7 @@ trackHeader();
   const { asked } = address;
   if (asked && !asked.route && asked.filters !== undefined) asked.apply = !reloaded || asked.filters !== filterAddress();
   document.body.classList.toggle("guest", !state.token);
-  const config = await (await fetch("/api/config")).json();
+  const config = await (await askedEarly("/api/config") || await fetch("/api/config")).json();
   state.dev = config.dev;
   $("signOut").hidden = config.dev;
   $("signOutMenu").hidden = config.dev;

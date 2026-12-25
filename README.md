@@ -33,7 +33,8 @@ Anyone can browse the events (All and Venues, with search and filters). Stars,
 Going, Saved, hidden things, distance and Profile need a
 sign-in. Visitors get a separate
 list (`/api/public/events`) that never reads personal data; CloudFront keeps a copy
-for 10 minutes, so they can be that far behind a sync. A published list
+for 10 minutes, then shows that copy for up to an hour while it fetches a new one, so they
+can be an hour behind a sync. A published list
 (`/api/public/lists/<id>`) is the one other thing visitors can read. The preview pages for links show only what's in those two. Lists are kept apart
 from stars and hides, and the owner's email is never sent out.
 
