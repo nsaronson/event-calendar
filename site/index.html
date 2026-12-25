@@ -16,6 +16,24 @@
 <link rel="alternate icon" href="icon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <script>try { if (localStorage.getItem("theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch { /* light */ }</script>
+<script>
+// Ask for the events and settings now, not once app.js has loaded: the events are the longest wait.
+// app.js picks these up (askedEarly).
+// "session" is read as storedToken() there does.
+(() => {
+  let token = null;
+  try {
+    const saved = JSON.parse(localStorage.getItem("session") || "null");
+    if (saved && saved.expires * 1000 > Date.now() + 60e3) token = saved.token;
+  } catch { /* signed out */ }
+  const path = token ? "/api/events" : "/api/public/events";
+  window.early = {
+    token,
+    [path]: fetch(path, token ? { headers: { Authorization: `Bearer ${token}` } } : {}).catch(() => null),
+    "/api/config": fetch("/api/config").catch(() => null),
+  };
+})();
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="guest">

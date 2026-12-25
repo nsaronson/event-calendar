@@ -79,6 +79,7 @@ class ApiTest(unittest.TestCase):
             self.assertNotIn("favorite", data["events"][0])
             self.assertNotIn("Secret", response["body"])
             self.assertIn("s-maxage=600", response["headers"]["Cache-Control"])
+            self.assertIn("stale-while-revalidate=3000", response["headers"]["Cache-Control"])
             # Everything else still needs a sign-in.
             for method, path in (("GET", "/api/events"), ("GET", "/api/history"), ("GET", "/api/admin"), ("POST", "/api/admin/clear-new"), ("POST", "/api/posts"), ("POST", "/api/tag"), ("POST", "/api/once"), ("DELETE", "/api/once/20261220-0a0a0a0a"), ("GET", "/api/sources"),
                                  ("PUT", f"/api/flags/{event_id}"), ("PUT", "/api/profile"), ("POST", "/api/sources"),
