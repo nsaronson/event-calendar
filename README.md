@@ -86,6 +86,8 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
 - **Include or exclude** (Category and Where): tap a name for only that, or
   Exclude for everything but that. A neighborhood's own choice beats its city's,
   so you can have Cambridge but not Inman Square.
+- **Colors**: each category has its own, always beside its icon and name; Play, Listen, Watch
+  and Explore have theirs for their headings (`color` and `category_groups` in `config.toml`).
 - **Somewhere** has sections whose groups fold away (this browser remembers
   which; Collapse all does every group at once). Venues: every venue, with its own search,
   grouped by event type or by area (city, then neighborhood), and sorted within each group

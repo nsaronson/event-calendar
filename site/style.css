@@ -271,8 +271,9 @@ main { max-width: var(--page); margin: 0 auto; padding: 0 16px 48px; }
   border: 1px solid color-mix(in srgb, var(--cat, #888) 50%, transparent);
   border-radius: 999px; padding: 1px 8px; line-height: 1.5; white-space: nowrap;
 }
-.glyph { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: var(--cat, currentColor); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.tag .glyph { stroke: color-mix(in srgb, var(--cat, #888) 80%, var(--ink)); }
+/* Mixed with the text color, which is dark or light with the theme, so thin lines and
+   small words in a category's color can be read in both. */
+.glyph { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: color-mix(in srgb, var(--cat, currentColor) 80%, var(--ink)); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .pick .glyph { width: 18px; height: 18px; margin-right: -3px; }
 /* In the list's narrow column a long name takes two lines. */
 .cat-col .tag { white-space: normal; line-height: 1.2; padding: 3px 0; border: 0; background: none; color: color-mix(in srgb, var(--cat, #888) 75%, var(--ink)); }

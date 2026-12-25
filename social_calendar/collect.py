@@ -47,11 +47,12 @@ def load_config(path: Path = CONFIG, *, strict: bool = True) -> dict:
 
 
 def category_list(config: dict) -> dict[str, dict]:
-    """{key: name, color, group} in the order to show them: by group, then as in config.toml."""
+    """{key: name, color, group, group_color} in the order to show them: by group, then as in config.toml."""
     colors = config.get("category_groups", {})
     groups = list(colors)
     place = lambda c: groups.index(c["group"]) if c.get("group") in groups else len(groups)
-    return {k: {"name": c["name"], "color": colors.get(c.get("group"), "#8a8f98"), "group": c.get("group", "")}
+    of_group = lambda c: colors.get(c.get("group"), "#8a8f98")
+    return {k: {"name": c["name"], "color": c.get("color") or of_group(c), "group": c.get("group", ""), "group_color": of_group(c)}
             for k, c in sorted(config["categories"].items(), key=lambda kc: place(kc[1]))}
 
 
