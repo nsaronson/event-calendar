@@ -798,6 +798,13 @@ function hideRow(group) {
   } : null, film ? "Hide at all theaters" : undefined);
 }
 
+// Every time of a show that day that could be hidden; for a film, at any theater.
+function sameDay(e) {
+  const same = e.category === "film" ? (x) => x.category === "film" && filmKey(x) === filmKey(e) && !isRemake(x, e) : (x) => seriesKey(x) === seriesKey(e);
+  return state.events.filter((x) => firstDay(x) === firstDay(e) && same(x) && !isHidden(x) && !isKept(x)
+    && (x.all_day || new Date(x.start).getTime() >= Date.now() - 30 * 60e3));
+}
+
 // Undo Hide on a row's events. If something else hides them too, say so.
 function unhideRow(group) {
   const ids = group.map((x) => x.id).filter((id) => state.flags[id]?.hide);
@@ -1465,6 +1472,9 @@ function timeList(group) {
   return times.map(([clock, half], i) => (times[i + 1]?.[1] === half ? clock : `${clock}\u00a0${half}`)).join(", ");
 }
 
+// Whether a row can be hidden with one click or swipe: never what you saved or are going to.
+const canTidy = (group) => signedIn() && state.tab !== "mine" && !addingTo() && !group.every(isHidden) && !group.some(isKept);
+
 // The buttons of a row, here for every kind of row: thumbs up and down, or Add, while adding to
 // a list. With `choose`, which showing to save is chosen in its details.
 function rowButtons(group, { choose = false, name = group[0].title } = {}) {
@@ -1482,7 +1492,9 @@ function rowButtons(group, { choose = false, name = group[0].title } = {}) {
     if (group.some((x) => state.flags[x.id]?.hide)) unhideRow(group);
     else openRow(group); // hidden with its venue, series or film: undo it there
   })];
-  return thumbs(group, icon, choose);
+  // Just tidying up, which says nothing about taste. Shown when you point at the row; on phones, swipe.
+  const tidy = canTidy(group) ? [icon("tidy", "✕", "Hide for the day", () => hideRow(group))] : [];
+  return [...tidy, ...thumbs(group, icon, choose)];
 }
 
 // Thumbs up: more like it. Thumbs down: less. Each shapes the picks from your next visit, and
@@ -1619,7 +1631,7 @@ function row(group, more, { brief = false } = {}) {
     return r;
   }
   buttons.append(...rowButtons(group, { choose: shared })); // which theater? Choose in its details
-  if (signedIn() && state.tab !== "mine" && !addingTo() && !hidden && !group.some(isKept)) swipeToHide(r, group);
+  if (canTidy(group)) swipeToHide(r, group);
   return r;
 }
 
@@ -1824,6 +1836,7 @@ function filmLine(day, { id, group, name, theaters }) {
     const buttons = el("div", "row-buttons mine-only");
     buttons.append(...rowButtons(group, { choose: true, name }));
     box.firstChild.append(buttons);
+    if (canTidy(group)) swipeToHide(box, group);
   }
   return box;
 }
@@ -1876,6 +1889,7 @@ function smallRow(group, name, what, times, { time = "", at = "", buttons: withB
   const buttons = el("div", "row-buttons mine-only");
   buttons.append(...rowButtons(group, { choose: group.length > 1, name: at ? name : `${filmParts(e.title).name}, ${name}` }));
   box.append(buttons);
+  if (canTidy(group)) swipeToHide(box, group);
   return box;
 }
 
@@ -2213,6 +2227,8 @@ function hideMenu(e, flag, series) {
     setFlag(e.id, { hide: true });
     toast(e.title, () => setFlag(e.id, { hide: false }));
   });
+  const that = sameDay(e);
+  if (that.length > 1) choice(`Hide on ${shortDay(firstDay(e))} (all ${that.length} times)`, () => hideRow(that));
   if (e.category === "film") {
     const saved = hiddenFilm(e);
     choice(saved ? "Unhide this film" : "Hide at all theaters", () => toggleHidden("film", saved || filmName([e])));

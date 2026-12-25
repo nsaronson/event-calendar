@@ -259,6 +259,14 @@ main { max-width: var(--page); margin: 0 auto; padding: 0 16px 48px; }
 .row-buttons { display: flex; flex-direction: column; margin-top: -6px; }
 .thumb svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 .dislike svg { rotate: 180deg; }
+.tidy { display: none; font-size: 13px; }
+/* With a mouse, there but unseen until you point at the row, so nothing shifts. */
+@media (hover: hover) {
+  .tidy { display: inline-grid; opacity: 0; }
+  .row:hover .tidy, .small-row:hover .tidy, .film-head:hover .tidy { opacity: 0.6; }
+  .icon.tidy:hover, .icon.tidy:focus-visible { opacity: 1; }
+}
+.map-panel .tidy { display: none; }
 .icon.like.on, .action.like.on { color: var(--accent); }
 .icon.dislike.on, .action.dislike.on { color: var(--bad); border-color: var(--bad); background-color: transparent; }
 .thumb.on svg { fill: color-mix(in srgb, currentColor 25%, transparent); }
@@ -704,6 +712,7 @@ body:not(.admin) .admin-only { display: none !important; }
 .tuck-body > :last-child { border-bottom: 0; }
 /* The movies: a heading for each kind, a line for each film, then its theaters. */
 .film-kind { margin: 12px 0 2px; font-size: 13px; color: var(--muted); }
+.film, .small-row { position: relative; }
 .film-head { display: flex; align-items: center; gap: 4px; }
 .film-head .row-buttons { flex: none; flex-direction: row; margin: 0; }
 .film-line { display: grid; grid-template-columns: 11px minmax(0, 1fr); gap: 0 8px; flex: 1; min-width: 0; padding: 7px 0; }
