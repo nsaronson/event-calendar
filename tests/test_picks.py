@@ -152,6 +152,20 @@ class PicksTest(unittest.TestCase):
         self.assertNotIn(last["title"], pick(rows)[0]["Evening"])
         self.assertIn(last["title"], pick(rows, saved=[last["venue"]])[0]["Evening"])
 
+    def test_early_and_late_both_get_in(self):
+        # Twelve as good as each other, most of them at 7: the ones at 5 and 9:30 get in too.
+        kinds = ("music", "comedy", "games", "sports")
+        rows = [r for c in kinds for r in several(3, c)] + [row("Late band", at=21.5), row("Early band", at=17)]
+        picked = pick(rows)[0]["Evening"]
+        self.assertEqual(len(picked), 8)
+        self.assertIn("Late band", picked)
+        self.assertIn("Early band", picked)
+
+    def test_a_different_time_never_beats_a_rarer_event(self):
+        rare = [row(f"Rare {n}", c) for n, c in enumerate(("music", "comedy", "games", "sports", "theater", "other", "festivals", "circus"))]
+        self.assertEqual(len(pick(rare + [row("Late, 3 dates", "dance", 22, dates=3)])[0]["Evening"]), 8)
+        self.assertNotIn("Late, 3 dates", pick(rare + [row("Late, 3 dates", "dance", 22, dates=3)])[0]["Evening"])
+
     def test_pinned_always_shows_and_takes_no_place(self):
         pinned = [row(f"Pinned {n}", "music", 19, venue="The Jungle", dates=40, weekly=True, pinned=True) for n in range(12)]
         others = [*several(3), *several(3, "comedy"), *several(3, "sports"), row("Jungle one", "games", venue="The Jungle")]

@@ -3,8 +3,8 @@
 //
 // Each part of the day is filled one event at a time with the one that scores highest.
 // Rare things score most, and each one chosen lowers the score of others in its category
-// or at its venue, so a day comes out varied. Something on for weeks scores nothing, and
-// a quiet day stays short.
+// or at its venue, and a little of those starting around the same time, so a day comes
+// out varied. Something on for weeks scores nothing, and a quiet day stays short.
 
 // The parts of a day, how many events each holds and when it starts and ends.
 // On Friday and weeknights, only what's on after work.
@@ -18,6 +18,10 @@ const PICK_PARTS = {
 const PICK_FEW_DATES = 3; // this many or fewer is rare
 const PICK_CATEGORY_MOST = 3, PICK_CATEGORY_MOST_MORE = 4; // in one part; the second for a category you want more of
 const PICK_VENUE_MOST = 2; // in the whole day
+
+// Starting around when something chosen does, so that early and late both get in. Less
+// than the smallest step between scores (0.1), however many are chosen: it only settles ties.
+const PICK_SAME_TIME = 0.09, PICK_TIME_APART = 2 * 60; // the most it costs, and how far apart costs nothing
 
 const pickMinutes = (row) => (row.minutes === null || row.minutes === undefined ? null : row.minutes < PICK_NIGHT_ENDS ? row.minutes + 24 * 60 : row.minutes);
 // "The Debut (2026)", "The Debut in 35mm" and "The Debut" are one title.
@@ -65,19 +69,21 @@ function pickDay(rows, { weekday, more = new Set(), less = new Set(), savedVenue
     if (rare) base.set(row, rare + (more.has(row.category) ? 1.6 : 0) + (savedVenues.has(row.venue) ? 0.5 : 0));
   }
   for (const part of parts) {
-    const able = [...base.keys()].filter((row) => partOf(row) === part), categories = new Map();
+    const able = [...base.keys()].filter((row) => partOf(row) === part), categories = new Map(), times = [];
+    const crowding = (row) => PICK_SAME_TIME * Math.max(0, 1 - Math.min(...times.map((m) => Math.abs(m - pickMinutes(row)))) / PICK_TIME_APART);
     for (let left = part.size; left > 0; left--) {
       let best = null, most = 0; // nothing at 0 or less: better a short list than a padded one
       for (const row of able) {
         const alike = categories.get(row.category) || 0, there = venues.get(row.venue) || 0;
         if (shown.has(row) || titles.has(pickTitle(row)) || there >= PICK_VENUE_MOST) continue;
         if (alike >= (more.has(row.category) ? PICK_CATEGORY_MOST_MORE : PICK_CATEGORY_MOST)) continue;
-        const score = base.get(row) - alike - 0.6 * there;
+        const score = base.get(row) - alike - 0.6 * there - crowding(row);
         if (score > most + 1e-9) { best = row; most = score; } // a tie goes to the earlier one
       }
       if (!best) break;
       shown.add(best);
       titles.add(pickTitle(best));
+      times.push(pickMinutes(best));
       categories.set(best.category, (categories.get(best.category) || 0) + 1);
       venues.set(best.venue, (venues.get(best.venue) || 0) + 1);
     }
