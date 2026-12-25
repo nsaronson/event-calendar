@@ -110,3 +110,15 @@ function triviaKind(title) {
   const name = title.replace(/\s+(?:at|@)\s.*$/i, "").trim();
   return /^(?:the |weekly |pub |bar )*(?:trivia|quiz)(?: night)?$/i.test(name) ? "" : name;
 }
+
+// Hiding a show again on another day: how many of its days are now hidden, if that's worth
+// offering to hide them all, or 0. `showings` are all of its own, as `{ day, hidden, now, left }`:
+// `now`, just hidden; `left`, still ahead and not hidden. `asked` is how many days were hidden
+// when this was last offered; ignored then, it waits for three more.
+const OFFER_DAYS = 3;
+function daysToOffer(showings, asked = 0) {
+  const daysOf = (test) => new Set(showings.filter(test).map((s) => s.day));
+  const now = daysOf((s) => s.now), before = daysOf((s) => s.hidden && !s.now), days = daysOf((s) => s.hidden);
+  const another = [...now].some((day) => !before.has(day)), more = [...daysOf((s) => s.left)].some((day) => !now.has(day));
+  return another && more && days.size >= asked + OFFER_DAYS ? days.size : 0;
+}

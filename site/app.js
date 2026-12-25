@@ -187,13 +187,16 @@ function renderInPlace() {
 }
 
 // "Hidden: …" with Undo, for a few seconds, and maybe one more button. With no name, it goes away.
+// An `offer` asks something: its other button is the main one, and it stays longer, as long as
+// you're pointing at it or have tabbed into it.
 let toastTimer = 0;
 const tell = (text) => toast("", null, text); // the same box, for anything else
-function toast(name, undo, text = name && `Hidden: ${name}`, everyDate = null, allWords = "Hide every date", undoWords = "Undo") {
+function toast(name, undo, text = name && `Hidden: ${name}`, everyDate = null, allWords = "Hide every date", undoWords = "Undo", offer = false) {
   const box = $("toast");
   clearTimeout(toastTimer);
   box.hidden = !text;
   if (!text) return;
+  box.classList.toggle("offer", offer);
   $("toastText").textContent = text;
   $("toastUndo").hidden = !undo;
   $("toastUndo").textContent = undoWords;
@@ -203,7 +206,8 @@ function toast(name, undo, text = name && `Hidden: ${name}`, everyDate = null, a
   $("toastAll").onclick = () => { toast(); everyDate(); };
   // While details are open, only what's inside them can be seen and tapped.
   ($("detail").open ? $("detail") : document.body).append(box);
-  toastTimer = setTimeout(() => toast(), 8000);
+  const leave = () => { if (offer && box.matches(":hover, :focus-within")) toastTimer = setTimeout(leave, 3000); else toast(); };
+  toastTimer = setTimeout(leave, offer ? 20000 : 8000);
 }
 const toggleFavorite = (kind, name) =>
   (kind === "venue" ? toggleName("favVenues", "fav_venues", name) : toggleName("favSeries", "fav_series", name));
@@ -786,23 +790,44 @@ async function setFlags(ids, change) {
 
 // Hide one row (all its times that day) from the list, by × or by swiping. For
 // something that repeats, the message also offers to hide every date; for a
-// film, to hide it altogether.
+// film, to hide it altogether. On the third day of the same show, that's the question.
+const hideOffers = new Map(); // by show, how many days were hidden when this visit last asked
 function hideRow(group) {
   const e = group[0], key = seriesKey(e), film = e.category === "film", ids = group.map((x) => x.id).filter((id) => !state.flags[id]?.hide);
   const back = () => setFlags(ids, { hide: false });
+  const byKeyboard = document.activeElement?.matches("button:focus-visible");
   setFlags(ids, { hide: true });
+  const show = tasteKey(e), asked = hideOffers.get(show) || 0;
+  const days = daysToOffer(state.events.filter(sameShow(group)).map((x) => ({
+    day: firstDay(x), now: ids.includes(x.id), hidden: Boolean(state.flags[x.id]?.hide) && !isKept(x),
+    left: !isHidden(x) && !isKept(x) && x.status !== "gone" && !isOver(x),
+  })), asked);
   const repeats = (state.series.get(key)?.count || 1) > group.length;
-  toast(e.title, back, undefined, film || repeats ? () => {
+  const everyDate = days || ((film || repeats) && !hiddenWith(e)) ? () => {
     back();
     toggleHidden(film ? "film" : "series", film ? filmName(group) : key);
-  } : null, film ? "Hide at all theaters" : undefined);
+  } : null;
+  const allWords = film ? "Hide at all theaters" : undefined;
+  if (!days) { toast(e.title, back, undefined, everyDate, allWords); return; }
+  hideOffers.set(show, days);
+  toast("", () => { hideOffers.set(show, asked); back(); },
+    `That's ${days} days of ${film ? filmParts(e.title).name : e.title.trim()} hidden. ${film ? "Hide it everywhere?" : "Hide the rest too?"}`,
+    everyDate, allWords, undefined, true);
+  // The row and its button are gone: Tab goes on to the answers. Not onto one, so a second Enter can't pick it.
+  if (byKeyboard) $("toast").focus({ preventScroll: true });
 }
+
+// Whether something is the same show as a row's: the same film at any theater, or the same title and venue.
+function sameShow(group) {
+  const e = group[0], key = seriesKey(e);
+  return e.category === "film" ? (x) => x.category === "film" && filmKey(x) === filmKey(e) && !group.some((y) => isRemake(x, y)) : (x) => seriesKey(x) === key;
+}
+const isOver = (e) => !e.all_day && new Date(e.start).getTime() < Date.now() - 30 * 60e3;
 
 // Every time of a show that day that could be hidden; for a film, at any theater.
 function sameDay(e) {
-  const same = e.category === "film" ? (x) => x.category === "film" && filmKey(x) === filmKey(e) && !isRemake(x, e) : (x) => seriesKey(x) === seriesKey(e);
-  return state.events.filter((x) => firstDay(x) === firstDay(e) && same(x) && !isHidden(x) && !isKept(x)
-    && (x.all_day || new Date(x.start).getTime() >= Date.now() - 30 * 60e3));
+  const same = sameShow([e]);
+  return state.events.filter((x) => firstDay(x) === firstDay(e) && same(x) && !isHidden(x) && !isKept(x) && !isOver(x));
 }
 
 // Undo Hide on a row's events. If something else hides them too, say so.
@@ -1555,7 +1580,7 @@ function row(group, more, { brief = false } = {}) {
     ? `${filmParts(e.title).name}, ${lines.map((line) => `${theaterName(line[0])}: ${line.map(timeText).join(" and ")}`).join("; ")}`
     : `${e.title}, ${venueName(e)}, ${group.map(timeText).join(" and ")}`);
   r.onclick = () => openRow(group);
-  r.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); r.onclick(); } };
+  r.onkeydown = (event) => { if (event.target === r && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); r.onclick(); } };
 
   const cat = el("div", "cat-col");
   cat.append(tagOf(e.category, e.category_name));
@@ -2223,9 +2248,8 @@ function hideMenu(e, flag, series) {
   const seriesOff = state.hiddenSeries.has(key), venueOff = state.hiddenVenues.has(venue);
   const { menu, choice } = dropdown(isHidden(e) ? "Hidden" : "Hide", isHidden(e));
   if (!isKept(e)) choice(flag.hide ? "Unhide this event" : "Hide this event", () => {
-    if (flag.hide) { unhideRow([e]); return; }
-    setFlag(e.id, { hide: true });
-    toast(e.title, () => setFlag(e.id, { hide: false }));
+    if (flag.hide) unhideRow([e]);
+    else hideRow([e]);
   });
   const that = sameDay(e);
   if (that.length > 1) choice(`Hide on ${shortDay(firstDay(e))} (all ${that.length} times)`, () => hideRow(that));

@@ -150,6 +150,25 @@ class DayTest(unittest.TestCase):
             for (const e of films) state.films.set(filmKey(e), [...(state.films.get(filmKey(e)) || []), e]);"""
         self.assertEqual(run("return films.map(isBigRelease);", setup), [True, True, True, False, False])
 
+    def test_hiding_a_third_day_offers_them_all(self):
+        def offer(hidden, now, left, asked=0):
+            showings = [{"day": d, "hidden": True, "now": False, "left": False} for d in hidden] + \
+                       [{"day": d, "hidden": True, "now": True, "left": False} for d in now] + \
+                       [{"day": d, "hidden": False, "now": False, "left": True} for d in left]
+            return run(f"return daysToOffer({json.dumps(showings)}, {asked});")
+        self.assertEqual(offer([], [1], [2, 3, 4]), 0)
+        self.assertEqual(offer([1], [2], [3, 4]), 0)
+        self.assertEqual(offer([1, 2], [3], [4]), 3)
+        self.assertEqual(offer([1] * 20, [2] * 20, [3, 4]), 0)  # days, not showings
+        self.assertEqual(offer([1, 1, 2], [3, 3, 3], [4]), 3)
+        self.assertEqual(offer([1, 2, 3], [3], [4]), 0)  # one more time on a day already counted
+        self.assertEqual(offer([1, 2], [3], []), 0)  # nothing left to hide
+        self.assertEqual(offer([1, 2], [3], [3]), 0)  # only other times that same day
+        self.assertEqual(offer([1, 2], [3], [2]), 3)  # a day that was only partly hidden
+        # Ignored at three: quiet for two more, then again.
+        self.assertEqual([offer(list(range(1, n)), [n], [99], 3) for n in (4, 5, 6)], [0, 0, 6])
+        self.assertEqual(offer(list(range(1, 12)), [12], [99]), 12)  # hidden on earlier visits
+
 
 if __name__ == "__main__":
     unittest.main()

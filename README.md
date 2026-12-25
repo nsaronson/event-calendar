@@ -152,6 +152,9 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
 - **Hide from the list**: swipe a row left, or click its ✕, to hide it for that day. The message that follows has Undo, and "Hide every date" for repeating events.
   For a film it's "Hide at all theaters": every theater, date and format, including ones
   added later. Undo that in Somewhere → Hidden, under Films.
+  On the third day you hide of the same show, the message asks: "That's 3 days of … hidden. Hide it everywhere?"
+  (or "Hide the rest too?"), if it has other dates left. Ignore it and it asks again after three more days, or
+  on your next visit. Nothing is hidden everywhere unless you say so.
   Saved and Going events can't be hidden, and stay when their venue, series or film is.
 - **Favorites**: open an event → Favorite for its show or venue, or ♡ a venue
   under Somewhere. They're listed in Saved, and under Somewhere to remove.
