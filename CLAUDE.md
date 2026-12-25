@@ -1,6 +1,8 @@
 # Working on this repo
 
-What the site does is in `README.md`; decisions are in `docs/PLAN.md` (add a row for a new one).
+`README.md` is the overview and has a map of the code. What the site does is in
+`docs/using-the-site.md`, how it works in `docs/how-it-works.md`, sources in
+`docs/adding-sources.md` and deploying in `docs/deploying.md`. Decisions are in `docs/PLAN.md` (add a row for a new one).
 
 ## Branches
 
