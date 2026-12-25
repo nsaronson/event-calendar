@@ -1,9 +1,9 @@
 "use strict";
 // The All tab as a map: one marker per venue, and beside it the venues or one
-// venue's events. Loaded by app.js when Map is first opened; uses its globals.
+// venue's events. Loaded by controls.js when Map is first opened; uses its globals.
 // The background map is OpenFreeMap (OpenStreetMap data), drawn by MapLibre.
 
-const MAPLIBRE = "./vendor/maplibre-6.23.0/";
+const MAPLIBRE = "/vendor/maplibre-6.23.0/";
 const MAP_STYLES = { light: "https://tiles.openfreemap.org/styles/positron", dark: "https://tiles.openfreemap.org/styles/dark" };
 const DOWNTOWN = [42.36, -71.08];
 const CORE_MILES = 7;     // farther venues don't stretch the first view
@@ -157,7 +157,7 @@ async function startMap() {
     const css = document.createElement("link");
     css.rel = "stylesheet"; css.href = `${MAPLIBRE}maplibre-gl.css`;
     const styled = new Promise((resolve) => { css.onload = css.onerror = resolve; });
-    document.head.prepend(css); // before style.css, so ours wins
+    document.head.prepend(css); // before our own styles, so ours win
     const [gl] = await Promise.all([import(`${MAPLIBRE}maplibre-gl.mjs`), styled]);
     mapUi.gl = gl;
     const map = new gl.Map({

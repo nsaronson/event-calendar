@@ -1,0 +1,79 @@
+/* ------------------------------------------------------------ dashboard */
+
+.dash { width: min(720px, calc(100vw - 24px)); height: min(720px, calc(100dvh - 32px)); padding: 0; overflow: hidden; border-radius: 18px; box-shadow: var(--shadow); }
+.dash[open] { display: flex; flex-direction: column; }
+.dash-head { display: flex; justify-content: space-between; align-items: flex-start; padding: 22px 24px 14px; }
+.dash-head h2 { margin: 0; font-size: 22px; line-height: 1.2; letter-spacing: -0.02em; }
+.dash-head p { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
+.dash-close { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--chip); color: var(--muted); cursor: pointer; }
+.dash-close:hover { color: var(--ink); }
+.dash-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.dash-tabs { display: flex; flex: none; gap: 20px; padding: 0 24px; box-shadow: inset 0 -1px var(--line); overflow-x: auto; scrollbar-width: none; }
+.dash-tabs button { flex: none; padding: 9px 0 10px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.dash-tabs button:hover { color: var(--ink); }
+.dash-tabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
+.dash-tabs button:focus-visible { outline-offset: -2px; }
+.fold-count { margin-left: 3px; color: var(--muted); font-size: 13px; font-weight: 500; }
+.dash-body { flex: 1; min-height: 0; padding: 20px 24px 24px; overflow-y: auto; }
+.dash-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.dash-tile { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.dash-tile strong { display: block; font-size: 22px; font-weight: 650; line-height: 1.15; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.dash-tile span { color: var(--muted); font-size: 13px; }
+.dash-tile.bad strong { color: var(--bad); }
+.dash-card { margin-top: 22px; }
+.dash-body > section > .dash-card:first-child { margin-top: 0; }
+.dash-card h3 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; font-size: 14px; }
+.dash-card h3 span { color: var(--muted); font-size: 13px; font-weight: 400; }
+.dash-card .fold-head { gap: 8px; margin: 0 -6px; padding: 2px 6px; width: calc(100% + 12px); flex: none; font-weight: 650; }
+.dash-card .fold-head span { margin-left: auto; }
+#healthList .dash-card { margin-top: 12px; }
+#healthList .dash-card h3 { margin-bottom: 4px; }
+.dash-clear { margin-left: 12px; padding: 0; border: 0; background: none; color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; }
+.dash-clear:hover { text-decoration: underline; }
+.dash-list, .dash-text { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
+.dash-list:empty { display: none; }
+.dash-list li { display: flex; align-items: flex-start; gap: 12px; padding: 11px 14px; font-size: 14px; }
+.dash-list li + li { border-top: 1px solid var(--line); }
+.dash-main { display: grid; flex: 1; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.dash-main strong { font-weight: 600; }
+.dash-main .muted { color: var(--muted); font-size: 13px; line-height: 1.45; }
+.dash-main a { justify-self: start; color: var(--accent); font-size: 13px; text-decoration: none; }
+.dash-main a:hover { text-decoration: underline; }
+.dash-side { flex: none; color: var(--muted); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.dash-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-size: 11px; font-weight: 600; vertical-align: 1px; }
+.dash-remove { flex: none; padding: 0; border: 0; background: none; color: var(--muted); font-size: 13px; line-height: 20px; cursor: pointer; }
+.dash-edit { flex: none; padding: 0; border: 0; background: none; color: var(--accent); font-size: 13px; font-weight: 600; line-height: 20px; cursor: pointer; }
+.dash-edit:hover { text-decoration: underline; }
+.dash-h { margin: 0 0 4px; font-size: 15px; }
+.dash-h.second { margin-top: 28px; }
+.dash-remove:hover { color: var(--bad); text-decoration: underline; }
+.dot { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--line); }
+.dot.ok { background: var(--good); }
+.dot.failing { background: var(--bad); }
+.dash-text { padding: 12px 14px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.dash-text p { margin: 0; }
+.dash-text p + p { margin-top: 8px; }
+.dash-lead, .dash-note, .dash-empty { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+.dash-note { margin: 16px 0 0; font-size: 13px; }
+.dash-empty { margin: 16px 0 0; }
+.dash-alert { margin: 12px 0 0; color: var(--bad); font-size: 14px; font-weight: 600; }
+.dash .inline-form button { padding: 6px 18px; border-radius: 10px; font-size: 14px; font-weight: 600; }
+.dash #reminderList { margin-top: 16px; }
+.dash .check-result { margin-top: 16px; padding: 16px; border-radius: 12px; background: var(--card); }
+.dash-message { flex: none; margin: 0; padding: 12px 24px; border-top: 1px solid var(--line); background: var(--chip); font-size: 14px; }
+.dash-message:empty { display: none; }
+@media (max-width: 480px) {
+  .dash { height: calc(100dvh - 24px); }
+  .dash-head { padding: 18px 16px 10px; }
+  .dash-tabs { gap: 13px; padding: 0 16px; } .dash-tabs button { font-size: 13px; }
+  .dash-body { padding: 16px; }
+  .dash-tiles { grid-template-columns: 1fr 1fr; }
+}
+
+/* Something in the Dashboard is waiting for an answer. */
+.ask-count { margin-left: auto; min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--accent); color: var(--bg); font-size: 13px; font-weight: 700; text-align: center; }
+.avatar { position: relative; }
+.avatar.has-news::after { content: ""; position: absolute; top: -1px; right: -1px; width: 10px; height: 10px; border: 2px solid var(--bg); border-radius: 50%; background: var(--accent); }
+#stillOn { margin: 0 0 22px; }
+#healthList { margin-top: 24px; }
+#handPanel .block-head { font-size: 15px; }

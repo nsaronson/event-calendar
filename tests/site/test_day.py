@@ -1,13 +1,13 @@
-"""The layout of a day: site/day.js (with site/picks.js), run with Node on made-up shows."""
+"""The layout of a day: site/js/day.js (with site/js/picks.js), run with Node on made-up shows."""
 import json
 import re
 import shutil
 import subprocess
 import unittest
-from pathlib import Path
 
-SITE = Path(__file__).resolve().parent.parent.parent / "site"
-CODE = (SITE / "picks.js").read_text() + (SITE / "day.js").read_text()
+from tests.site import SCRIPTS, read
+
+CODE = read(["js/picks.js", "js/day.js"])
 TUESDAY, SATURDAY = 2, 6
 
 
@@ -139,7 +139,7 @@ class DayTest(unittest.TestCase):
 
     def test_big_releases(self):
         # The page's own functions: AMC on any date makes a film a big release, unless that's a remake of it.
-        code = (SITE / "app.js").read_text()
+        code = read(SCRIPTS)
         names = "venueName filmTitles filmParts filmKey isRemake isChain filmListings isBigRelease".split()
         found = [re.search(rf"^(?:function {name}\(.*?\n\}}|const {name}\b.*?;(?= *//|\n))", code, re.S | re.M) for name in names]
         self.assertTrue(all(found))

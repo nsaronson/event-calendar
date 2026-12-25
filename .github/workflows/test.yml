@@ -18,7 +18,7 @@ jobs:
       - name: Tests
         run: ./run.sh test
       - name: The page's code parses
-        run: for f in site/*.js; do node --check "$f"; done
+        run: for f in site/js/*.js; do node --check "$f" || exit 1; done
       - name: The AWS templates are valid
         run: uvx cfn-lint --non-zero-exit-code error template.yaml scripts/github-role.yaml
 

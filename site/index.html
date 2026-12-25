@@ -17,8 +17,8 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <script>try { if (localStorage.getItem("theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch { /* light */ }</script>
 <script>
-// Ask for the events and settings now, not once app.js has loaded: the events are the longest wait.
-// app.js picks these up (askedEarly).
+// Ask for the events and settings now, not once the code has loaded: the events are the longest wait.
+// loading.js picks these up (askedEarly).
 // "session" is read as storedToken() there does.
 (() => {
   let token = null;
@@ -34,7 +34,17 @@
   };
 })();
 </script>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/header.css">
+<link rel="stylesheet" href="css/list.css">
+<link rel="stylesheet" href="css/details.css">
+<link rel="stylesheet" href="css/dialogs.css">
+<link rel="stylesheet" href="css/venues.css">
+<link rel="stylesheet" href="css/map.css">
+<link rel="stylesheet" href="css/days.css">
+<link rel="stylesheet" href="css/dashboard.css">
+<link rel="stylesheet" href="css/day-cards.css">
+<link rel="stylesheet" href="css/lists.css">
 </head>
 <body class="guest">
 <div class="masthead">
@@ -410,9 +420,22 @@
   <p id="sourcesMessage" class="dash-message" role="status"></p>
 </dialog>
 
-<script src="search.js"></script>
-<script src="picks.js"></script>
-<script src="day.js"></script>
-<script src="app.js"></script>
+<script src="js/search.js"></script>
+<script src="js/picks.js"></script>
+<script src="js/day.js"></script>
+<script src="js/state.js"></script>
+<script src="js/adding.js"></script>
+<script src="js/loading.js"></script>
+<script src="js/filters.js"></script>
+<script src="js/rows.js"></script>
+<script src="js/details.js"></script>
+<script src="js/render.js"></script>
+<script src="js/controls.js"></script>
+<script src="js/for-you.js"></script>
+<script src="js/venues.js"></script>
+<script src="js/dashboard.js"></script>
+<script src="js/say-smth.js"></script>
+<script src="js/lists.js"></script>
+<script src="js/addresses.js"></script>
 </body>
 </html>

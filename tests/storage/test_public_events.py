@@ -19,6 +19,7 @@ from social_calendar.storage import public_events
 from social_calendar.storage.events import LocalStore, save
 from social_calendar.storage.flags import DynamoFlags, LocalFlags
 from social_calendar.model import TZ, Event, SourceResult
+from tests.site import SCRIPTS, read
 
 CODE = Path(__file__).resolve().parent.parent.parent
 CONFIG = {"categories": {"comedy": {"name": "Comedy"}, "music": {"name": "Live Music"}}}
@@ -233,7 +234,7 @@ class PrebuiltTest(unittest.TestCase):
         self.save(dropped)
         public, mine = self.call("GET", "/api/public/events"), self.call("GET", "/api/mine")
         self.assertIn("Over by now", [e["title"] for e in public["events"]])
-        code = (CODE / "site" / "app.js").read_text()
+        code = read(SCRIPTS)
         functions = [re.search(rf"^(?:(?:async )?function {name}\(.*?\n\}}|const {name}\b.*?;(?= *//|\n(?![ }}])))", code, re.S | re.M).group(0)
                      for name in ("TZ", "dayFormat", "parts", "localDay", "today", "startDays", "firstDay", "lastDay", "signedIn", "SHARED", "stillOn", "byStart", "everything")]
         script = "\n".join(functions) + """
@@ -278,7 +279,7 @@ class PrebuiltTest(unittest.TestCase):
         self.assertTrue(out["signedOut"])
 
     def test_the_page_never_needs_the_configured_favorites(self):
-        for path in (CODE / "site").glob("*.js"):
+        for path in (CODE / "site").glob("js/*.js"):
             self.assertIsNone(re.search(r"\be\.favorite\b|\bfavorite:", path.read_text()), path.name)
 
 

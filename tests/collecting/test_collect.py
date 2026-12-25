@@ -2,12 +2,12 @@
 import re
 import unittest
 from datetime import datetime, timezone
-from pathlib import Path
 from unittest.mock import patch
 
 from social_calendar.collecting.collect import Deduper, categorise, load_config, merge_duplicates, run_source, turn
 from social_calendar.model import Event, SourceResult, TZ
 from social_calendar.sources.helpers import Window
+from tests.site import STYLES, read
 
 NOW = datetime(2027, 1, 10, 12, tzinfo=timezone.utc)
 
@@ -60,7 +60,7 @@ class CategoryTest(unittest.TestCase):
         rgb = lambda c: [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
         light = lambda c: sum(w * (x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4) for w, x in zip((0.2126, 0.7152, 0.0722), c))
         contrast = lambda a, b: (max(light(a), light(b)) + 0.05) / (min(light(a), light(b)) + 0.05)
-        css = (Path(__file__).parent.parent.parent / "site" / "style.css").read_text()
+        css = read(STYLES)
         themes = []
         for start in (":root {", ':root[data-theme="dark"] {'):
             block = css.split(start, 1)[1].split("}", 1)[0]
@@ -71,7 +71,7 @@ class CategoryTest(unittest.TestCase):
             self.assertRegex(color, r"^#[0-9a-f]{6}$", key)
             self.assertIn("color", self.config["categories"][key])
             for theme in themes:
-                # Words are three quarters the category's color and a quarter the text's (style.css).
+                # Words are three quarters the category's color and a quarter the text's (list.css).
                 words = [0.75 * a + 0.25 * b for a, b in zip(rgb(color), theme["ink"])]
                 for behind in ("bg", "card", "chip"):
                     self.assertGreaterEqual(contrast(words, theme[behind]), 4.5, f"{key} words on {behind}")

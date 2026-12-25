@@ -1,0 +1,118 @@
+/* Days that fold, the week strip, the first visit, Say Smth, and what you've hidden. */
+/* ------------------------------------------------------------ days that fold */
+.day-fold {
+  display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 9px 12px; border: 0; border-radius: 10px;
+  background: var(--chip); color: inherit; font: inherit; font-size: 16px; font-weight: 700; text-align: left; cursor: pointer;
+}
+@media (hover: hover) { .day-fold:hover { background: color-mix(in srgb, var(--chip) 93%, var(--ink)); } }
+.day-count { margin-left: auto; color: var(--muted); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+/* The whole day is one card, with its heading as the lid. The heading is pinned
+   while you scroll the day, so it (not the card) paints over the rows behind it. */
+.day-head:has(.day-fold) { display: block; padding: 6px 0 0; border-bottom: 0; }
+.day-fold { border: 1px solid var(--line); border-radius: 12px 12px 0 0; }
+.day-head:has(.day-fold) + .day-body { padding: 2px 12px 8px; background: var(--card); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; }
+.day.is-closed .day-fold { border-radius: 12px; }
+.day.is-closed + .day { margin-top: 2px; }
+.day-body[hidden] { display: none; }
+@media (max-width: 480px) { main, .masthead, .top { padding-left: 12px; padding-right: 12px; } .day-head:has(.day-fold) + .day-body { padding-left: 10px; padding-right: 8px; } }
+.day-part + .day-part { margin-top: 16px; }
+.day-part > .row:last-child, .day-part > .tuck:last-child, .day-hidden > div > :last-child { border-bottom: 0; }
+
+/* ------------------------------------------------------------ first visit */
+.welcome p { margin: 0 0 14px; line-height: 1.45; }
+.welcome ul { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 12px; }
+.welcome li { display: flex; gap: 12px; line-height: 1.4; font-size: 15px; }
+body.guest .welcome li.mine-only { display: none; }
+.welcome svg { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.welcome .buttons button { flex: 1 1 auto; padding: 10px 14px; font-size: 14px; font-weight: 600; }
+
+
+.inline-link { border: 0; padding: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.welcome .signed { font-style: italic; margin-bottom: 16px; }
+.welcome .hint.guest-only { margin: 12px 0 0; text-align: center; }
+
+/* ------------------------------------------------------------ Suggest */
+.suggest { max-width: 520px; margin: 20px auto 0; padding: 22px 20px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.suggest h2 { margin: 0 0 6px; font-size: 22px; letter-spacing: -0.02em; outline: 0; }
+.suggest p { margin: 0 0 16px; color: var(--muted); line-height: 1.45; }
+.suggest .fields { gap: 14px; margin: 18px 0; }
+.suggest .fields label { gap: 5px; font-size: 14px; font-weight: 600; color: var(--ink); }
+.suggest .fields [hidden] { display: none; }
+.suggest input, .suggest textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; font-weight: 400; }
+.suggest textarea { resize: vertical; }
+.suggest-known { margin-top: -4px; padding: 9px 12px; border-radius: 10px; background: var(--chip); font-size: 14px; }
+.suggest p.suggest-message { margin-bottom: 12px; color: var(--bad); }
+.suggest-send { width: 100%; padding: 12px; border: 0; border-radius: 10px; background: var(--ink); color: var(--bg); font: inherit; font-weight: 600; cursor: pointer; }
+.suggest-send:disabled { opacity: 0.5; }
+.suggest .fields .suggest-trap { position: absolute; left: -9999px; }
+.suggest-thanks { text-align: center; padding: 18px 0; } .suggest-thanks .buttons { justify-content: center; } .suggest-thanks .buttons button { padding: 9px 14px; }
+.inbox-note { white-space: pre-line; overflow-wrap: anywhere; }
+#inbox:not(:empty) { margin-bottom: 22px; }
+#inbox .dash-card { margin-top: 0; }
+
+/* The strip: a week, then "Later". On phones each day stacks, so a week fits. */
+.week .wk-later { color: var(--accent); font-size: 13px; font-weight: 600; white-space: nowrap; }
+@media (max-width: 759px) {
+  .week { gap: 2px; }
+  .week .wk { flex: 1 0 40px; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: 4px 2px; border-radius: 10px; line-height: 1.25; }
+  .week .wk-name { font-size: 11px; } .week .wk-num { font-size: 15px; }
+  .week .wk-later { flex: 0 0 auto; padding: 4px 6px; }
+}
+
+/* Saved: the same cards, inside sections that fold too. */
+.block-fold { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.block .day-head:has(.day-fold) { position: sticky; }
+.block .day-head:has(.day-fold) + .day-body > .row:last-child { border-bottom: 0; }
+@media (max-width: 385px) { .masthead { gap: 3px; } .week { gap: 0; } .week .wk { flex-basis: 36px; } .week .wk-later { padding: 4px 2px; font-size: 13px; } }
+@media (max-width: 430px) { body.guest .masthead { gap: 3px; } }
+/* "Somewhere" is a long tab: tighter tabs on phones. */
+@media (max-width: 430px) { .masthead .tabs { gap: 0; } .masthead .tabs button { padding: 6px; } }
+@media (max-width: 385px) { .masthead .tabs button { padding: 6px 4.5px; font-size: 13px; } }
+@media (max-width: 370px) { .masthead .tabs button { padding: 6px 3.5px; } h1 img { width: 28px; height: 28px; } }
+
+/* Somewhere → Hidden: the same day cards, with Unhide in words and, on phones,
+   the category as a full tag. */
+.hidden-events .row { grid-template-columns: 62px minmax(0, 1fr) auto; }
+.hidden-events .row-buttons { margin-top: 0; }
+.hidden-events .day + .day { margin-top: 6px; }
+.hidden-events .day-body > .row:last-child { border-bottom: 0; }
+@media (max-width: 759px) {
+  .hidden-events .cat-word {
+    padding: 1px 8px; border: 1px solid color-mix(in srgb, var(--cat, #888) 50%, transparent); border-radius: 999px;
+    background: color-mix(in srgb, var(--cat, #888) 22%, var(--card)); color: var(--ink);
+  }
+  .hidden-events .row .sub { row-gap: 4px; }
+  .hidden-events .row .sub > .venue { white-space: normal; }
+}
+@media (min-width: 760px) { .hidden-events .row { grid-template-columns: 76px 118px minmax(0, 1fr) auto; } }
+
+/* Hidden, at the end of each day. */
+.day-body > .day-hidden:not(:first-child) { margin-top: 12px; border-top: 1px dashed var(--line); }
+.day-hidden > div { padding-left: 14px; }
+.day-hidden .row.hidden-event { opacity: 0.8; }
+.why-hidden { color: var(--muted); font-weight: 500; }
+
+/* Only from favorites: a button per category. */
+.fav-only { margin-top: 14px; }
+.only-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.only-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; }
+.only-chip:hover { border-color: var(--cat); }
+.only-chip[aria-pressed="true"] { border-color: var(--cat); background: color-mix(in srgb, var(--cat) 22%, var(--card)); font-weight: 650; }
+.only-chip[aria-pressed="true"]::after { content: "♥"; color: var(--love); }
+.only-facts { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+
+/* How much of a category each day opens with: Less, Balanced, More. */
+.balance-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; margin: 12px 0 4px; font-size: 14px; }
+[data-theme="dark"] .balance-seg button.on { box-shadow: inset 0 0 0 1px var(--muted); }
+.balance-box { margin-top: 14px; }
+.balance-row { flex-wrap: wrap; justify-content: space-between; padding: 8px 0; }
+.balance-row .choice-name { display: inline-flex; align-items: center; gap: 6px; }
+[data-balance="head"]:focus:not(:focus-visible) { outline: 0; }
+@media (max-width: 759px) { .balance-seg button { min-width: 64px; min-height: 44px; } }
+
+/* Four ways to sort: on phones the label goes above, so they fit in one row. */
+@media (max-width: 480px) {
+  #venuesSort { flex-wrap: wrap; gap: 4px 10px; width: 100%; }
+  #venuesSort .mini-seg { width: 100%; }
+  #venuesSort .mini-seg button { flex: 1 1 auto; padding: 4px 6px; white-space: nowrap; }
+}

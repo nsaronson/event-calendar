@@ -1,0 +1,40 @@
+/* All, as a map: the map with a panel beside it (under it on phones). */
+.map-canvas { position: relative; height: 44dvh; min-height: 260px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--chip); }
+.map-panel { margin-top: 10px; }
+.map-title { margin: 4px 0 2px; font-size: 16px; }
+.map-note { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+.map-back { border: 0; background: none; padding: 6px 0; color: var(--accent); font-size: 14px; font-weight: 600; cursor: pointer; }
+.map-list { list-style: none; margin: 0; padding: 0; }
+.map-place {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; width: 100%; text-align: left;
+  border: 0; border-bottom: 1px solid var(--line); background: none; padding: 9px 4px 9px 13px; cursor: pointer;
+}
+.map-place::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 4px; border-radius: 2px; background: var(--cat); }
+.map-place:hover { background: var(--chip); }
+.map-place-name { font-weight: 650; }
+.map-place-count { font-size: 13px; color: var(--muted); }
+.map-place-more { grid-column: 1 / -1; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-unplaced { border: 0; background: none; padding: 12px 0; color: var(--accent); font-size: 14px; cursor: pointer; text-align: left; }
+.map-marker {
+  min-width: 30px; height: 30px; padding: 0 7px; border: 3px solid var(--cat, var(--muted)); border-radius: 999px;
+  background: var(--card); color: var(--ink); font-size: 13px; font-weight: 700; line-height: 1; cursor: pointer; box-shadow: 0 1px 5px rgb(0 0 0 / 0.3);
+}
+.map-marker.several { border-color: var(--card); background: var(--ink); color: var(--bg); border-radius: 9px; }
+.map-marker.on { background: var(--accent); border-color: var(--card); color: var(--accent-ink); }
+.map-marker:hover { z-index: 2; }
+.map-home { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50% 50% 50% 4px; background: var(--love); color: #fff; font-size: 19px; line-height: 1; box-shadow: 0 0 0 3px var(--card), 0 1px 6px rgb(0 0 0 / 0.4); pointer-events: none; }
+#mapCanvas .maplibregl-ctrl-attrib { background: color-mix(in srgb, var(--card) 85%, transparent); color: var(--ink); font-size: 11px; }
+#mapCanvas .maplibregl-ctrl-attrib a { color: inherit; }
+/* Rows in the panel are always the narrow kind. */
+.map-panel .row { grid-template-columns: 62px minmax(0, 1fr) 36px; padding-left: 12px; }
+.map-panel .cat-col, .map-panel .wide-place { display: none; }
+.map-panel .cat-word { display: inline; }
+.map-panel .row-buttons { flex-direction: column; }
+.map-panel .day-head { position: static; }
+@media (min-width: 760px) {
+  /* The map may use the whole window; the header stays where it is. */
+  #mapView { width: min(1180px, 100vw - 48px); margin-left: calc(50% - min(1180px, 100vw - 48px) / 2); }
+  .map-body { display: grid; grid-template-columns: minmax(0, 1fr) 370px; gap: 16px; height: max(420px, calc(100dvh - var(--head, 150px) - 175px)); }
+  .map-canvas { height: 100%; }
+  .map-panel { margin: 0; overflow-y: auto; padding-right: 4px; }
+}

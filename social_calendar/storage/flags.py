@@ -24,7 +24,7 @@ SNAPSHOT = ("title", "start", "end", "all_day", "venue", "category_name", "url")
 
 def name_key(name: str) -> str:
     """Venue and show names that differ only in capitals, accents, punctuation
-    or spacing count as the same. Same rule as nameKey in site/app.js."""
+    or spacing count as the same. Same rule as nameKey in site/js/state.js."""
     plain = unicodedata.normalize("NFKD", name).lower().replace("&", "and")
     return "".join(c for c in plain if c == "|" or unicodedata.category(c)[0] in "LN") or name.strip().lower()
 

@@ -1,11 +1,12 @@
-"""Search in Do Smth: site/search.js, run with Node on a few made-up events."""
+"""Search in Do Smth: site/js/search.js, run with Node on a few made-up events."""
 import json
 import shutil
 import subprocess
 import unittest
-from pathlib import Path
 
-CODE = (Path(__file__).resolve().parent.parent.parent / "site" / "search.js").read_text()
+from tests.site import read
+
+CODE = read(["js/search.js"])
 
 
 def event(title, category, venue="Somewhere, 1 Main St, Boston, MA", **more):

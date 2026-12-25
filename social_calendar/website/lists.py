@@ -43,7 +43,7 @@ def venue_name(venue: str) -> str:
 
 
 def show_key(event: dict) -> str:
-    """Same as seriesKey in site/app.js."""
+    """Same as seriesKey in site/js/filters.js."""
     return f"{event['title'].strip()}|{venue_name(event['venue'])}"
 
 

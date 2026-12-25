@@ -4,9 +4,10 @@ import re
 import shutil
 import subprocess
 import unittest
-from pathlib import Path
 
-SITE = Path(__file__).resolve().parent.parent.parent / "site"
+from social_calendar.website import previews
+from tests.site import ALL_SCRIPTS, PAGE, SCRIPTS, SITE, STYLES, read
+
 BUILT_IN = set("""if for while switch catch function return typeof await async super import of in new
     Array Boolean Date Error Event Map Math Number Object Promise Set String WeakMap URL URLSearchParams Blob ResizeObserver
     constructor delete confirm prompt fetch parseInt encodeURIComponent decodeURIComponent getSelection matchMedia MutationObserver requestAnimationFrame setTimeout clearTimeout""".split())
@@ -15,7 +16,7 @@ BUILT_IN = set("""if for while switch catch function return typeof await async s
 class SiteTest(unittest.TestCase):
     def test_every_function_called_exists(self):
         # Starring once broke because setFlag was deleted while still in use.
-        code = "\n".join((SITE / name).read_text() for name in ("app.js", "map.js", "search.js", "picks.js", "day.js"))
+        code = read(ALL_SCRIPTS)
         code = re.sub(r"(?<!:)//[^\n]*|/\*.*?\*/", "", code, flags=re.S)
         code = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', code)
         defined = set(re.findall(r"(?:function|class|const|let|var)\s+([\w$]+)", code))
@@ -25,27 +26,35 @@ class SiteTest(unittest.TestCase):
 
     def test_no_name_is_used_twice(self):
         # The scripts share one set of names, and a second function quietly replaces the first.
-        names = [n for name in ("app.js", "map.js", "search.js", "picks.js", "day.js")
+        names = [n for name in ALL_SCRIPTS
                  for n in re.findall(r"^(?:async )?(?:function|class|const|let) ([\w$]+)", (SITE / name).read_text(), re.M)]
         self.assertEqual({n for n in names if names.count(n) > 1}, set())
 
     def test_every_id_used_is_on_the_page(self):
-        page = (SITE / "index.html").read_text()
+        page = PAGE
         ids = set(re.findall(r'id="([\w-]+)"', page))
-        for name in ("app.js", "map.js", "search.js", "picks.js", "day.js"):
+        for name in ALL_SCRIPTS:
             used = set(re.findall(r'\$\("([\w-]+)"\)', (SITE / name).read_text()))
             made = set(re.findall(r'\.id = "([\w-]+)"', (SITE / name).read_text()))
             self.assertEqual(used - ids - made, set(), name)
 
+    def test_every_file_is_loaded(self):
+        # A new file that no page asks for would do nothing, without a word.
+        self.assertEqual(sorted(ALL_SCRIPTS), sorted(f"js/{p.name}" for p in (SITE / "js").iterdir()))
+        self.assertEqual(sorted(STYLES), sorted(f"css/{p.name}" for p in (SITE / "css").iterdir()))
+        links = [f'<link rel="stylesheet" href="{name}">' for name in STYLES]
+        self.assertIn("\n".join(links), (SITE / "privacy.html").read_text())
+        self.assertEqual(previews.STYLES, "\n".join(links).replace('"css/', '"/css/'))
+
     def test_generic_preview_and_noindex(self):
-        page = (SITE / "index.html").read_text()
+        page = PAGE
         for tag in ('name="robots" content="noindex"', 'name="description"', 'property="og:title"', 'property="og:description"', 'property="og:image"'):
             self.assertIn(tag, page)
         self.assertNotIn("og:url", page)  # some apps open that instead, losing the part after #
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_events_are_asked_for_before_the_page_code_arrives(self):
-        page, code = (SITE / "index.html").read_text(), (SITE / "app.js").read_text()
+        page, code = PAGE, read(SCRIPTS)
         early = next(s for s in re.findall(r"<script>(.*?)</script>", page, re.S) if "window.early" in s)
         self.assertLess(page.index("window.early"), page.index('rel="stylesheet"'))  # scripts after a stylesheet wait for it
         functions = [re.search(rf"^(?:async )?function {name}\(.*?\n\}}", code, re.S | re.M).group(0) for name in ("askedEarly", "api", "storedToken")]
@@ -98,7 +107,7 @@ class SiteTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_days_and_times_are_bostons(self):
-        code = (SITE / "app.js").read_text()
+        code = read(SCRIPTS)
         found = [re.search(rf"^(?:function {name}\(.*?\n\}}|const {name}\b.*?;(?= *//|\n(?![ }}])))", code, re.S | re.M).group(0)
                  for name in ("TZ", "dayFormat", "parts", "localDay", "startDays", "firstDay", "clockFormat", "timeText")]
         result = subprocess.run(["node", "-e", "\n".join(found) + """
@@ -114,7 +123,7 @@ class SiteTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_filters_and_venues_have_addresses(self):
         # The page's own functions, run on a few made-up events.
-        code, names = (SITE / "app.js").read_text(), """TZ DAY_START dayFormat nameKeys nameKey slug clockSlug areaSlug filterAddress readWhen readClock openFilters allHiddenAt capital
+        code, names = read(SCRIPTS), """TZ DAY_START dayFormat nameKeys nameKey slug clockSlug areaSlug filterAddress readWhen readClock openFilters allHiddenAt capital
             cityKey hoodKey cityList pick pickArea venueName addDays localDay today parts shortDate noFilters startFilters
             PICKED WHEN linkDates isKept isHidden hiddenWith""".split()
         parts = []

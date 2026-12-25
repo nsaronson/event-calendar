@@ -26,19 +26,16 @@ for which in api sync; do
   $AWS_CLI lambda wait function-updated --function-name "$(value $which)"
 done
 
-# Stamp the page's links to style.css, search.js, picks.js, day.js and app.js with this version, so
-# browsers fetch the new copies instead of using ones they kept.
-cp -R site build/site && rm -f build/site/_*
-VERSION=$(cat site/*.js site/*.css | shasum | cut -c1-10)
-sed -i.bak "s/style\.css\"/style.css?v=$VERSION\"/; s/search\.js\"/search.js?v=$VERSION\"/; s/picks\.js\"/picks.js?v=$VERSION\"/; s/day\.js\"/day.js?v=$VERSION\"/; s/app\.js\"/app.js?v=$VERSION\"/" build/site/*.html
-rm build/site/*.bak
+# The page's files, joined, with links that carry this version so browsers fetch
+# the new copies instead of using ones they kept.
+VERSION=$(python3 scripts/build_site.py build/site)
 $AWS_CLI s3 sync build/site/ "s3://$(value bucket)/" --delete --only-show-errors --cache-control "no-cache"
 $AWS_CLI cloudfront create-invalidation --distribution-id "$(value distribution)" --paths "/*" >/dev/null
 
 # Is it really up? The page is this version, and events load.
 URL=$(value url)
 for try in 1 2 3 4 5 6 7 8 9 10 11 12; do
-  if curl -fsS --max-time 20 "$URL/" 2>/dev/null | grep -q "app.js?v=$VERSION" &&
+  if curl -fsS --max-time 20 "$URL/" 2>/dev/null | grep -q "site.js?v=$VERSION" &&
      curl -fsS --max-time 30 "$URL/api/config" >/dev/null 2>&1 &&
      curl -fsS --max-time 30 "$URL/api/public/events?check=$VERSION" 2>/dev/null |
        python3 -c "import json,sys; sys.exit(not json.load(sys.stdin)['events'])" 2>/dev/null; then

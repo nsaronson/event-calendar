@@ -1,12 +1,13 @@
-"""Which of a day's events come first: site/picks.js, run with Node on made-up days."""
+"""Which of a day's events come first: site/js/picks.js, run with Node on made-up days."""
 import json
 import random
 import shutil
 import subprocess
 import unittest
-from pathlib import Path
 
-CODE = (Path(__file__).resolve().parent.parent.parent / "site" / "picks.js").read_text()
+from tests.site import read
+
+CODE = read(["js/picks.js"])
 SUNDAY, TUESDAY, FRIDAY, SATURDAY = 0, 2, 5, 6
 
 

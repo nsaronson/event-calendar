@@ -1,0 +1,96 @@
+/* Lists of picks, the phone menu, and the page a shared link opens. */
+/* Lists of picks: reading one, and putting one together. */
+.lists { max-width: 640px; margin: 20px auto 40px; }
+.lists h2, .lists h3, .lists p { margin: 0; }
+.list-title { font-size: 22px; line-height: 1.15; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.lists .list-by { margin-top: 6px; color: var(--muted); font-size: 14px; }
+.lists .list-intro { margin-top: 14px; font-size: 16px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+.pick-card { margin-top: 14px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.list-page > .list-intro + .pick-card, .list-page > .list-by + .pick-card { margin-top: 22px; }
+.pick-card h3 { font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; }
+.pick-card .pick-venue { margin-top: 2px; color: var(--muted); font-size: 14px; }
+.pick-card .pick-note { margin-top: 10px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+.pick-times { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 12px; }
+.pick-time { min-height: 34px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); font-size: 14px; cursor: pointer; }
+.pick-time:hover { border-color: var(--cat); }
+.pick-times .clear-link { min-height: 34px; padding: 4px 6px; }
+.lists .list-over { margin-top: 30px; color: var(--muted); font-size: 16px; }
+.pick-card.is-over { background: none; }
+.pick-card.is-over h3 { font-size: 16px; }
+.list-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 26px; color: var(--muted); font-size: 13px; }
+.list-none { padding: 40px 0; text-align: center; }
+.lists .list-none p { margin: 6px 0 16px; color: var(--muted); }
+.list-top, .list-bar { display: flex; align-items: center; gap: 10px; }
+.list-top { justify-content: space-between; }
+.lists .list-lead { margin: 8px 0 18px; color: var(--muted); line-height: 1.5; }
+.list-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; width: 100%; margin-top: 8px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); text-align: left; cursor: pointer; }
+.list-row:hover { background: var(--chip); }
+.list-row strong { overflow-wrap: anywhere; }
+.list-row span { color: var(--muted); font-size: 14px; }
+.list-bar { margin-bottom: 14px; }
+.list-state { color: var(--muted); font-size: 14px; font-weight: 600; }
+.list-saved { margin-left: auto; color: var(--muted); font-size: 13px; text-align: right; }
+.list-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.lists button:disabled { opacity: 0.45; cursor: default; }
+.lists .fields { gap: 14px; }
+.lists .fields label { gap: 5px; font-weight: 600; }
+.lists .fields input, .lists .fields textarea {
+  width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-size: 16px; font-weight: 400;
+}
+.lists .pick-card .fields textarea { background: var(--bg); }
+.lists textarea { resize: vertical; }
+.lists .list-h { margin: 28px 0 10px; font-size: 18px; }
+.pick-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.pick-buttons { display: flex; flex: none; gap: 4px; }
+.pick-buttons .small-button { min-width: 34px; min-height: 34px; padding: 4px; }
+.pick-dates { margin-top: 12px; font-size: 14px; }
+.pick-dates summary { color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; }
+.pick-date-list { max-height: 260px; margin-top: 8px; overflow-y: auto; }
+.pick-dates .check { font-size: 14px; }
+.lists .hint { padding: 8px 0 0; color: var(--muted); font-size: 13px; }
+.lists .list-delete { margin-top: 26px; color: var(--bad); }
+.lists .list-about { margin-top: 16px; color: var(--muted); font-size: 13px; }
+.list-signin { display: flex; justify-content: center; min-height: 44px; }
+.site-foot .inline-link { color: var(--muted); font-weight: 400; }
+
+/* Saved: Events | Lists. And, while adding to a list, which one. */
+.saved-sections { max-width: var(--page); margin: 0 auto 4px; padding: 0 16px; }
+.lists .list-h h3 { font-size: 18px; }
+.adding-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; padding: 8px 8px 8px 14px; border: 1px solid var(--accent); border-radius: 12px; background: var(--card); font-size: 14px; font-weight: 600; }
+.adding-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adding-bar button { flex: none; }
+.row-buttons:has(.add-row) { margin-top: 0; align-items: flex-end; }
+.add-row { white-space: pre; }
+.map-panel .add-row { width: 36px; height: 36px; padding: 0; font-size: 18px; } .map-panel .add-row span { display: none; }
+@media (max-width: 759px) { .add-row { width: 36px; height: 36px; padding: 0; font-size: 18px; } .add-row span { display: none; } }
+.detail-actions .add-here { grid-column: 1 / -1; }
+.add-row.on, .add-here.on { border-color: var(--accent); color: var(--accent); }
+.list-adds { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.adding-bar span { flex: 1; }
+.pick-time.is-own { display: inline-flex; align-items: center; cursor: default; }
+.pick-time.is-own:hover { border-color: var(--line); }
+.pick-buttons .pick-edit { padding: 4px 10px; }
+/* Phones have no room beside the tabs, so everything else goes in one menu:
+   the account menu, or a gear for visitors. */
+.gear { display: none; width: 21px; height: 21px; }
+.gear, .phone-menu svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.phone-menu { margin: 12px -8px -8px; padding-top: 6px; border-top: 1px solid var(--line); }
+.phone-menu button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 8px; font-size: 15px; font-weight: 500; }
+.phone-menu svg { width: 19px; height: 19px; flex: none; opacity: 0.7; }
+@media (max-width: 540px) {
+  .masthead .how-button, #signinButton span { display: none; }
+  .masthead .account { margin-left: auto; }
+  #signinButton { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+  .gear { display: block; }
+}
+@media (min-width: 541px) { .phone-menu, #accountMenu .menu-list .phone-theme { display: none; } }
+
+/* Which source each venue comes from is for the site's owner. */
+body:not(.admin) .venue-source { display: none; }
+@media (min-width: 760px) { body:not(.admin) .venue-item { grid-template-columns: minmax(0, 1fr) 240px auto; } }
+
+/* What a shared link opens for a moment, or stays on once its event is over (previews.py) */
+.preview { max-width: 480px; padding-top: 12vh; text-align: center; }
+.preview h1 { margin: 14px 0 6px; font-size: 22px; line-height: 1.3; overflow-wrap: anywhere; }
+.preview p { margin: 0 0 20px; color: var(--muted); overflow-wrap: anywhere; }
+.preview .action { display: inline-block; text-decoration: none; }

@@ -17,6 +17,9 @@ from .lists import venue_name
 from ..model import TZ
 
 NAME = "Go Do Smth"
+# The site's own, in the order index.html has them.
+STYLES = "\n".join(f'<link rel="stylesheet" href="/css/{name}.css">' for name in (
+    "base", "header", "list", "details", "dialogs", "venues", "map", "days", "dashboard", "day-cards", "lists"))
 
 
 def site() -> str:
@@ -55,7 +58,7 @@ def page(title: str, about: str, own: str = "", to: str = "", status: int = 200,
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png">
 {go}<script>try {{ if (localStorage.getItem("theme") === "dark") document.documentElement.dataset.theme = "dark"; }} catch {{ /* light */ }}</script>
-<link rel="stylesheet" href="/style.css">
+{STYLES}
 </head>
 <body>
 <main class="preview">

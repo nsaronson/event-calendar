@@ -15,7 +15,7 @@ A list with any other version, a damaged or half-written one, or none at all, is
 again by whoever asks first, just as every list was before. So nothing here has to
 succeed for the site to be right; it only makes it quicker. The daily sync makes one when it ends.
 
-Events go on ending after a list is made. The page leaves those out (stillOn in site/app.js).
+Events go on ending after a list is made. The page leaves those out (stillOn in site/js/loading.js).
 """
 from __future__ import annotations
 
