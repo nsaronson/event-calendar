@@ -906,6 +906,15 @@ body.guest .welcome li.mine-only { display: none; }
 .only-chip[aria-pressed="true"]::after { content: "♥"; color: var(--love); }
 .only-facts { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
 
+/* How much of a category each day opens with: Less, Balanced, More. */
+.balance-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; margin: 12px 0 4px; font-size: 14px; }
+[data-theme="dark"] .balance-seg button.on { box-shadow: inset 0 0 0 1px var(--muted); }
+.balance-box { margin-top: 14px; }
+.balance-row { flex-wrap: wrap; justify-content: space-between; padding: 8px 0; }
+.balance-row .choice-name { display: inline-flex; align-items: center; gap: 6px; }
+[data-balance="head"]:focus:not(:focus-visible) { outline: 0; }
+@media (max-width: 759px) { .balance-seg button { min-width: 64px; min-height: 44px; } }
+
 /* Four ways to sort: on phones the label goes above, so they fit in one row. */
 @media (max-width: 480px) {
   #venuesSort { flex-wrap: wrap; gap: 4px 10px; width: 100%; }

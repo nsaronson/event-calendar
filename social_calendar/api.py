@@ -26,6 +26,8 @@ PUT  /api/profile         change my settings; send only what changes:
                           {"address": "..."} home address ("" removes it),
                           {"add": {"fav_venues": "The Club"}}, or "remove"; also
                           fav_series, hidden_venues, hidden_series, hidden_films,
+                          fav_only, more_of, less_of (categories; adding one to
+                          more_of takes it out of less_of, and the other way round),
                           {"emails": bool}, {"new_feed_link": true}
 GET  /api/sources         sources and reminders added on the website, and the categories
 POST /api/sources/check   {"url": ...}: can this page be collected? with a preview
@@ -86,7 +88,8 @@ def load_config() -> dict:
 
 
 PUBLIC_SECONDS = 600
-NAME_LISTS = ("fav_venues", "fav_series", "hidden_venues", "hidden_series", "hidden_films", "fav_only")
+NAME_LISTS = ("fav_venues", "fav_series", "hidden_venues", "hidden_series", "hidden_films", "fav_only", "more_of", "less_of")
+OPPOSITE = {"more_of": "less_of", "less_of": "more_of"}  # a name is in one or neither
 PROFILE = "profile"  # stored alongside flags, under this id instead of an event id
 
 
@@ -99,6 +102,8 @@ def settings(profile: dict, user: str) -> dict:
         "fav_venues": profile.get("fav_venues", []),
         "fav_series": profile.get("fav_series", []),
         "fav_only": profile.get("fav_only", []),  # categories shown only from favorites
+        "more_of": profile.get("more_of", []),  # categories each day opens with more of, or less
+        "less_of": profile.get("less_of", []),
         "emails": can_email(user) and profile.get("emails", True),
         "can_email": can_email(user),
         "feed": f"/api/feed/{auth.feed_token(user, int(profile.get('feed_version', 0)), auth.secret())}.ics",
@@ -338,6 +343,9 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
                     elif name_key(name) not in {name_key(n) for n in kept}:
                         kept = sorted([*kept, name])
                     profile[key] = kept
+                    if action == "add" and key in OPPOSITE:
+                        other = OPPOSITE[key]
+                        profile[other] = [n for n in profile.get(other, []) if name_key(n) != name_key(name)]
             if "address" in change:
                 profile["home"] = home
             return {k: v for k, v in profile.items() if v or v is False} or None
