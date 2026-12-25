@@ -42,6 +42,7 @@ const state = {
   prefs: "venues", venueSearch: "", venueType: "", venueArea: "", // the Somewhere tab, apart from the filters
   hiddenVenues: new NameSet(), hiddenSeries: new NameSet(), hiddenFilms: new NameSet(), series: new Map(),
   favVenues: new NameSet(), favSeries: new NameSet(), favOnly: new NameSet(), // favOnly: categories shown only from favorites
+  moreOf: new NameSet(), lessOf: new NameSet(), // categories each day opens with more of, or less; never in both
   hiddenSearch: "", openHidden: new Set(), // days whose Hidden part is open
   categoryInfo: {}, reasons: new Map(), feed: "", emails: true, dev: false,
   nextOnly: localStorage.getItem("nextOnly") !== "0", // on unless you turned it off
@@ -79,7 +80,9 @@ function showHome() {
   if (!state.home) state.maxMiles = 0;
 }
 
+let lastSaved = {}; // the settings as the server last sent them
 function applySettings(data) {
+  lastSaved = data;
   state.home = data.home || null;
   if (data.feed) state.feed = data.feed;
   if ("emails" in data) state.emails = data.emails;
@@ -93,6 +96,8 @@ function applySettings(data) {
   state.favVenues = new NameSet(data.fav_venues);
   state.favSeries = new NameSet(data.fav_series);
   state.favOnly = new NameSet(data.fav_only);
+  state.moreOf = new NameSet(data.more_of);
+  state.lessOf = new NameSet(data.less_of);
   showHome();
 }
 
@@ -103,19 +108,24 @@ let saving = Promise.resolve(), savesLeft = 0;
 function toggleName(field, listName, name) {
   const removing = state[field].has(name);
   removing ? state[field].delete(name) : state[field].add(name);
-  render();
+  return saveChange({ [removing ? "remove" : "add"]: { [listName]: name } },
+    () => { removing ? state[field].add(name) : state[field].delete(name); });
+}
+function saveChange(change, putBack) {
+  renderInPlace();
   savesLeft++;
   saving = saving.then(async () => {
     let problem = "", settings = null;
     try {
-      settings = await send("/api/profile", "PUT", { [removing ? "remove" : "add"]: { [listName]: name } });
+      settings = await send("/api/profile", "PUT", change);
+      lastSaved = settings;
     } catch (error) {
       problem = error.message;
-      removing ? state[field].add(name) : state[field].delete(name);
+      putBack();
     }
     savesLeft--;
     if (settings && !savesLeft) applySettings(settings);
-    render();
+    renderInPlace();
     if (problem) { toast(); setStatus(`Not saved: ${problem}`); }
   });
   return saving;
@@ -134,6 +144,48 @@ function toggleFavOnly(key, quiet = false) {
   toggleName("favOnly", "fav_only", key);
   if (quiet) { toast(); return; }
   toast("", () => { if (state.favOnly.has(key) === on) toggleFavOnly(key, true); }, `${categoryName(key)}: ${on ? "only from your favorites" : "shown from everywhere"}`);
+}
+
+// More or Less of a category, or Balanced (neither): how much of it each day opens with.
+const balanceOf = (key) => (state.moreOf.has(key) ? "more" : state.lessOf.has(key) ? "less" : "balanced");
+function showBalance(key, to) {
+  state.moreOf.delete(key); state.lessOf.delete(key);
+  if (to !== "balanced") state[`${to}Of`].add(key);
+}
+function setBalance(key, to, quiet = false) {
+  const from = balanceOf(key);
+  if (to === from) return;
+  showBalance(key, to);
+  // The server takes it out of the other list in the same save. If this can't be
+  // saved, go back to what is: an earlier choice may not have been saved either.
+  const has = (names) => new NameSet(names).has(key);
+  saveChange(to === "balanced" ? { remove: { more_of: key, less_of: key } } : { add: { [`${to}_of`]: key } },
+    () => showBalance(key, has(lastSaved.more_of) ? "more" : has(lastSaved.less_of) ? "less" : "balanced"));
+  if (quiet) { toast(); return; }
+  toast("", () => { if (balanceOf(key) === to) setBalance(key, from, true); },
+    to === "balanced" ? `${categoryName(key)} is back to balanced` : `Each day opens with ${to} ${categoryName(key)}`);
+}
+// Less, Balanced, More.
+function balanceChoice(key) {
+  const box = el("div", "mini-seg balance-seg");
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", `How much ${categoryName(key)} each day opens with`);
+  box.append(...["Less", "Balanced", "More"].map((word) => {
+    const to = word.toLowerCase(), on = balanceOf(key) === to, b = el("button", on ? "on" : "", word);
+    b.type = "button";
+    b.dataset.balance = `${key}|${to}`;
+    b.setAttribute("aria-pressed", String(on));
+    b.onclick = () => setBalance(key, to);
+    return b;
+  }));
+  return box;
+}
+// Drawing the page again replaces these buttons, so the keyboard goes back to the
+// same one; or, once its line under Somewhere is gone, to that section's heading.
+function renderInPlace() {
+  const at = document.activeElement?.dataset.balance;
+  render();
+  if (at) (document.querySelector(`[data-balance="${CSS.escape(at)}"]`) || document.querySelector('[data-balance="head"]'))?.focus({ preventScroll: true });
 }
 
 // "Hidden: …" with Undo, for a few seconds. With no name, it goes away.
@@ -2292,6 +2344,7 @@ function render() {
     if (!shown.length && !content.length && state.events.length) content = [nothingNote()];
     const passed = passedNote();
     if (passed) content.unshift(passed);
+    content.unshift(...balanceLine());
     setStatus("");
   } else if (state.tab === "foryou") {
     suggest();
@@ -3018,6 +3071,34 @@ function favOnlyBox() {
   return box;
 }
 
+// The categories set to More or Less. Balanced takes one off this list.
+function balanceBox() {
+  const box = el("section", "choices balance-box"), head = el("h2", "block-head", "More or less on each day");
+  head.dataset.balance = "head"; // where the keyboard goes (see renderInPlace)
+  head.tabIndex = -1;
+  const keys = [...categoryGroups().values()].flat().filter((key) => balanceOf(key) !== "balanced");
+  box.append(head, el("p", "venues-note", "How much of a kind of event each day opens with. Nothing is hidden. To add one, pick just that category in Do Smth."));
+  if (!keys.length) { box.append(el("p", "block-empty", "None yet, so every category is balanced.")); return box; }
+  const list = el("ul", "choice-list");
+  list.append(...keys.map((key) => {
+    const li = el("li", "balance-row has-cat"), name = el("span", "choice-name");
+    li.style.setProperty("--cat", colorOf(key));
+    name.append(glyph(key), categoryName(key));
+    li.append(name, balanceChoice(key));
+    return li;
+  }));
+  box.append(list);
+  return box;
+}
+
+// The same choice above the list in Do Smth, while just one category is picked.
+function balanceLine() {
+  if (!signedIn() || state.categories.size !== 1) return [];
+  const [key] = state.categories, line = el("div", "balance-line");
+  line.append(el("span", "", `How much ${categoryName(key)} each day opens with`), balanceChoice(key));
+  return [line];
+}
+
 function hiddenLists() {
   const match = textSearch(state.hiddenSearch), finding = state.hiddenSearch.trim() !== "";
   const items = state.events.filter((e) => state.flags[e.id]?.hide && !isKept(e) && match(`${e.title} ${venueName(e)} ${areaText(e)} ${e.category_name}`))
@@ -3031,7 +3112,7 @@ function hiddenLists() {
     { found: venues, draw: () => choiceList("Venues", "None. Hide a venue from its row in Venues, or from one of its events.", venues, "hidden|venues", true) },
   ].filter((x) => x.found.length || !finding).map((x) => x.draw());
   if (finding) return lists.length ? lists : [el("p", "block-empty", "Nothing hidden matches.")];
-  return [favOnlyBox(), withFoldAll(el("p", "venues-note", "These stay out of your lists and the map. On Do Smth, each day has them under Hidden. ")), ...lists];
+  return [balanceBox(), favOnlyBox(), withFoldAll(el("p", "venues-note", "These stay out of your lists and the map. On Do Smth, each day has them under Hidden. ")), ...lists];
 }
 
 function renderVenues() {

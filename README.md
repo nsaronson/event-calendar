@@ -98,6 +98,9 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
   Opening something there shows its events even if it's hidden.
 - **Only from favorites** (Somewhere → Hidden, or an event's Hide menu): pick a
   category, such as Trivia, to see it only from venues and shows you've favorited.
+- **More or less of a category**: signed in, pick just one category in Do Smth and choose
+  Less, Balanced or More above the list. It sets how much of that category each day opens
+  with, and hides nothing. Somewhere → Hidden lists the ones you've set; Balanced undoes one.
 - **Hidden, by day**: in Do Smth each day ends with a closed Hidden part holding what
   you've hidden that day, grouped as usual. Unhiding offers Undo, and says if
   something else (its venue, say) still hides the event.

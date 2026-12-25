@@ -209,6 +209,25 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.call("GET", "/api/events")[1]["fav_only"], ["trivia"])
         self.assertEqual(self.call("PUT", "/api/profile", {"remove": {"fav_only": "trivia"}})[1]["fav_only"], [])
 
+    def test_categories_to_see_more_or_less_of(self):
+        def put(change):
+            status, data = self.call("PUT", "/api/profile", change)
+            self.assertEqual(status, 200)
+            saved = self.call("GET", "/api/events")[1]
+            self.assertEqual((saved["more_of"], saved["less_of"]), (data["more_of"], data["less_of"]))
+            return data["more_of"], data["less_of"]
+
+        self.assertEqual(put({"add": {"more_of": "comedy"}}), (["comedy"], []))
+        self.assertEqual(put({"add": {"less_of": "trivia"}}), (["comedy"], ["trivia"]))
+        # Never in both: the newest choice wins, and the other categories stay.
+        self.assertEqual(put({"add": {"less_of": "Comedy"}}), ([], ["Comedy", "trivia"]))
+        self.assertEqual(put({"add": {"more_of": "comedy"}}), (["comedy"], ["trivia"]))
+        # Balanced takes it out of both, whichever it's in.
+        self.assertEqual(put({"remove": {"more_of": "trivia", "less_of": "trivia"}}), (["comedy"], []))
+        self.assertEqual(put({"remove": {"more_of": "comedy", "less_of": "comedy"}}), ([], []))
+        self.assertEqual(self.call("PUT", "/api/profile", {"more_of": ["comedy"]})[0], 400)  # whole lists are refused
+        self.assertNotIn("more_of", self.call("GET", "/api/public/events")[1])
+
     def test_source_start_days_include_past_events(self):
         items = self.events.load()
         past = dict(next(iter(items.values())), id="old", start="2026-01-01T20:00:00-05:00", first_seen="2026-01-01")
