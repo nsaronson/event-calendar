@@ -44,6 +44,74 @@ class SiteTest(unittest.TestCase):
         self.assertNotIn("og:url", page)  # some apps open that instead, losing the part after #
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_events_are_asked_for_before_the_page_code_arrives(self):
+        page, code = (SITE / "index.html").read_text(), (SITE / "app.js").read_text()
+        early = next(s for s in re.findall(r"<script>(.*?)</script>", page, re.S) if "window.early" in s)
+        self.assertLess(page.index("window.early"), page.index('rel="stylesheet"'))  # scripts after a stylesheet wait for it
+        functions = [re.search(rf"^(?:async )?function {name}\(.*?\n\}}", code, re.S | re.M).group(0) for name in ("askedEarly", "api", "storedToken")]
+        result = subprocess.run(["node", "-e", """
+            const asked = [], window = {}, kept = {}, state = { token: null };
+            const localStorage = { getItem: (k) => kept[k] ?? null };
+            const signOut = () => { state.token = null; };
+            let status = 200, broken = false;
+            const fetch = async (path, options = {}) => {
+              asked.push([options.method || "GET", path, options.headers?.Authorization || ""]);
+              if (broken) { broken = false; throw new Error("offline"); }
+              const refused = status === 401 && path === "/api/mine";
+              return { status: refused ? 401 : 200, ok: !refused, json: async () => path };
+            };
+            """ + "\n".join(functions) + """
+            async function visit(session, work) {
+              asked.length = 0;
+              kept.session = session && JSON.stringify(session);
+              start();
+              state.token = storedToken();
+              await work();
+              return asked.map((a) => a.join(" ").trim()).filter((a) => a !== "GET /api/config");
+            }
+            const start = () => {""" + early + """};
+            const later = Date.now() / 1000 + 86400, me = { token: "s1.me", expires: later };
+            (async () => {
+              const out = {};
+              out.guest = await visit(null, () => api("/api/public/events"));
+              out.mine = await visit(me, () => Promise.all([api("/api/public/events"), api("/api/mine")]));
+              out.expired = await visit({ token: "s1.old", expires: 1 }, () => api("/api/public/events"));
+              out.again = await visit(null, async () => { await api("/api/public/events"); await api("/api/public/events"); });
+              out.signedInSince = await visit(null, () => { state.token = "s1.new"; return Promise.all([api("/api/public/events"), api("/api/mine")]); });
+              out.otherAccount = await visit(me, () => { state.token = "s1.new"; return api("/api/mine"); });
+              asked.length = 0; start(); state.token = storedToken();
+              out.config = [Boolean(await askedEarly("/api/config")), await askedEarly("/api/config"), asked.length];
+              broken = true;
+              out.failed = await visit(null, () => api("/api/public/events"));
+              status = 401;
+              out.refused = await visit(me, () => api("/api/mine").catch(() => { status = 200; return api("/api/public/events"); }));
+              console.log(JSON.stringify(out));
+            })();"""], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        public, mine = "GET /api/public/events", "GET /api/mine Bearer s1.me"
+        self.assertEqual(json.loads(result.stdout), {
+            "guest": [public], "mine": [public, mine], "expired": [public], "again": [public, public],
+            "signedInSince": [public, "GET /api/mine Bearer s1.new"],
+            "otherAccount": [public, mine, "GET /api/mine Bearer s1.new"],
+            "config": [True, None, 3], "failed": [public, public], "refused": [public, mine],
+        })
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_days_and_times_are_bostons(self):
+        code = (SITE / "app.js").read_text()
+        found = [re.search(rf"^(?:function {name}\(.*?\n\}}|const {name}\b.*?;(?= *//|\n(?![ }}])))", code, re.S | re.M).group(0)
+                 for name in ("TZ", "dayFormat", "parts", "localDay", "startDays", "firstDay", "clockFormat", "timeText")]
+        result = subprocess.run(["node", "-e", "\n".join(found) + """
+            const starts = ["2026-12-26T01:30:00+00:00", "2026-12-25T20:30:00-05:00", "2026-07-01T00:00:00-04:00", "2026-07-01T03:59:00Z"];
+            const read = () => starts.map((start) => [firstDay({ start }), timeText({ start }).replace(/\\s/g, " ")]);
+            const once = read();
+            console.log(JSON.stringify([once, read(), firstDay({ all_day: true, start: "2026-12-26" })]));"""], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        once, twice, all_day = json.loads(result.stdout)
+        self.assertEqual(once, [["2026-12-25", "8:30 PM"], ["2026-12-25", "8:30 PM"], ["2026-07-01", "12:00 AM"], ["2026-06-30", "11:59 PM"]])
+        self.assertEqual((twice, all_day), (once, "2026-12-26"))
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_filters_and_venues_have_addresses(self):
         # The page's own functions, run on a few made-up events.
         code, names = (SITE / "app.js").read_text(), """TZ DAY_START dayFormat nameKeys nameKey slug clockSlug areaSlug filterAddress readWhen readClock openFilters allHiddenAt capital

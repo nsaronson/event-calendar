@@ -187,13 +187,16 @@ function renderInPlace() {
 }
 
 // "Hidden: …" with Undo, for a few seconds, and maybe one more button. With no name, it goes away.
+// An `offer` asks something: its other button is the main one, and it stays longer, as long as
+// you're pointing at it or have tabbed into it.
 let toastTimer = 0;
 const tell = (text) => toast("", null, text); // the same box, for anything else
-function toast(name, undo, text = name && `Hidden: ${name}`, everyDate = null, allWords = "Hide every date", undoWords = "Undo") {
+function toast(name, undo, text = name && `Hidden: ${name}`, everyDate = null, allWords = "Hide every date", undoWords = "Undo", offer = false) {
   const box = $("toast");
   clearTimeout(toastTimer);
   box.hidden = !text;
   if (!text) return;
+  box.classList.toggle("offer", offer);
   $("toastText").textContent = text;
   $("toastUndo").hidden = !undo;
   $("toastUndo").textContent = undoWords;
@@ -203,7 +206,8 @@ function toast(name, undo, text = name && `Hidden: ${name}`, everyDate = null, a
   $("toastAll").onclick = () => { toast(); everyDate(); };
   // While details are open, only what's inside them can be seen and tapped.
   ($("detail").open ? $("detail") : document.body).append(box);
-  toastTimer = setTimeout(() => toast(), 8000);
+  const leave = () => { if (offer && box.matches(":hover, :focus-within")) toastTimer = setTimeout(leave, 3000); else toast(); };
+  toastTimer = setTimeout(leave, offer ? 20000 : 8000);
 }
 const toggleFavorite = (kind, name) =>
   (kind === "venue" ? toggleName("favVenues", "fav_venues", name) : toggleName("favSeries", "fav_series", name));
@@ -651,7 +655,13 @@ const addDays = (day, n) => {
 };
 const weekday = (day) => new Date(day + "T12:00:00Z").getUTCDay(); // 0 = Sunday
 
-function firstDay(e) { return e.all_day ? e.start.slice(0, 10) : localDay(new Date(e.start)); }
+const startDays = new Map(); // worked out once per start time: it's slow on a phone, and asked thousands of times
+function firstDay(e) {
+  if (e.all_day) return e.start.slice(0, 10);
+  let day = startDays.get(e.start);
+  if (!day) startDays.set(e.start, day = localDay(new Date(e.start)));
+  return day;
+}
 function lastDay(e) { return e.all_day && e.end ? e.end.slice(0, 10) : firstDay(e); }
 function onDay(e, day) { return firstDay(e) <= day && day <= lastDay(e); }
 
@@ -664,9 +674,10 @@ function weekendRange() {
 
 // A date with neither a time nor a last day: the source doesn't know when it starts.
 const dayText = (e) => (e.end ? "All day" : "Check time");
+const clockFormat = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: TZ }); // making one each time is slow
 const timeText = (e) => e.all_day
   ? (e.end ? `Runs to ${new Date(e.end + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}` : dayText(e))
-  : new Date(e.start).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: TZ });
+  : clockFormat.format(new Date(e.start));
 
 // ------------------------------------------------------- calendar export
 
@@ -711,24 +722,56 @@ function downloadIcs(e) {
 
 // --------------------------------------------------------------- API
 
+// The events and settings were asked for at the top of index.html, before this file
+// arrived. Each is used once, and what's personal only by whoever was signed in then;
+// null if not, or if it failed.
+async function askedEarly(path) {
+  const { [path]: answer, token } = window.early || {};
+  if (!answer) return null;
+  delete window.early[path];
+  return path !== "/api/mine" || token === state.token ? answer : null;
+}
+
 async function api(path, options = {}) {
   const headers = { "Content-Type": "application/json" };
-  if (state.token) headers.Authorization = `Bearer ${state.token}`;
-  const response = await fetch(path, { ...options, headers });
+  if (state.token && !path.startsWith("/api/public/")) headers.Authorization = `Bearer ${state.token}`;
+  const response = (!options.method && await askedEarly(path)) || await fetch(path, { ...options, headers });
   if (response.status === 401) { signOut(); throw new Error("Please sign in again."); }
   if (!response.ok) throw new Error(`Something went wrong (${response.status}).`);
   return response.json();
 }
 
-// Signed in: everything. Otherwise the public list, with the personal features
-// hidden (.mine-only in style.css, and signedIn() where things are drawn).
+// Everyone gets the same list. Signed in, what's yours is added to it; otherwise the
+// personal features are hidden (.mine-only in style.css, and signedIn() where things are drawn).
 const signedIn = () => Boolean(state.token || state.dev);
+const SHARED = "/api/public/events";
+// The list was made earlier, so some of it may have ended. Same rule as is_upcoming in events.py.
+const stillOn = (e) => (e.all_day ? lastDay(e) >= today() : new Date(e.start).getTime() > Date.now());
+const byStart = (a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0); // those at the same time stay in the order they came
+async function everything(mine) {
+  if (!mine) {
+    const list = await api(SHARED);
+    return { ...list, events: list.events.filter(stillOn) };
+  }
+  try {
+    let [list, own] = await Promise.all([api(SHARED), api("/api/mine")]);
+    // CloudFront or the browser may have kept an older list than the one there is now.
+    if (list.version !== own.version) list = await api(`${SHARED}/${own.version}`);
+    const events = list.events.filter(stillOn);
+    // Ones their venue stopped listing, that you'd marked. Unless listed again since.
+    const listed = new Set(own.unlisted.length ? events.map((e) => e.id) : []);
+    return { ...list, ...own, events: [...events, ...own.unlisted.filter((e) => !listed.has(e.id))].sort(byStart) };
+  } catch (error) {
+    if (!signedIn()) throw error; // the sign-in had run out
+    return api("/api/events"); // both in one, made from scratch
+  }
+}
 let loads = 0;
 async function load() {
   const turn = ++loads, mine = signedIn();
   setStatus("Loading…");
   try {
-    const data = await api(mine ? "/api/events" : "/api/public/events");
+    const data = await everything(mine);
     if (turn !== loads) return; // signed in or out meanwhile; the newer load wins
     document.body.classList.toggle("guest", !mine);
     document.body.classList.toggle("admin", Boolean(data.admin));
@@ -786,23 +829,44 @@ async function setFlags(ids, change) {
 
 // Hide one row (all its times that day) from the list, by × or by swiping. For
 // something that repeats, the message also offers to hide every date; for a
-// film, to hide it altogether.
+// film, to hide it altogether. On the third day of the same show, that's the question.
+const hideOffers = new Map(); // by show, how many days were hidden when this visit last asked
 function hideRow(group) {
   const e = group[0], key = seriesKey(e), film = e.category === "film", ids = group.map((x) => x.id).filter((id) => !state.flags[id]?.hide);
   const back = () => setFlags(ids, { hide: false });
+  const byKeyboard = document.activeElement?.matches("button:focus-visible");
   setFlags(ids, { hide: true });
+  const show = tasteKey(e), asked = hideOffers.get(show) || 0;
+  const days = daysToOffer(state.events.filter(sameShow(group)).map((x) => ({
+    day: firstDay(x), now: ids.includes(x.id), hidden: Boolean(state.flags[x.id]?.hide) && !isKept(x),
+    left: !isHidden(x) && !isKept(x) && x.status !== "gone" && !isOver(x),
+  })), asked);
   const repeats = (state.series.get(key)?.count || 1) > group.length;
-  toast(e.title, back, undefined, film || repeats ? () => {
+  const everyDate = days || ((film || repeats) && !hiddenWith(e)) ? () => {
     back();
     toggleHidden(film ? "film" : "series", film ? filmName(group) : key);
-  } : null, film ? "Hide at all theaters" : undefined);
+  } : null;
+  const allWords = film ? "Hide at all theaters" : undefined;
+  if (!days) { toast(e.title, back, undefined, everyDate, allWords); return; }
+  hideOffers.set(show, days);
+  toast("", () => { hideOffers.set(show, asked); back(); },
+    `That's ${days} days of ${film ? filmParts(e.title).name : e.title.trim()} hidden. ${film ? "Hide it everywhere?" : "Hide the rest too?"}`,
+    everyDate, allWords, undefined, true);
+  // The row and its button are gone: Tab goes on to the answers. Not onto one, so a second Enter can't pick it.
+  if (byKeyboard) $("toast").focus({ preventScroll: true });
 }
+
+// Whether something is the same show as a row's: the same film at any theater, or the same title and venue.
+function sameShow(group) {
+  const e = group[0], key = seriesKey(e);
+  return e.category === "film" ? (x) => x.category === "film" && filmKey(x) === filmKey(e) && !group.some((y) => isRemake(x, y)) : (x) => seriesKey(x) === key;
+}
+const isOver = (e) => !e.all_day && new Date(e.start).getTime() < Date.now() - 30 * 60e3;
 
 // Every time of a show that day that could be hidden; for a film, at any theater.
 function sameDay(e) {
-  const same = e.category === "film" ? (x) => x.category === "film" && filmKey(x) === filmKey(e) && !isRemake(x, e) : (x) => seriesKey(x) === seriesKey(e);
-  return state.events.filter((x) => firstDay(x) === firstDay(e) && same(x) && !isHidden(x) && !isKept(x)
-    && (x.all_day || new Date(x.start).getTime() >= Date.now() - 30 * 60e3));
+  const same = sameShow([e]);
+  return state.events.filter((x) => firstDay(x) === firstDay(e) && same(x) && !isHidden(x) && !isKept(x) && !isOver(x));
 }
 
 // Undo Hide on a row's events. If something else hides them too, say so.
@@ -1555,7 +1619,7 @@ function row(group, more, { brief = false } = {}) {
     ? `${filmParts(e.title).name}, ${lines.map((line) => `${theaterName(line[0])}: ${line.map(timeText).join(" and ")}`).join("; ")}`
     : `${e.title}, ${venueName(e)}, ${group.map(timeText).join(" and ")}`);
   r.onclick = () => openRow(group);
-  r.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); r.onclick(); } };
+  r.onkeydown = (event) => { if (event.target === r && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); r.onclick(); } };
 
   const cat = el("div", "cat-col");
   cat.append(tagOf(e.category, e.category_name));
@@ -2223,9 +2287,8 @@ function hideMenu(e, flag, series) {
   const seriesOff = state.hiddenSeries.has(key), venueOff = state.hiddenVenues.has(venue);
   const { menu, choice } = dropdown(isHidden(e) ? "Hidden" : "Hide", isHidden(e));
   if (!isKept(e)) choice(flag.hide ? "Unhide this event" : "Hide this event", () => {
-    if (flag.hide) { unhideRow([e]); return; }
-    setFlag(e.id, { hide: true });
-    toast(e.title, () => setFlag(e.id, { hide: false }));
+    if (flag.hide) unhideRow([e]);
+    else hideRow([e]);
   });
   const that = sameDay(e);
   if (that.length > 1) choice(`Hide on ${shortDay(firstDay(e))} (all ${that.length} times)`, () => hideRow(that));
@@ -4599,7 +4662,7 @@ trackHeader();
   const { asked } = address;
   if (asked && !asked.route && asked.filters !== undefined) asked.apply = !reloaded || asked.filters !== filterAddress();
   document.body.classList.toggle("guest", !state.token);
-  const config = await (await fetch("/api/config")).json();
+  const config = await (await askedEarly("/api/config") || await fetch("/api/config")).json();
   state.dev = config.dev;
   $("signOut").hidden = config.dev;
   $("signOutMenu").hidden = config.dev;

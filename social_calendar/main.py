@@ -8,8 +8,8 @@ from collections import Counter
 from datetime import datetime, timezone
 
 from .added import SITE, all_sources
-from . import digest, health, notify, tags
-from .collect import Deduper, collect, collect_each, load_config, turn
+from . import digest, health, notify, prebuilt, tags
+from .collect import Deduper, category_list, collect, collect_each, load_config, turn
 from .flags import get_flags
 from .events import add_abouts, get_store, is_upcoming, save
 from .geo import get_places, locate
@@ -55,7 +55,8 @@ def run() -> tuple[str, str, bool]:
     subject and text, and whether anything failed."""
     config, now = full_config(), datetime.now(timezone.utc)
     load_keys()
-    store, flags, places = get_store(), get_flags(), get_places()
+    flags, places = get_flags(), get_places()
+    store = prebuilt.Marked(get_store(), flags.shelf())
     existing = store.load()  # read once; save() keeps it current
     def show(e):
         return e["title"], e["venue"]
@@ -94,6 +95,10 @@ def run() -> tuple[str, str, bool]:
     for result in sorted(later, key=lambda r: (turn(r, config), order.index(r.name))):
         finish(result)
     add_abouts(store, dedupe.described, existing)
+    try:
+        prebuilt.build(store, flags.shelf(), category_list(config))
+    except Exception as error:  # the first visitor makes it instead
+        print(f"warning: couldn't make the list: {type(error).__name__}: {error}")
     results.sort(key=lambda r: order.index(r.name))
     mail_error = ""
     try:

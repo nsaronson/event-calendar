@@ -16,6 +16,24 @@
 <link rel="alternate icon" href="icon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <script>try { if (localStorage.getItem("theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch { /* light */ }</script>
+<script>
+// Ask for the events and settings now, not once app.js has loaded: the events are the longest wait.
+// app.js picks these up (askedEarly).
+// "session" is read as storedToken() there does.
+(() => {
+  let token = null;
+  try {
+    const saved = JSON.parse(localStorage.getItem("session") || "null");
+    if (saved && saved.expires * 1000 > Date.now() + 60e3) token = saved.token;
+  } catch { /* signed out */ }
+  window.early = {
+    token,
+    "/api/public/events": fetch("/api/public/events").catch(() => null),
+    ...(token ? { "/api/mine": fetch("/api/mine", { headers: { Authorization: `Bearer ${token}` } }).catch(() => null) } : {}),
+    "/api/config": fetch("/api/config").catch(() => null),
+  };
+})();
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="guest">
@@ -183,7 +201,7 @@
     <div class="skeleton" aria-label="Loading"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   </div>
 </main>
-<div id="toast" class="toast" role="status" hidden><span id="toastText"></span> <button type="button" id="toastAll" hidden>Hide every date</button> <button type="button" id="toastUndo">Undo</button></div>
+<div id="toast" class="toast" role="status" tabindex="-1" hidden><span id="toastText"></span> <button type="button" id="toastAll" hidden>Hide every date</button> <button type="button" id="toastUndo">Undo</button></div>
 <footer class="site-foot"><button type="button" class="inline-link" id="footLists">Make a list</button> · <a href="privacy.html">Privacy policy</a></footer>
 
 <dialog id="detail" class="sheet detail-sheet" aria-label="Event details">

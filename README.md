@@ -31,9 +31,13 @@ Edit `config.toml`, then:
 ## Who sees what
 Anyone can browse the events (All and Venues, with search and filters). Stars,
 Going, Saved, hidden things, distance and Profile need a
-sign-in. Visitors get a separate
-list (`/api/public/events`) that never reads personal data; CloudFront keeps a copy
-for 10 minutes, so they can be that far behind a sync. A published list
+sign-in. Everyone gets the same list of events (`/api/public/events`), which has nothing
+personal in it; signed in, your own things come separately (`/api/mine`) and the page adds
+them. The list is made once, when the sync ends or whenever events are next asked for after
+a change, and kept ready in the Flags table (`social_calendar/prebuilt.py`). Without that
+copy the site still works, only slower. CloudFront keeps the list for 10 minutes, then shows
+that copy for up to an hour while it fetches a new one, so visitors can be an hour behind a
+sync. Signed in, you always get the current one. A published list
 (`/api/public/lists/<id>`) is the one other thing visitors can read. The preview pages for links show only what's in those two. Lists are kept apart
 from stars and hides, and the owner's email is never sent out.
 
@@ -152,6 +156,9 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
 - **Hide from the list**: swipe a row left, or click its ✕, to hide it for that day. The message that follows has Undo, and "Hide every date" for repeating events.
   For a film it's "Hide at all theaters": every theater, date and format, including ones
   added later. Undo that in Somewhere → Hidden, under Films.
+  On the third day you hide of the same show, the message asks: "That's 3 days of … hidden. Hide it everywhere?"
+  (or "Hide the rest too?"), if it has other dates left. Ignore it and it asks again after three more days, or
+  on your next visit. Nothing is hidden everywhere unless you say so.
   Saved and Going events can't be hidden, and stay when their venue, series or film is.
 - **Favorites**: open an event → Favorite for its show or venue, or ♡ a venue
   under Somewhere. They're listed in Saved, and under Somewhere to remove.

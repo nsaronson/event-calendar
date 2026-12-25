@@ -73,11 +73,25 @@ CLOSED = re.compile(
     rf"\W+(?:for|on|at|early|until|till|through|today|tonight|tomorrow|this|all day|due|christmas|thanksgiving|new year|\d|{MONTH_OR_DAY}\b))"
     # "Lilypad is closed for a private event"
     r"|.*\b(?:is|are|will be)\s+closed\s+(?:for|on|until|till|through|today|tonight|due)\b)", re.I)
+# Other notices count only when they're the whole title, give or take a date: "Private
+# Party" or "TBA" may be a real night, and "Holiday Hours: A Cabaret" is a show.
+NOTICE = re.compile(
+    rf"{DATES}\W*(?:"
+    r"(?:(?:the\s+)?(?:we['’]re|we\s+are|club|venue|bar|taproom|library|museum)\s+(?:is\s+)?)?"
+    r"clos(?:es|ing)\s+(?:early|at\s+\d[\d:]*\s*(?:[ap]\.?m)?)(?:\s+(?:today|tonight))?"
+    r"|early\s+clos(?:ing|ure)"
+    r"|no\s+(?:(?:live\s+)?music|shows?|events?|trivia|karaoke|comedy|open\s+mic)\s+(?:today|tonight|this\s+week)"
+    r"|(?:modified|reduced|holiday)\s+hours"
+    r"|private\s+(?:function|rental|buy-?out)|venue\s+(?:rental|buy-?out)"
+    rf"|(?:event\s+)?placeholder)\W*{DATES}\W*", re.I)
 
 
 def closure(title: str) -> bool:
-    """A notice that the venue is closed, not something to go to."""
-    return bool(CLOSED.search(" ".join(title.split())[:200]))  # a notice is short; a huge title would be slow
+    """A notice (closed, closing early, no show tonight), not something to go to."""
+    title = " ".join(title.split())
+    if CLOSED.search(title[:200]):  # a notice is short; a huge title would be slow
+        return True
+    return len(title) <= 80 and bool(NOTICE.fullmatch(title))
 
 
 def categorise(event: Event, source: dict, config: dict) -> str:

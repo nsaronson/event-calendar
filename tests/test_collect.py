@@ -107,9 +107,22 @@ class SourceTest(unittest.TestCase):
                    "Library Closed", "Lilypad is closed for a private event.", "We're Closed", "Dec 25: Closed", "Closed Christmas Day", "Closed New Year's Eve"]
         shows = ["Case Closed", "Behind Closed Doors", "Closed Circuit", "The Closed Set with DJ Ray", "Closing Night Party",
                  "Disclosed", "Enclosed for You"]
+        self.check_left_out(notices, shows)
+
+    def test_other_notices_are_left_out(self):
+        notices = ["Closing early", "12/24 Closing at 8pm", "We're closing early tonight", "Taproom closes at 6 p.m.", "Early Closing - Dec 31",
+                   "No show tonight", "NO EVENT TONIGHT!", "No Live Music Today", "Holiday Hours", "Modified Hours 12/24 & 12/25",
+                   "** Private Event **", "Private Function", "Venue Buyout", "Private Rental (Sat Jan 9)", "Placeholder"]
+        shows = ["Closing Night", "Closing Reception", "Closer", "Close-Up", "The Private Life of Sherlock Holmes", "Private Party", "Private Lives",
+                 "@ — SOLD OUT!", "SOLD OUT! Eli Rallo: I Hope Eden Reads This", "Side Quest Cozy Hours", "Holiday Hours: A Cabaret",
+                 "No Show", "No Music Tonight, Just Comedy", "Who's On Tonight?", "The Buyout", "TBA", "Secret Headliner and Friends",
+                 "Hold Onto Your Butts", "Off Book - The Improvised Musical", "Absolutely (Moved from Brighton Music Hall)", "The Early Closers"]
+        self.check_left_out(notices, shows, exclude=["private event"])
+
+    def check_left_out(self, notices, shows, **source):
         later = datetime(2027, 1, 12, 20, tzinfo=timezone.utc)
         listed = [Event("s", t, t, later, "v", "https://example.com") for t in notices + shows]
-        found = self.run_with(listed).events
+        found = self.run_with(listed, **source).events
         self.assertEqual(sorted(e.title for e in found), sorted(shows))
 
     def test_address_is_not_repeated(self):

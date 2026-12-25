@@ -65,8 +65,25 @@ class ApiTest(unittest.TestCase):
         self.call("PUT", "/api/profile", {"add": {"fav_venues": "My Secret Favorite", "hidden_venues": "My Secret Hide"}})
         env = {"AWS_LAMBDA_FUNCTION_NAME": "x", "GOOGLE_CLIENT_ID": "c", "ALLOWED_EMAILS": "me@example.com"}
 
+        allowed, asked = {"_list", "_unlisted", "_events"}, []  # where prebuilt.py keeps its lists
+
         class NoFlags:  # the public list must not even look at my data
-            def __getattr__(self, name):
+            def shelf(shelf):
+                return shelf
+
+            def one(shelf, user, event_id):
+                return shelf.for_user(user).get(event_id)
+
+            def for_user(shelf, user):
+                asked.append(user)
+                return self.flags.shelf().for_user(user)
+
+            def put(shelf, user, event_id, flag):
+                asked.append(user)
+                self.flags.shelf().put(user, event_id, flag)
+
+            def __getattr__(shelf, name):
+                asked.append(name)
                 raise AssertionError("read the flags table")
 
         with patch.dict("os.environ", env):
@@ -74,13 +91,22 @@ class ApiTest(unittest.TestCase):
             response = api.route("GET", "/api/public/events", {}, "", events=self.events, flags=NoFlags())
             data = json.loads(response["body"])
             self.assertEqual(response["statusCode"], 200)
-            self.assertEqual(sorted(data), ["categories", "events", "source_started"])
+            self.assertEqual(sorted(data), ["categories", "events", "source_started", "version"])
+            self.assertLessEqual(set(asked), allowed)
+            again = api.route("GET", f"/api/public/events/{data['version']}", {}, "", events=self.events, flags=NoFlags())
+            self.assertEqual(again["body"], response["body"])
+            self.flags.shelf().put("_list", "00", None)  # and made from scratch
+            api.route("GET", "/api/public/events", {}, "", events=self.events, flags=NoFlags())
+            self.assertEqual(set(asked), allowed)
+            stored = json.dumps(self.flags.shelf().for_user("_list")) + json.dumps(self.flags.shelf().for_user("_unlisted"))
+            self.assertNotIn("me@example.com", stored)
             self.assertEqual([e["title"] for e in data["events"]], ["Show"])
             self.assertNotIn("favorite", data["events"][0])
             self.assertNotIn("Secret", response["body"])
             self.assertIn("s-maxage=600", response["headers"]["Cache-Control"])
+            self.assertIn("stale-while-revalidate=3000", response["headers"]["Cache-Control"])
             # Everything else still needs a sign-in.
-            for method, path in (("GET", "/api/events"), ("GET", "/api/history"), ("GET", "/api/admin"), ("POST", "/api/admin/clear-new"), ("POST", "/api/posts"), ("POST", "/api/tag"), ("POST", "/api/once"), ("DELETE", "/api/once/20261220-0a0a0a0a"), ("GET", "/api/sources"),
+            for method, path in (("GET", "/api/events"), ("GET", "/api/mine"), ("GET", "/api/history"), ("GET", "/api/admin"), ("POST", "/api/admin/clear-new"), ("POST", "/api/posts"), ("POST", "/api/tag"), ("POST", "/api/once"), ("DELETE", "/api/once/20261220-0a0a0a0a"), ("GET", "/api/sources"),
                                  ("PUT", f"/api/flags/{event_id}"), ("PUT", "/api/profile"), ("POST", "/api/sources"),
                                  ("POST", "/api/public/events"), ("DELETE", "/api/sources/x")):
                 self.assertEqual(api.route(method, path, {}, "{}", events=self.events, flags=self.flags)["statusCode"], 401, path)
