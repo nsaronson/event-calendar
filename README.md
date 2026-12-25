@@ -45,11 +45,11 @@ No keys are needed. Sources that use one are skipped until you add it
 
 Other commands:
 
-    ./run.sh preview                  # show what a sync would find, without saving
-    ./run.sh preview wilbur           # just one source, by its name in config.toml
-    ./run.sh test                     # run the tests
-    ./run.sh test tests.test_search   # just one file of them
-    PORT=8123 ./scripts/serve.sh      # the website on another port
+    ./run.sh preview                      # show what a sync would find, without saving
+    ./run.sh preview wilbur               # just one source, by its name in config.toml
+    ./run.sh test                         # run the tests
+    ./run.sh test tests.site.test_search  # just one file of them
+    PORT=8123 ./scripts/serve.sh          # the website on another port
 
 ## Where things are
 
