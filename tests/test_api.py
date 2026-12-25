@@ -7,8 +7,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from social_calendar import api
-from social_calendar.events import LocalStore, save
-from social_calendar.flags import LocalFlags
+from social_calendar.storage.events import LocalStore, save
+from social_calendar.storage.flags import LocalFlags
 from social_calendar.model import TZ, Event, SourceResult
 
 CONFIG = {"categories": {"comedy": {"name": "Comedy"}}}
@@ -65,7 +65,7 @@ class ApiTest(unittest.TestCase):
         self.call("PUT", "/api/profile", {"add": {"fav_venues": "My Secret Favorite", "hidden_venues": "My Secret Hide"}})
         env = {"AWS_LAMBDA_FUNCTION_NAME": "x", "GOOGLE_CLIENT_ID": "c", "ALLOWED_EMAILS": "me@example.com"}
 
-        allowed, asked = {"_list", "_unlisted", "_events"}, []  # where prebuilt.py keeps its lists
+        allowed, asked = {"_list", "_unlisted", "_events"}, []  # where public_events.py keeps its lists
 
         class NoFlags:  # the public list must not even look at my data
             def shelf(shelf):
@@ -141,7 +141,7 @@ class ApiTest(unittest.TestCase):
             self.assertEqual((missing["statusCode"], "location.replace" in missing["body"], wrong in missing["body"]), (404, False, False), wrong)
 
     def test_anyone_can_leave_a_suggestion_but_only_the_owner_reads_them(self):
-        from social_calendar import inbox
+        from social_calendar.website import inbox
         with patch.dict(os.environ, {"AWS_LAMBDA_FUNCTION_NAME": "x", "ALLOWED_EMAILS": "me@example.com"}):
             os.environ.pop("DEV_USER", None)
             leave = lambda **said: self.call("POST", "/api/suggest", said)[0]
@@ -161,7 +161,7 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(self.call("POST", "/api/suggest", {"note": "One too many"})[0], 429)
 
     def test_admin_is_the_owners_alone(self):
-        from social_calendar import health
+        from social_calendar.collecting import health
         health.record_run(self.flags, datetime.now(timezone.utc), {"problems": [], "updated": "1 source"})
         everything = (("DELETE", "/api/suggest/20261221000000-0a0a0a0a"), ("GET", "/api/admin"), ("POST", "/api/admin/clear-new"), ("POST", "/api/posts"), ("POST", "/api/tag"), ("POST", "/api/once"), ("DELETE", "/api/once/20261220-0a0a0a0a"), ("GET", "/api/sources"), ("POST", "/api/sources"), ("POST", "/api/sources/check"),
                       ("POST", "/api/reminders"), ("DELETE", "/api/sources/reminder:x"),
@@ -180,7 +180,7 @@ class ApiTest(unittest.TestCase):
             self.assertFalse(api.is_admin("me@example.com"))
 
     def test_clear_new_shows_until_the_next_update(self):
-        from social_calendar import health
+        from social_calendar.collecting import health
         now, new = datetime.now(timezone.utc), {"new": ["Show, Club, Fri, Jan 1"], "new_more": 3, "updated": "1 source"}
 
         def shown():

@@ -7,14 +7,16 @@ import sys
 from collections import Counter
 from datetime import datetime, timezone
 
-from .added import SITE, all_sources
-from . import digest, health, notify, prebuilt, tags
-from .collect import Deduper, category_list, collect, collect_each, load_config, turn
-from .flags import get_flags
-from .events import add_abouts, get_store, is_upcoming, save
-from .geo import get_places, locate
+from .collecting import health, sync_email
+from .collecting.collect import Deduper, category_list, collect, collect_each, load_config, turn
 from .model import TZ
-from .store import read_keys
+from .storage import public_events
+from .storage.events import add_abouts, get_store, is_upcoming, save
+from .storage.flags import get_flags
+from .storage.keys import read_keys
+from .storage.places import get_places, locate
+from .website import category_fixes, change_email
+from .website.added_sources import SITE, all_sources
 
 
 LIVE_STACK, LIVE_REGION = "social-calendar", "us-east-1"  # as in scripts/deploy.sh
@@ -44,7 +46,7 @@ def full_config() -> dict:
     config = load_config()
     flags = get_flags()
     config["sources"] = all_sources(flags, config)
-    config["tags"] = tags.load(flags)
+    config["tags"] = category_fixes.load(flags)
     return config
 
 
@@ -56,7 +58,7 @@ def run() -> tuple[str, str, bool]:
     config, now = full_config(), datetime.now(timezone.utc)
     load_keys()
     flags, places = get_flags(), get_places()
-    store = prebuilt.Marked(get_store(), flags.shelf())
+    store = public_events.Marked(get_store(), flags.shelf())
     existing = store.load()  # read once; save() keeps it current
     def show(e):
         return e["title"], e["venue"]
@@ -96,24 +98,24 @@ def run() -> tuple[str, str, bool]:
         finish(result)
     add_abouts(store, dedupe.described, existing)
     try:
-        prebuilt.build(store, flags.shelf(), category_list(config))
+        public_events.build(store, flags.shelf(), category_list(config))
     except Exception as error:  # the first visitor makes it instead
         print(f"warning: couldn't make the list: {type(error).__name__}: {error}")
     results.sort(key=lambda r: order.index(r.name))
     mail_error = ""
     try:
-        emailed = notify.send_all(changes, flags)
+        emailed = change_email.send_all(changes, flags)
     except Exception as error:  # a mail problem must not hide the collection report
         emailed, mail_error = "failed", f"{type(error).__name__}: {error}"
     print(f"locations: {located['found']} found, {located['missing']} missing; "
           f"duplicates merged: {merged}; change emails: {emailed}", flush=True)
     showing = [e for e in existing.values() if e.get("status") == "active" and is_upcoming(e, now)]
-    found = digest.summarize(
+    found = sync_email.summarize(
         results, counts, [e for e in showing if e["id"] not in before and show(e) not in known_shows],
         Counter(e["source"] for e in showing), len(showing), health.load(flags),
         mail_error)
     health.record_run(flags, now, found)
-    subject, text = digest.email(found, os.environ.get("SITE_URL", ""))
+    subject, text = sync_email.email(found, os.environ.get("SITE_URL", ""))
     return subject, text, bool(mail_error) or any(r.error for r in results)
 
 
@@ -138,7 +140,7 @@ def live_flags():
     import boto3
     from botocore.exceptions import BotoCoreError, ClientError
 
-    from .flags import DynamoFlags
+    from .storage.flags import DynamoFlags
 
     try:
         session = boto3.Session(region_name=LIVE_REGION)

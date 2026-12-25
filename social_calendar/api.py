@@ -60,16 +60,16 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import auth, health, http, ics, inbox, lists, posts, prebuilt, previews, tags
-from .auth import AuthError
-from . import added
-from .collect import categorise, category_list, load_config as read_config, run_source
-from .events import get_store, is_upcoming, save
-from .geo import get_places, locate
+from .collecting import fetching, health
+from .collecting.collect import categorise, category_list, load_config as read_config, run_source
 from .model import TZ, Event, SourceResult
-from .sources import Window
-from .flags import get_flags, name_key, updated
-from .geo import census_match
+from .sources.helpers import Window
+from .storage import public_events as stored_events
+from .storage.events import get_store, is_upcoming, save
+from .storage.flags import get_flags, name_key, updated
+from .storage.places import census_match, get_places, locate
+from .website import added_sources, auth, category_fixes, inbox, lists, personal_feed, posts, previews
+from .website.auth import AuthError
 
 _last_good: dict = {}
 
@@ -159,20 +159,20 @@ def signed_in_user(headers: dict) -> str:
 
 def listing(events, mine: dict) -> dict:
     """Upcoming events and what's needed to show them; `mine` adds delisted ones I marked."""
-    return prebuilt.listing(events.load().values(), category_list(load_config()), lambda e: prebuilt.is_active(e) or e["id"] in mine)
+    return stored_events.listing(events.load().values(), category_list(load_config()), lambda e: stored_events.is_active(e) or e["id"] in mine)
 
 
 def public_events(events, shelf, headers: dict, asked: str = "") -> dict:
-    """What anyone can see, as prebuilt.py made it: nothing about any person is in it.
+    """What anyone can see, as public_events.py made it: nothing about any person is in it.
     CloudFront keeps a copy for PUBLIC_SECONDS, and for STALE_SECONDS more it answers
     from that copy while it fetches a new one. An address with a version (`asked`)
     never means a different list, so it's kept for as long as CloudFront and browsers like."""
     categories = category_list(load_config())
     try:
-        version, text = prebuilt.ready(events, shelf, categories, asked=asked)
+        version, text = stored_events.ready(events, shelf, categories, asked=asked)
     except Exception as error:  # the list is a shortcut; without it, make one as ever
         print(f"warning: couldn't use the stored list: {type(error).__name__}: {error}")
-        version, text = "", prebuilt.pack(prebuilt.public_listing(events.load().values(), categories))
+        version, text = "", stored_events.pack(stored_events.public_listing(events.load().values(), categories))
     kept = f"public, max-age=60, s-maxage={PUBLIC_SECONDS}, stale-while-revalidate={STALE_SECONDS}"
     if asked:
         kept = "public, max-age=86400, immutable" if version == asked else "no-store"
@@ -180,13 +180,13 @@ def public_events(events, shelf, headers: dict, asked: str = "") -> dict:
     if "gzip" in headers.get("accept-encoding", ""):
         response["headers"]["Content-Encoding"] = "gzip"
         return {**response, "body": text, "isBase64Encoded": True}
-    return {**response, "body": prebuilt.unpack(text)}
+    return {**response, "body": stored_events.unpack(text)}
 
 
 def personal(user: str, events, flags) -> dict:
     """Everything in /api/events that isn't the same for everyone."""
     profile, mine = split_profile(flags.for_user(user))
-    hand = added.hand_events(flags, load_config()) if is_admin(user) else []
+    hand = added_sources.hand_events(flags, load_config()) if is_admin(user) else []
     return {"user": user, "admin": is_admin(user), "flags": mine, "lists": lists.mine(flags, user), **settings(profile, user),
             **({"hand": [h["key"] for h in hand], "ask": sum(h["ask"] for h in hand) + len(inbox.listing(flags)),
                 "once": [o["event"] for o in posts.listing(flags)]} if is_admin(user) else {})}
@@ -200,12 +200,12 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
         })
     flags = flags or get_flags()
     shelf = flags.shelf()
-    events = prebuilt.Marked(events or get_store(), shelf)  # whatever changes events makes the stored list out of date
+    events = stored_events.Marked(events or get_store(), shelf)  # whatever changes events makes the stored list out of date
     lower = {k.lower(): v for k, v in headers.items()}
     found = re.fullmatch(r"/api/public/events(?:/([0-9a-f]{16}))?", path)
     if method == "GET" and found:
         return public_events(events, shelf, lower, found.group(1) or "")
-    one_event = lambda event_id: prebuilt.event(events, shelf, category_list(load_config()), event_id)
+    one_event = lambda event_id: stored_events.event(events, shelf, category_list(load_config()), event_id)
     found = re.fullmatch(r"/api/public/event/([0-9a-f]{40})", path)
     if method in ("GET", "HEAD") and found:
         return previews.event_page(one_event(found.group(1)), datetime.now(timezone.utc))
@@ -266,9 +266,9 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
         return reply(200, {**mine, **listing(events, mine["flags"])})
 
     if method == "GET" and path == "/api/mine":
-        version, text = prebuilt.ready(events, shelf, category_list(load_config()), prebuilt.UNLISTED)
+        version, text = stored_events.ready(events, shelf, category_list(load_config()), stored_events.UNLISTED)
         mine, now = personal(user, events, flags), datetime.now(timezone.utc)
-        marked = [e for e in json.loads(prebuilt.unpack(text))["events"] if e["id"] in mine["flags"] and is_upcoming(e, now)]
+        marked = [e for e in json.loads(stored_events.unpack(text))["events"] if e["id"] in mine["flags"] and is_upcoming(e, now)]
         return reply(200, {**mine, "version": version, "unlisted": marked})
 
     if path in ("/api/admin", "/api/admin/clear-new", "/api/sources") or path.startswith(("/api/admin/lists/", "/api/sources/", "/api/reminders", "/api/hand/", "/api/posts", "/api/once", "/api/tag", "/api/suggest/")):
@@ -414,7 +414,7 @@ def calendar_feed(token: str, events, flags) -> dict:
         item = stored.get(event_id) or ({"id": event_id, **flag["event"]} if flag.get("event") else None)
         if item and item["start"][:10] >= (now - timedelta(days=60)).date().isoformat():
             wanted.append(item)
-    body = ics.feed(sorted(wanted, key=lambda i: i["start"]), "Go Do Something", now)
+    body = personal_feed.feed(sorted(wanted, key=lambda i: i["start"]), "Go Do Something", now)
     return {"statusCode": 200, "body": body, "headers": {
         "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "private, max-age=900"}}
 
@@ -434,7 +434,7 @@ def in_time(work, seconds: float):
 
 def sources_route(method: str, path: str, body: str, user: str, events, flags) -> dict:
     config = load_config()
-    config["tags"] = tags.load(flags)
+    config["tags"] = category_fixes.load(flags)
     now = datetime.now(timezone.utc)
     try:
         data = json.loads(body or "{}")
@@ -445,7 +445,7 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
 
     if method == "GET" and path == "/api/sources":
         categories = [{"key": k, "name": c["name"], "group": c["group"]} for k, c in category_list(config).items()]
-        return reply(200, {**added.listing(flags), "hand": added.hand_events(flags, config),
+        return reply(200, {**added_sources.listing(flags), "hand": added_sources.hand_events(flags, config),
                            "once": posts.listing(flags), "categories": categories, "inbox": inbox.listing(flags)})
 
     def already(*urls) -> str | None:
@@ -454,7 +454,7 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
             return re.sub(r"^(https?|webcal)://(www\.)?", "", str(u or "")).rstrip("/").lower()
         wanted = {norm(u) for u in urls if u}
         hosts = {w.split("/")[0] for w in wanted}
-        for name, s in {**added.web_sources(flags, config), **config["sources"]}.items():
+        for name, s in {**added_sources.web_sources(flags, config), **config["sources"]}.items():
             if s.get("type") == "weekly":
                 continue
             if wanted & {norm(u) for u in (s.get("url"), s.get("feed"), *s.get("pages", [])) if u}:
@@ -465,14 +465,14 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
 
     def checked(url: str, seconds: float) -> dict:
         taken = already(url)
-        found = {"ok": False, "url": url} if taken else added.check(url, now, seconds)
+        found = {"ok": False, "url": url} if taken else added_sources.check(url, now, seconds)
         taken = taken or already(found["url"], found.get("site"), found.get("feed"))
         return {**found, "ok": False, "reason": f"this page is already a source ({taken})"} if taken else found
 
     if method == "POST" and path == "/api/sources/check":
         try:
             return reply(200, checked(str(data.get("url") or "").strip(), 16))
-        except added.Unsafe as error:
+        except added_sources.Unsafe as error:
             return reply(400, {"error": str(error)})
 
     if method == "POST" and path == "/api/sources":
@@ -480,18 +480,18 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
         if data.get("type") != "weekly":
             try:
                 found = checked(str(data.get("url") or "").strip(), 11)
-            except added.Unsafe as error:
+            except added_sources.Unsafe as error:
                 return reply(400, {"error": str(error)})
             if not found["ok"]:
                 return reply(400, {"error": found["reason"]})
             # How to read it comes from this check, not from what the browser sent.
             data.update({k: found.get(k) for k in ("type", "url", "site", "feed")})
         try:
-            key, settings = added.add_source(flags, config, data, user, now)
-        except (ValueError, added.Unsafe) as error:
+            key, settings = added_sources.add_source(flags, config, data, user, now)
+        except (ValueError, added_sources.Unsafe) as error:
             return reply(400, {"error": str(error)})
         config["sources"][key] = settings
-        http.reset()  # read the pages afresh, not as they were at an earlier check
+        fetching.reset()  # read the pages afresh, not as they were at an earlier check
         result = in_time(lambda: run_source(key, config, Window(now, config.get("horizon_days", 270))),
                          COLLECT_BY - (time.monotonic() - began))
         if result is None:  # it's saved; the daily sync has time for slow sites
@@ -504,7 +504,7 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
 
     if method == "POST" and path == "/api/reminders":
         try:
-            return reply(200, added.add_reminder(flags, data, user, now))
+            return reply(200, added_sources.add_reminder(flags, data, user, now))
         except ValueError as error:
             return reply(400, {"error": str(error)})
 
@@ -513,7 +513,7 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
         if category != "" and category not in config["categories"]:
             return reply(400, {"error": "pick a category"})
         try:
-            ids = tags.correct(events, flags, config, str(data.get("id") or ""), category, user, now)
+            ids = category_fixes.correct(events, flags, config, str(data.get("id") or ""), category, user, now)
         except LookupError as error:
             return reply(404, {"error": str(error)})
         return reply(200, {"ids": ids})
@@ -539,7 +539,7 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
         if item_id and item_id not in posts.items(flags):
             return reply(404, {"error": "no such event"})
         if method == "DELETE":
-            flags.put(added.SITE, f"once:{item_id}", None)
+            flags.put(added_sources.SITE, f"once:{item_id}", None)
         else:
             try:
                 details = posts.one_time_details(data, config)
@@ -549,7 +549,7 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
                 return reply(400, {"error": "that date has passed"})
             item_id = posts.store(flags, item_id, details, user, now)
             posts.remember_spot(flags, data.get("handle"), details)
-        config["sources"] = added.all_sources(flags, config)
+        config["sources"] = added_sources.all_sources(flags, config)
         result = SourceResult(posts.SOURCE, events=[])
         if posts.SOURCE in config["sources"]:
             result = run_source(posts.SOURCE, config, Window(now, config.get("horizon_days", 270)))
@@ -562,26 +562,26 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
     found = re.fullmatch(r"/api/hand/([A-Za-z0-9_-]+)(/reset|/still-on)?", path)
     if found and (method, found.group(2)) in (("PUT", None), ("DELETE", None), ("POST", "/reset"), ("POST", "/still-on")):
         key, item = found.group(1), f"edit:{found.group(1)}"
-        current = next((h for h in added.hand_events(flags, config) if h["key"] == key), None)
+        current = next((h for h in added_sources.hand_events(flags, config) if h["key"] == key), None)
         if current is None:
             return reply(404, {"error": "no such weekly event"})
         if found.group(2) == "/still-on":
-            flags.put(added.SITE, f"checked:{key}", {"at": now.isoformat(timespec="seconds")})
+            flags.put(added_sources.SITE, f"checked:{key}", {"at": now.isoformat(timespec="seconds")})
             return reply(200, {})
         if method == "PUT":
             try:
-                change = added.weekly_details(data, config, known_url=current["url"])
-            except (ValueError, added.Unsafe) as error:
+                change = added_sources.weekly_details(data, config, known_url=current["url"])
+            except (ValueError, added_sources.Unsafe) as error:
                 return reply(400, {"error": str(error)})
-            flags.put(added.SITE, item, {**change, "edited_by": user, "edited_at": now.isoformat(timespec="seconds")})
+            flags.put(added_sources.SITE, item, {**change, "edited_by": user, "edited_at": now.isoformat(timespec="seconds")})
         elif method == "POST":
-            flags.put(added.SITE, item, None)
+            flags.put(added_sources.SITE, item, None)
         elif current["built_in"]:  # it's in config.toml, so remember that it's off
-            flags.change(added.SITE, item, lambda old: {**(old or {}), "off": True})
+            flags.change(added_sources.SITE, item, lambda old: {**(old or {}), "off": True})
         else:
             for kind in ("source", "edit", "checked"):
-                flags.put(added.SITE, f"{kind}:{key}", None)
-        config["sources"] = added.all_sources(flags, config)
+                flags.put(added_sources.SITE, f"{kind}:{key}", None)
+        config["sources"] = added_sources.all_sources(flags, config)
         if key in config["sources"]:
             result = run_source(key, config, Window(now, config.get("horizon_days", 270)))
             if not result.ok:
@@ -601,9 +601,9 @@ def sources_route(method: str, path: str, body: str, user: str, events, flags) -
     found = re.fullmatch(r"/api/sources/((?:source|reminder):[a-z0-9-]+)", path)
     if method == "DELETE" and found:
         item_id = found.group(1)
-        if item_id not in flags.for_user(added.SITE):
+        if item_id not in flags.for_user(added_sources.SITE):
             return reply(404, {"error": "not found"})
-        flags.put(added.SITE, item_id, None)
+        flags.put(added_sources.SITE, item_id, None)
         if item_id.startswith("source:"):  # its upcoming events are marked gone
             key = item_id.split(":", 1)[1]
             save(events, config, [SourceResult(key, events=[])], now, only={key})
