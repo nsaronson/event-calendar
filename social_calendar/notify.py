@@ -1,4 +1,4 @@
-"""Email people when something they starred or are going to changes.
+"""Email people when something they saved or are going to changes.
 
 Sent with Amazon SES from NOTIFY_FROM (the alert address). Without it (on this
 computer) the emails are printed instead. People can turn these off in their Profile.
@@ -56,7 +56,7 @@ def send_all(changes: list[dict], flags, ses=None) -> int:
     sender, site = os.environ.get("NOTIFY_FROM"), os.environ.get("SITE_URL", "")
     for user, items in found.items():
         subject = f"Go Do Something: {len(items)} change{'s' if len(items) != 1 else ''} to your plans"
-        body = ("Something you starred or are going to has changed:\n\n" + "\n\n".join(items)
+        body = ("Something you saved or are going to has changed:\n\n" + "\n\n".join(items)
                 + (f"\n\nSee everything: {site}" if site else "")
                 + "\n\nTurn these emails off in your Profile on the site.")
         if not sender:

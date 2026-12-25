@@ -15,6 +15,7 @@ const PICK_PARTS = {
   friday: [{ name: "Daytime", size: 0, from: 0 }, { name: "Evening", size: 6, from: PICK_EVENING }, { name: "Late", size: 3, from: PICK_LATE }],
   weeknight: [{ name: "Daytime", size: 0, from: 0 }, { name: "Evening", size: 8, from: PICK_EVENING }],
 };
+const PICK_LIKED = 2; // a show you liked counts as at least this rare, even if it's on every week
 const PICK_FEW_DATES = 3; // this many or fewer is rare
 const PICK_CATEGORY_MOST = 3, PICK_CATEGORY_MOST_MORE = 4; // in one part; the second for a category you want more of
 const PICK_VENUE_MOST = 2; // in the whole day
@@ -49,10 +50,12 @@ function rarity(row, weekend) {
 // A day's rows as `{ parts: [{ name, rows }], rest: [rows] }`, each row in one of them.
 // `weekday`: 0 is Sunday. `more`, `less`: Sets of category keys. `savedVenues`: a Set of
 // venue names. A row is `{ category, title, venue, minutes, dates, edge, screens, chain,
-// weekly, pinned, library }`: `minutes` after midnight, null if no time is given; `dates`, how many
+// weekly, pinned, library, liked, disliked, taste }`: `minutes` after midnight, null if no time is given; `dates`, how many
 // the venue lists; `edge`, "opening" or "closing" at either end of a longer run; `screens`,
 // how many theaters have the film; `chain`, at a big chain's; `pinned`, always shown;
-// `library` (may be left out), from a library's own calendar, not just held at one.
+// `library`, from a library's own calendar, not just held at one. From your thumbs (see
+// tasteFor in day.js): `liked` and `disliked`, that very show, and `taste`, how much more or less
+// its venue and category are to your liking. These four may be left out.
 function pickDay(rows, { weekday, more = new Set(), less = new Set(), savedVenues = new Set() }) {
   const weekend = weekday === 0 || weekday === 6;
   const parts = PICK_PARTS[weekend ? "weekend" : weekday === 5 ? "friday" : "weeknight"];
@@ -68,8 +71,8 @@ function pickDay(rows, { weekday, more = new Set(), less = new Set(), savedVenue
   const titles = new Set([...shown].map(pickTitle)), venues = new Map();
   const base = new Map();
   for (const row of sorted) {
-    const rare = row.pinned || pickMinutes(row) === null || less.has(row.category) ? 0 : rarity(row, weekend);
-    if (rare) base.set(row, rare + (more.has(row.category) ? 1.6 : 0) + (savedVenues.has(row.venue) ? 0.5 : 0));
+    const rare = row.pinned || pickMinutes(row) === null || less.has(row.category) || row.disliked ? 0 : Math.max(rarity(row, weekend), row.liked ? PICK_LIKED : 0);
+    if (rare) base.set(row, rare + (more.has(row.category) ? 1.6 : 0) + (savedVenues.has(row.venue) ? 0.5 : 0) + (row.taste || 0));
   }
   for (const part of parts) {
     const able = [...base.keys()].filter((row) => partOf(row) === part), categories = new Map(), times = [];

@@ -105,6 +105,29 @@ class DayTest(unittest.TestCase):
         self.assertEqual(names(rows), ["starred", "near", "far", "early"])
         self.assertEqual(names([{**row, "miles": None} for row in reversed(rows)]), ["starred", "early", "far", "near"])  # no address: by time
 
+    def test_what_thumbs_say(self):
+        signal = lambda way, show, venue="Vera's", category="music": {"dir": way, "show": show, "venue": venue, "category": category}
+        def taste(signals, **show):
+            return run(f"return tasteFor({json.dumps(signals)})({json.dumps({'show': 'x', 'venue': 'x', 'category': 'x', **show})});")
+        likes = [signal(1, "DJ")] * 5  # five dates of one show count once
+        self.assertEqual(taste(likes, show="DJ", venue="Vera's", category="music"), {"liked": True, "disliked": False, "taste": 0.55})
+        self.assertEqual(taste(likes, category="music"), {"liked": False, "disliked": False, "taste": 0.15})
+        self.assertEqual(taste([signal(-1, "DJ")], show="DJ")["disliked"], True)
+        many = [signal(-1, f"Show {n}") for n in range(20)]
+        self.assertAlmostEqual(taste(many, venue="Vera's", category="music")["taste"], -1.4)  # it stays gentle
+        self.assertEqual(taste([]), {"liked": False, "disliked": False, "taste": 0})
+
+    def test_not_for_you_isnt_used_to_fill_a_quiet_day(self):
+        shows = {"ballet": [showing("Ballet", "theater", dates=20, disliked=True)], "play": [showing("Play", "theater", dates=20)]}
+        self.assertEqual(plan(shows), {"play": "Evening", "ballet": ""})
+
+    def test_liked_trivia_and_films_first(self):
+        rows = [{"name": "no", "minutes": 1080, "pinned": False, "miles": 0.1, "disliked": True}, {"name": "near", "minutes": 1080, "pinned": False, "miles": 1},
+                {"name": "liked", "minutes": 1080, "pinned": False, "miles": 5, "liked": True}]
+        self.assertEqual(run(f"return triviaOrder({json.dumps(rows)}).map((x) => x.name);"), ["liked", "near", "no"])
+        films = [{**row, "theaters": 1} for row in rows]
+        self.assertEqual(run(f"return {json.dumps(films)}.sort(filmOrder).map((x) => x.name);"), ["liked", "near", "no"])
+
     def test_film_order(self):
         films = [{"name": n, "theaters": t, "pinned": p} for n, t, p in [("Dune", 5, False), ("Zed", 1, False), ("Alice", 1, False), ("Werwulf", 4, True)]]
         self.assertEqual(run(f"return {json.dumps(films)}.sort(filmOrder).map((x) => x.name);"), ["Werwulf", "Alice", "Zed", "Dune"])

@@ -14,7 +14,8 @@ GET  /api/admin           the last sync's summary, and how each source did (owne
                           like everything under /api/sources and /api/reminders)
 PUT  /api/admin/lists/<id>  {"blocked": true} takes down anyone's list; false lets them publish it again
 POST /api/admin/clear-new  {"at": ...}: empty that update's list of new shows
-PUT  /api/flags/<id>      change my flags on one event: {"star": true} etc.
+PUT  /api/flags/<id>      change my flags on one event: {"star": true} etc.;
+                          star is Saved, and like and dislike are the thumbs
 GET  /api/lists           my lists of picks; POST {"title", "add": <event id>} makes one
 PUT  /api/lists/<id>      change one of mine; send only what changes: "title", "by",
                           "intro", "public", {"add": <event id>}, {"remove": <show>},
@@ -293,7 +294,7 @@ def route(method: str, path: str, headers: dict, body: str, events=None, flags=N
     if method == "PUT" and found:
         event_id = found.group(1)
         event = events.load().get(event_id)
-        if event is None:
+        if event is None and not flags.one(user, event_id):  # a past one can still lose its marks
             return reply(404, {"error": "no such event"})
         try:
             change = json.loads(body or "{}")

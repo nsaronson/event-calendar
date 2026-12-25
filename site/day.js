@@ -47,13 +47,13 @@ function fillQuiet({ parts, rest }, { weekday, more = new Set(), less = new Set(
   // Big releases come after everything else, then a library's classes, then other community events.
   const worth = (row) => {
     const shown = [...picked, ...added], count = (test) => shown.filter(test).length;
-    return (row.big ? -20 : row.library ? -10 : row.category === "community" ? -5 : 0) + rarity(row, isWeekend(weekday)) + (more.has(row.category) ? 1 : 0)
+    return (row.big ? -20 : row.library ? -10 : row.category === "community" ? -5 : 0) + rarity(row, isWeekend(weekday)) + (more.has(row.category) ? 1 : 0) + (row.taste || 0)
       - count((x) => x.category === row.category) - 0.6 * count((x) => x.venue === row.venue);
   };
   while (picked.length + added.length < QUIET_DAY) {
     const titles = new Set([...picked, ...added].map(pickTitle));
-    // Not what's on every week, has no time or is before work ends, or what you want less of.
-    const able = rest.filter((row) => !added.includes(row) && !row.weekly && row.minutes !== null && partOf(row).size && !less.has(row.category) && !titles.has(pickTitle(row)));
+    // Not what isn't for you, is on every week, has no time or is before work ends, or what you want less of.
+    const able = rest.filter((row) => !added.includes(row) && !row.disliked && !row.weekly && row.minutes !== null && partOf(row).size && !less.has(row.category) && !titles.has(pickTitle(row)));
     if (!able.length) break;
     added.push(able.sort((a, b) => worth(b) - worth(a) || a.screens - b.screens || byMinutes(a, b))[0]);
   }
@@ -65,6 +65,23 @@ function fillQuiet({ parts, rest }, { weekday, more = new Set(), less = new Set(
   };
 }
 
+// What your thumbs say. `signals` are `{ dir, show, venue, category }`, `dir` 1 for a like and
+// -1 for a dislike; the answer gives a show's `{ liked, disliked, taste }`. Each show counts
+// once, however many of its dates you marked, and gently: some for its venue, a little for its category.
+function tasteFor(signals) {
+  const shows = new Map();
+  for (const { dir, show, venue, category } of signals) shows.set(show, { venue, category, net: (shows.get(show)?.net || 0) + dir });
+  const venues = new Map(), categories = new Map(), add = (map, key, n) => map.set(key, (map.get(key) || 0) + n);
+  for (const { venue, category, net } of shows.values()) { add(venues, venue, Math.sign(net)); add(categories, category, Math.sign(net)); }
+  const cap = (n, most) => Math.max(-most, Math.min(most, n));
+  return ({ show, venue, category }) => {
+    const net = shows.get(show)?.net || 0;
+    return { liked: net > 0, disliked: net < 0, taste: cap(0.4 * (venues.get(venue) || 0), 0.8) + cap(0.15 * (categories.get(category) || 0), 0.6) };
+  };
+}
+// What you liked, then the rest, then what isn't for you.
+const byLiking = (a, b) => Boolean(b.liked) - Boolean(a.liked) || Boolean(a.disliked) - Boolean(b.disliked);
+
 // The line something is folded into: "trivia", "weekly", "film", "time" (none listed) or its category.
 function foldOf(row) {
   if (row.category === "trivia") return "trivia";
@@ -72,8 +89,8 @@ function foldOf(row) {
   return row.minutes === null ? "time" : row.category;
 }
 
-// Under each heading of the movies: what you'd starred, then films at the fewest theaters, then by name.
-const filmOrder = (a, b) => b.pinned - a.pinned || a.theaters - b.theaters || a.name.localeCompare(b.name);
+// Under each heading of the movies: what you'd saved, then liked, then films at the fewest theaters, then by name.
+const filmOrder = (a, b) => b.pinned - a.pinned || byLiking(a, b) || a.theaters - b.theaters || a.name.localeCompare(b.name);
 
 // "A, B, C and 5 more"
 function someNames(names, most = 3) {
@@ -81,11 +98,11 @@ function someNames(names, most = 3) {
   return `${names.slice(0, most).join(", ")} and ${names.length - most} more`;
 }
 
-// Trivia, in the order it's listed: what you'd starred, are going to or favorited, then the
-// nearest, or without a home address the earliest. `miles` is null if it isn't known.
+// Trivia, in the order it's listed: what you'd saved, are going to or favorited, then liked, then the
+// nearest (a place or category you like counts as a little nearer), or without a home address the earliest. `miles` is null if it isn't known.
 function triviaOrder(rows) {
-  const far = (row) => row.miles ?? Infinity;
-  return [...rows].sort((a, b) => b.pinned - a.pinned || far(a) - far(b) || byMinutes(a, b)); // Infinity - Infinity is NaN: a tie
+  const far = (row) => (row.miles ?? Infinity) - (row.taste || 0);
+  return [...rows].sort((a, b) => b.pinned - a.pinned || byLiking(a, b) || far(a) - far(b) || byMinutes(a, b)); // Infinity - Infinity is NaN: a tie
 }
 
 // "Trivia at Kings" at Kings adds nothing to where it is; "Indie Trivia at Aeronaut" does.

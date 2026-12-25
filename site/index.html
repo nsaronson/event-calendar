@@ -32,7 +32,7 @@
   <div class="hide-menu account guest-only" id="signin">
     <button type="button" class="small-button menu-toggle" id="signinButton" aria-haspopup="dialog" aria-expanded="false"><span>Sign in</span><svg class="gear" viewBox="0 0 24 24" role="img" aria-label="Settings and sign in"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.350 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.310.826 2.370 2.370a1.724 1.724 0 0 0 1.065 2.572c1.756.426 1.756 2.924 0 3.350a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.310-2.370 2.370a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.350 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.310-.826-2.370-2.370a1.724 1.724 0 0 0-1.065-2.572c-1.756-.426-1.756-2.924 0-3.350a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.310 2.370-2.370.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg></button>
     <div class="menu-list right signin-panel" role="dialog" aria-labelledby="signinButton" hidden>
-      <p>Star events, keep favorites, and <button type="button" class="inline-link" id="signinLists">make lists to share</button>. Any Google account works.</p>
+      <p>Save events, keep favorites, and <button type="button" class="inline-link" id="signinLists">make lists to share</button>. Any Google account works.</p>
       <div id="gbutton"></div>
       <p id="signinMessage" class="signin-message" role="alert" hidden></p>
       <div class="phone-menu">
@@ -197,7 +197,7 @@
     <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.500h13v11h-13zM3.500 9h13M7 3v4M13 3v4"/></svg><span><b>Pick a night.</b> Tonight, for example!</span></li>
     <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14l-5.500 6.500V16l-3 1.500v-6z"/></svg><span><b>Find your thing.</b> Trivia in Somerville? Comedy after 8? Go for it.</span></li>
     <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14v2.500a1.500 1.500 0 0 0 0 3V14H3v-2.500a1.500 1.500 0 0 0 0-3zM12 6v8"/></svg><span><b>Tap what looks fun.</b> Get directions, add it to your calendar, and text it to a friend.</span></li>
-    <li class="mine-only"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l2.200 4.500 4.900.7-3.600 3.500.9 4.900-4.400-2.300-4.400 2.300.9-4.900L2.900 8.200l4.900-.7z"/></svg><span><b>Star the good ones,</b> and favorite the spots you love.</span></li>
+    <li class="mine-only"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.500 9h3v8h-3zM6.500 9.500 10 3c1.300 0 2.100 1 1.800 2.300L11.200 8h4.100c1.100 0 1.800 1 1.500 2l-1.700 5.600c-.3.900-1 1.400-1.900 1.400H6.500"/></svg><span><b>Like the good ones</b> to see more like them, and favorite the spots you love.</span></li>
   </ul>
   <p>New events show up every morning, so come back soon! Is somewhere special missing? <button type="button" class="inline-link" id="welcomeSuggest">Let me know!</button></p>
   <p class="signed">Curated with love,<br>Nathan</p>
@@ -205,7 +205,7 @@
     <button type="button" class="primary" id="welcomeTonight">What's on tonight?</button>
     <button type="button" id="welcomeAll">Let me browse</button>
   </div>
-  <p class="hint guest-only">Sign in with Google to star your favorites and make lists to share.</p>
+  <p class="hint guest-only">Sign in with Google to save your favorites and make lists to share.</p>
 </dialog>
 
 <dialog id="homeDialog" class="home-dialog" aria-labelledby="profileTitle">
@@ -220,7 +220,7 @@
       <button type="button" id="homeClear">Remove</button>
     </div>
     <h2 class="second">Your calendar feed</h2>
-    <p class="hint">Subscribe once: your starred and going events appear in your calendar and stay up to date, including time changes and cancellations. The link is private; anyone with it can see those events.</p>
+    <p class="hint">Subscribe once: your saved and going events appear in your calendar and stay up to date, including time changes and cancellations. The link is private; anyone with it can see those events.</p>
     <div class="buttons">
       <a id="feedGoogle" target="_blank" rel="noopener">Add to Google Calendar ↗</a>
       <button type="button" id="feedCopy">Copy link</button>
@@ -228,7 +228,7 @@
     </div>
     <div id="emailPrefs">
     <h2 class="second">Emails</h2>
-    <label class="check"><input type="checkbox" id="prefEmails"> Email me when something I starred or am going to changes or is cancelled</label>
+    <label class="check"><input type="checkbox" id="prefEmails"> Email me when something I saved or am going to changes or is cancelled</label>
     </div>
     <p id="settingsMessage" class="hint" role="status"></p>
     <div class="buttons end">

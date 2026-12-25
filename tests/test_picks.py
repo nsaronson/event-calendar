@@ -178,6 +178,16 @@ class PicksTest(unittest.TestCase):
         count = lambda parts: sum(t.startswith("music") for t in parts["Evening"])
         self.assertGreater(count(pick(crowd, SATURDAY, more=["music"])[0]), count(pick(crowd, SATURDAY)[0]))
 
+    def test_thumbs(self):
+        rows = [row("Weekly", weekly=True, dates=50, liked=True), row("Comic", "comedy", disliked=True), row("Starred", "comedy", disliked=True, pinned=True)]
+        self.assertEqual(pick(rows), ({"Evening": ["Starred", "Weekly"]}, ["Comic"]))
+        crowd = several(4)
+        self.assertNotIn(crowd[3]["title"], pick(crowd)[0]["Evening"])
+        self.assertIn(crowd[3]["title"], pick([*crowd[:3], {**crowd[3], "taste": 0.4}])[0]["Evening"])
+        # Taste alone never brings back what's on every week, or beats less of a category.
+        self.assertEqual(pick([row("Session", weekly=True, taste=1.4)])[0], {})
+        self.assertEqual(pick([row("Band", liked=True)], less=["music"])[0], {})
+
     def test_saved_venues_get_a_little_help(self):
         rows = several(4)
         last = rows[-1]
