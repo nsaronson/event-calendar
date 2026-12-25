@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from social_calendar.flags import DynamoFlags, LocalFlags, name_key
+from social_calendar.flags import DynamoFlags, LocalFlags, name_key, updated
 
 
 def add_many(path, user, count):
@@ -123,6 +123,22 @@ class DynamoChangeTest(unittest.TestCase):
             self.assertEqual(flags.table.item["rev"], 2)
             self.assertIsNone(flags.change("me", "profile", lambda now: None))
             self.assertIsNone(flags.table.item)
+
+
+class ThumbsTest(unittest.TestCase):
+    EVENT = {"title": "Raunch", "venue": "Improv Asylum, 216 Hanover St", "category": "comedy", "url": "x"}
+
+    def test_like_or_dislike_never_both(self):
+        flag = updated(None, {"like": True}, self.EVENT)
+        self.assertEqual(flag, {"like": True, "about": {k: self.EVENT[k] for k in ("title", "venue", "category")}})
+        flag = updated({**flag, "star": True}, {"dislike": True}, self.EVENT)
+        self.assertEqual((flag.get("like"), flag["dislike"], flag["star"]), (None, True, True))  # saving is separate
+
+    def test_what_its_about_outlives_the_event(self):
+        flag = updated(updated(None, {"like": True, "star": True}, self.EVENT), {"star": False}, None)
+        self.assertEqual(flag["about"]["title"], "Raunch")
+        self.assertIsNone(updated(flag, {"like": False}, None))
+        self.assertEqual(updated(None, {"hide": True}, self.EVENT), {"hide": True})  # hiding isn't disliking
 
 
 if __name__ == "__main__":

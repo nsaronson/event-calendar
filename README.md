@@ -49,10 +49,14 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
 ## What the site does for you
 - **Opens on Upcoming, the next 14 days.** The row at the top of All is the one place to
   choose dates: Upcoming, Tonight (from 5 PM), This weekend, Later, or Pick dates
-  (tomorrow, weeknights, a from/to range and so on). Each day is split into
-  Play, Listen, Watch and Explore. Each starts with two events (one-off shows before films,
-  trivia and weekly nights) and a "Show more" line; its heading closes it entirely. Goofs and
-  anything you've starred, favorited or are going to always show. Later puts one-off shows first
+  (tomorrow, weeknights, a from/to range and so on). Each day opens with a few
+  picked events in time order (Daytime, Evening and Late at weekends; from 5 PM on weekdays).
+  Above them are closed lines for Trivia and what's on every week; below, one for each kind of
+  everything else, the movies (each film, then its theaters and times) and events with no time
+  listed. Goofs and anything you've saved, favorited or are going to always show; trivia
+  you've saved is named first on its line. A day's events are chosen once and stay put while
+  the page is open, so a thumb never moves anything. Searching or picking a category lists
+  everything in time order instead. Later puts one-off shows first
   and leaves weekly events out until you ask. A search that finds nothing in these dates
   says how many matches there are on others.
 - **Search** (`site/search.js`) goes by word: each word typed must begin a word in the title,
@@ -62,12 +66,21 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
   taken for a misspelling, and the page says "Showing results for karaoke". Street addresses
   count only if nothing else matches or the search looks like one ("harvard st", "328 broadway").
   Descriptions count least: by whole word, and not for the name of a kind of event.
+- **Which events come first** (`site/picks.js`): `pickDay` chooses a short, varied set for each part
+  of a day and leaves the rest to be folded. Rare things score highest (one date, a run opening or
+  closing, a film at few theaters), and each one chosen lowers the score of others in its category
+  or at its venue, and slightly of those starting around the same time. Weekly
+  events stay folded, except comedy, where who's on isn't listed. A library's own classes and
+  clubs only fill a place nothing else could. `site/day.js` turns a
+  day's shows into the rows it asks for and says which line each of the rest goes in.
+  A day with fewer than four picked is filled up to four from the rest, big releases last;
+  what you've hidden is never used.
 - **Map** (All → Map): the events your filters leave, one marker per place, with the
   places listed beside it. It follows the same dates. The background
   comes from [OpenFreeMap](https://openfreemap.org) (free, no key, OpenStreetMap data) and
   is only requested once Map is opened; MapLibre, which draws it, is in `site/vendor/`.
 - **Tabs**: Do Smth (every upcoming event, with a 2-week strip to jump to a day),
-  Saved (Events: going, starred, favorites,
+  Saved (Events: going, saved, favorites,
   been to; and your Lists), Somewhere (every venue) and Say Smth (anyone can leave a suggestion or a note; the owner
   reads them in the Dashboard).
 - **Light or dark**: the moon (or sun) at the top right switches; on phones it's in the
@@ -80,12 +93,14 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
   `#events?category=comedy&where=somerville&when=weekend`, and a venue has its own, such as
   `#venue/the-druid`. Share, beside Clear filters, copies it (or opens a phone's share sheet).
   "weekend" means the coming one for whoever opens it; picked dates that have passed fall back to Upcoming. Distance from
-  home and anything hidden, starred or favorited are never in a link.
+  home and anything liked, hidden, saved or favorited are never in a link.
   Share on an event, and Copy link on a list, give `/api/public/event/<id>` and `/api/public/list/<id>`:
   small pages that show a name and details when texted, then open the event or list (`social_calendar/previews.py`).
 - **Include or exclude** (Category and Where): tap a name for only that, or
   Exclude for everything but that. A neighborhood's own choice beats its city's,
   so you can have Cambridge but not Inman Square.
+- **Colors**: each category has its own, always beside its icon and name; Play, Listen, Watch
+  and Explore have theirs for their headings (`color` and `category_groups` in `config.toml`).
 - **Somewhere** has sections whose groups fold away (this browser remembers
   which; Collapse all does every group at once). Venues: every venue, with its own search,
   grouped by event type or by area (city, then neighborhood), and sorted within each group
@@ -98,8 +113,11 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
   Opening something there shows its events even if it's hidden.
 - **Only from favorites** (Somewhere → Hidden, or an event's Hide menu): pick a
   category, such as Trivia, to see it only from venues and shows you've favorited.
+- **More or less of a category**: signed in, pick just one category in Do Smth and choose
+  Less, Balanced or More above the list. It sets how much of that category each day opens
+  with, and hides nothing. Somewhere → Hidden lists the ones you've set; Balanced undoes one.
 - **Hidden, by day**: in Do Smth each day ends with a closed Hidden part holding what
-  you've hidden that day, grouped as usual. Unhiding offers Undo, and says if
+  you've hidden that day, in time order. Unhiding offers Undo, and says if
   something else (its venue, say) still hides the event.
 - **Added by hand** (in the Dashboard): weekly events, including the ones
   typed into `config.toml`, can be added, edited, removed and put back. An event's
@@ -139,13 +157,13 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
 - **Favorites**: open an event → Favorite for its show or venue, or ♡ a venue
   under Somewhere. They're listed in Saved, and under Somewhere to remove.
 - **Stays signed in** for 30 days after one Google sign-in. Profile menu → Sign out.
-- **Calendar feed** (Profile): subscribe once in Google Calendar; your starred
+- **Calendar feed** (Profile): subscribe once in Google Calendar; your saved
   and going events stay in sync, including time changes and cancellations.
   "Make a new link" retires the old one.
-- **Change emails**: if something you starred or are going to changes time,
+- **Change emails**: if something you saved or are going to changes time,
   is renamed, moves or disappears from the venue's listing, you get one email
   listing the changes. Off switch in Profile.
-- **For you** (set aside for now; the code is still there): suggestions from what you've starred and gone to (more dates of
+- **For you** (set aside for now; the code is still there): suggestions from what you've saved and gone to (more dates of
   the same show, the same performer, venues you like).
 - **Dashboard** (profile menu, owner only: the `ALERT_EMAIL` account): the last update's
   summary, reminders, adding sources, and source health: when each source last worked and how many
@@ -155,7 +173,15 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
 - **Duplicates**: the same show from two sources is shown once, preferring the
   venue's own listing.
 
-## Favorites, hides and stars
+## Thumbs, saves, favorites and hides
+Every event has 👍 and 👎. Each gently shapes what days open with from your next visit: most for
+that show, some for its venue, a little for its category (`tasteFor` in `site/day.js`). A show that's
+not for you stays in its line but is never picked. The message after a thumb offers the second step,
+**Save it too** or **Hide it too**; a lit thumb offers them again. Saved (`star` in the data) keeps that
+date in Saved and your calendar feed, emails you if it changes, and can't be hidden; saving or going
+also counts as a like. Swiping a row left still hides it at once. Somewhere → Hidden lists every
+thumb, to take back.
+
 Saved to your account, not the browser. On this computer they're in
 `.data/flags.json`, with a copy from each of the last 14 days it changed in
 `.data/backups/` (used automatically if the file is ever damaged). On AWS they're

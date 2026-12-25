@@ -26,6 +26,7 @@ button { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 /* One arrow everywhere: beside a heading that folds, or after a button that opens a menu. */
 .fold-head::before, .part-fold::before, .day-fold::before, .block-fold::before, .hood-toggle::before,
+.tuck-line::before, .film-line::before,
 .coverage-box summary::before, .pick-dates summary::before,
 .filter::after, #pickDates::after, .tag.can-change::after, .opens-menu::after {
   content: ""; display: inline-block; flex: none; width: 12px; height: 12px; background: currentColor;
@@ -39,6 +40,7 @@ button { font: inherit; color: inherit; }
 .coverage-box summary::-webkit-details-marker, .pick-dates summary::-webkit-details-marker { display: none; }
 .fold-head[aria-expanded="false"]::before, .part-fold[aria-expanded="false"]::before, .day-fold[aria-expanded="false"]::before,
 .block-fold[aria-expanded="false"]::before, .hood-toggle[aria-expanded="false"]::before,
+.tuck-line[aria-expanded="false"]::before, .film-line[aria-expanded="false"]::before,
 .coverage-box:not([open]) > summary::before, .pick-dates:not([open]) > summary::before { transform: rotate(-90deg); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -210,6 +212,7 @@ main { max-width: var(--page); margin: 0 auto; padding: 0 16px 48px; }
 .showing { display: flex; flex-wrap: wrap; column-gap: 8px; }
 .showing-times { font-weight: 600; font-variant-numeric: tabular-nums; }
 .showing-place { color: var(--muted); }
+.what > .showing-place { font-size: 13px; }
 .what { min-width: 0; }
 .title {
   font-weight: 650; font-size: 15px; line-height: 1.25;
@@ -241,6 +244,7 @@ main { max-width: var(--page); margin: 0 auto; padding: 0 16px 48px; }
 .badge { font-weight: 700; font-size: 13px; }
 .going-badge { color: var(--accent); }
 .fav-badge { color: var(--love); }
+.saved-badge { color: var(--star); }
 .new-badge { color: var(--accent); text-transform: uppercase; font-size: 11px; letter-spacing: 0.04em; }
 .about-line { margin-top: 3px; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-panel .about-line { display: none; }
@@ -253,6 +257,13 @@ main { max-width: var(--page); margin: 0 auto; padding: 0 16px 48px; }
 .icon:hover { background: var(--chip); color: var(--ink); }
 .icon.on { color: var(--star); }
 .row-buttons { display: flex; flex-direction: column; margin-top: -6px; }
+.thumb svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.dislike svg { rotate: 180deg; }
+.icon.like.on, .action.like.on { color: var(--accent); }
+.icon.dislike.on, .action.dislike.on { color: var(--bad); border-color: var(--bad); background-color: transparent; }
+.thumb.on svg { fill: color-mix(in srgb, currentColor 25%, transparent); }
+.action.thumb { display: inline-grid; place-items: center; }
+@media (max-width: 759px) { .icon.thumb { width: 44px; height: 40px; } }
 .hide-row { height: 32px; font-size: 13px; opacity: 0.6; }
 .hide-row:hover, .hide-row:focus-visible { opacity: 1; }
 /* Swiping a row left uncovers "Hide", which rides along beside it. */
@@ -271,8 +282,9 @@ main { max-width: var(--page); margin: 0 auto; padding: 0 16px 48px; }
   border: 1px solid color-mix(in srgb, var(--cat, #888) 50%, transparent);
   border-radius: 999px; padding: 1px 8px; line-height: 1.5; white-space: nowrap;
 }
-.glyph { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: var(--cat, currentColor); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.tag .glyph { stroke: color-mix(in srgb, var(--cat, #888) 80%, var(--ink)); }
+/* Mixed with the text color, which is dark or light with the theme, so thin lines and
+   small words in a category's color can be read in both. */
+.glyph { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: color-mix(in srgb, var(--cat, currentColor) 80%, var(--ink)); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .pick .glyph { width: 18px; height: 18px; margin-right: -3px; }
 /* In the list's narrow column a long name takes two lines. */
 .cat-col .tag { white-space: normal; line-height: 1.2; padding: 3px 0; border: 0; background: none; color: color-mix(in srgb, var(--cat, #888) 75%, var(--ink)); }
@@ -671,15 +683,56 @@ body:not(.admin) .admin-only { display: none !important; }
   .wide-word { display: none; } .cap { display: inline-block; } .cap::first-letter { text-transform: uppercase; }
   .ranges > button { flex: 1 1 0; font-size: 14px; }
 }
-.part-head { margin: 10px 0 2px; font-size: 14px; }
+.part-head { display: flex; align-items: baseline; gap: 7px; margin: 10px 0 2px; font-size: 15px; }
 .part-fold { display: flex; align-items: center; gap: 7px; width: 100%; padding: 6px 0; border: 0; background: none; font: inherit; font-weight: 700; text-align: left; cursor: pointer; color: color-mix(in srgb, var(--cat, var(--muted)) 75%, var(--ink)); }
 .part-fold:hover .part-name { text-decoration: underline; }
 .part-count { color: var(--muted); font-size: 13px; font-weight: 500; }
 .day + .day { margin-top: 26px; }
-.part-more { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 10px 4px 10px 12px; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
-.part-more strong { flex: none; font-weight: 600; color: color-mix(in srgb, var(--cat, var(--muted)) 75%, var(--ink)); }
-.part-more:hover strong { text-decoration: underline; }
-.part-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
+/* A closed line of a day (Trivia, More comedy…): its name, what's in it and how many. */
+.tuck-head, .film-head { margin: 0; font-size: inherit; }
+.tuck, .film { border-bottom: 1px solid var(--line); }
+.tuck-line, .film-line { display: flex; align-items: center; gap: 4px 8px; width: 100%; min-height: 44px; padding: 11px 6px 11px 0; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 400; text-align: left; cursor: pointer; }
+.tuck-line::before, .film-line::before { color: var(--muted); }
+.tuck-line:focus-visible, .film-line:focus-visible, .small-main:focus-visible { outline-offset: -2px; border-radius: 6px; }
+.tuck-line .glyph { width: 18px; height: 18px; margin-right: -2px; }
+.tuck-name { flex: none; font-weight: 650; color: color-mix(in srgb, var(--cat, var(--muted)) 75%, var(--ink)); }
+.tuck-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
+.tuck-line[aria-expanded="true"] > .tuck-words { visibility: hidden; }
+.tuck-line .part-count { margin-left: auto; }
+.tuck-line:hover .tuck-name, .film-line:hover .film-name { text-decoration: underline; }
+.tuck-body { padding: 0 0 8px 14px; }
+.tuck-body > :last-child { border-bottom: 0; }
+/* The movies: a heading for each kind, a line for each film, then its theaters. */
+.film-kind { margin: 12px 0 2px; font-size: 13px; color: var(--muted); }
+.film-head { display: flex; align-items: center; gap: 4px; }
+.film-head .row-buttons { flex: none; flex-direction: row; margin: 0; }
+.film-line { display: grid; grid-template-columns: 11px minmax(0, 1fr); gap: 0 8px; flex: 1; min-width: 0; padding: 7px 0; }
+.film-name { font-weight: 600; }
+.film-words { grid-column: 2; color: var(--muted); font-size: 13px; }
+.film-one { padding-left: 19px; border-bottom: 1px solid var(--line); }
+.film-one .small-place { display: block; }
+.film-body { padding: 0 0 8px 19px; }
+.small-row { display: flex; align-items: center; gap: 4px; }
+.small-main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; min-height: 36px; padding: 6px 0; border: 0; background: none; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.small-row:hover { background: color-mix(in srgb, var(--chip) 60%, transparent); }
+.small-time { flex: 0 0 66px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.small-what { min-width: 0; }
+.small-what strong { font-weight: 600; }
+.small-row .row-buttons { flex: none; margin: 0; }
+.small-row.hidden-event { opacity: 0.45; }
+.tuck-more { min-height: 40px; padding: 6px 0; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: color-mix(in srgb, var(--cat, var(--muted)) 75%, var(--ink)); cursor: pointer; }
+.tuck-more:hover { text-decoration: underline; }
+.small-place { color: var(--muted); font-size: 13px; }
+.small-times { display: block; font-size: 13px; font-variant-numeric: tabular-nums; }
+@media (max-width: 759px) {
+  .tuck-line { flex-wrap: wrap; }
+  .tuck-name { flex: 1; }
+  .tuck-words { order: 1; flex: 1 0 100%; padding-left: 20px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .tuck-line[aria-expanded="true"] > .tuck-words { display: none; }
+  .tuck-body { padding-left: 8px; }
+  .small-main, .small-row .icon, .tuck-more { min-height: 44px; }
+  .small-row .row-buttons { flex-direction: row; }
+}
 .search-note { margin: 4px 0 10px; font-size: 14px; }
 .range-note { margin: 22px 0; text-align: center; color: var(--muted); font-size: 14px; }
 
@@ -780,7 +833,7 @@ body:not(.admin) .admin-only { display: none !important; }
 .day-body[hidden] { display: none; }
 @media (max-width: 480px) { main, .masthead, .top { padding-left: 12px; padding-right: 12px; } .day-head:has(.day-fold) + .day-body { padding-left: 10px; padding-right: 8px; } }
 .day-part + .day-part { margin-top: 16px; }
-.day-part > div > :last-child { border-bottom: 0; }
+.day-part > .row:last-child, .day-part > .tuck:last-child, .day-hidden > div > :last-child { border-bottom: 0; }
 
 /* ------------------------------------------------------------ first visit */
 .welcome p { margin: 0 0 14px; line-height: 1.45; }
@@ -864,6 +917,15 @@ body.guest .welcome li.mine-only { display: none; }
 .only-chip[aria-pressed="true"] { border-color: var(--cat); background: color-mix(in srgb, var(--cat) 22%, var(--card)); font-weight: 650; }
 .only-chip[aria-pressed="true"]::after { content: "♥"; color: var(--love); }
 .only-facts { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+
+/* How much of a category each day opens with: Less, Balanced, More. */
+.balance-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; margin: 12px 0 4px; font-size: 14px; }
+[data-theme="dark"] .balance-seg button.on { box-shadow: inset 0 0 0 1px var(--muted); }
+.balance-box { margin-top: 14px; }
+.balance-row { flex-wrap: wrap; justify-content: space-between; padding: 8px 0; }
+.balance-row .choice-name { display: inline-flex; align-items: center; gap: 6px; }
+[data-balance="head"]:focus:not(:focus-visible) { outline: 0; }
+@media (max-width: 759px) { .balance-seg button { min-width: 64px; min-height: 44px; } }
 
 /* Four ways to sort: on phones the label goes above, so they fit in one row. */
 @media (max-width: 480px) {

@@ -1,6 +1,8 @@
 import os
+import re
 import unittest
 from datetime import datetime, timezone
+from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
@@ -43,6 +45,38 @@ class CategoryTest(unittest.TestCase):
     def test_groups(self):
         from social_calendar.collect import category_list
         self.assertEqual([c["group"] for c in category_list(self.config).values()], ["Play"] * 2 + ["Listen"] * 2 + ["Watch"] * 3 + ["Explore"] * 2)
+
+    def test_category_colors(self):
+        from social_calendar.collect import category_list
+        found = category_list({"category_groups": {"Listen": "#111111"}, "categories": {
+            "comedy": {"name": "Comedy", "group": "Listen", "color": "#222222"},
+            "music": {"name": "Live Music", "group": "Listen"},
+            "stray": {"name": "Stray"}}})
+        self.assertEqual({k: (c["color"], c["group_color"]) for k, c in found.items()}, {
+            "comedy": ("#222222", "#111111"), "music": ("#111111", "#111111"), "stray": ("#8a8f98", "#8a8f98")})
+
+    def test_every_color_is_its_own_and_readable(self):
+        from social_calendar.collect import category_list
+        rgb = lambda c: [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        light = lambda c: sum(w * (x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4) for w, x in zip((0.2126, 0.7152, 0.0722), c))
+        contrast = lambda a, b: (max(light(a), light(b)) + 0.05) / (min(light(a), light(b)) + 0.05)
+        css = (Path(__file__).parent.parent / "site" / "style.css").read_text()
+        themes = []
+        for start in (":root {", ':root[data-theme="dark"] {'):
+            block = css.split(start, 1)[1].split("}", 1)[0]
+            themes.append({n: rgb(re.search(rf"--{n}: (#[0-9a-f]{{6}});", block)[1]) for n in ("bg", "card", "chip", "ink")})
+        colors = {k: c["color"] for k, c in category_list(self.config).items()}
+        self.assertEqual(len(set(colors.values())), len(colors))
+        for key, color in colors.items():
+            self.assertRegex(color, r"^#[0-9a-f]{6}$", key)
+            self.assertIn("color", self.config["categories"][key])
+            for theme in themes:
+                # Words are three quarters the category's color and a quarter the text's (style.css).
+                words = [0.75 * a + 0.25 * b for a, b in zip(rgb(color), theme["ink"])]
+                for behind in ("bg", "card", "chip"):
+                    self.assertGreaterEqual(contrast(words, theme[behind]), 4.5, f"{key} words on {behind}")
+                for behind in ("bg", "card"):
+                    self.assertGreaterEqual(contrast(rgb(color), theme[behind]), 3, f"{key} bar on {behind}")
 
     def test_override(self):
         self.check("other", "The Jokers of Magic", "comedy comedy comedy")

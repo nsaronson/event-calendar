@@ -1,7 +1,8 @@
-"""My stars, hides and "going" marks, one item per (user, event).
+"""My saves (`star`), hides, "going" marks, likes and dislikes, one item per (user, event).
 
 When an event is marked "going", a copy of its details is kept on the flag, so
-the "been to" history survives after the event itself expires.
+the "been to" history survives after the event itself expires. Whatever says something
+about taste keeps the show, venue and category (`about`) for the same reason.
 """
 from __future__ import annotations
 
@@ -16,7 +17,8 @@ from pathlib import Path
 
 KEYS = ("user", "event_id", "rev")  # DynamoDB bookkeeping, not part of a flag
 LOCAL = Path(__file__).resolve().parent.parent / ".data" / "flags.json"
-FIELDS = ("star", "hide", "going")
+FIELDS = ("star", "hide", "going", "like", "dislike")
+OPPOSITE = {"like": "dislike", "dislike": "like"}  # one or neither
 SNAPSHOT = ("title", "start", "end", "all_day", "venue", "category_name", "url")
 
 
@@ -193,11 +195,17 @@ def updated(current: dict | None, change: dict, event: dict | None) -> dict | No
     for field in FIELDS:
         if field in change:
             flag[field] = bool(change[field])
+            if flag[field] and field in OPPOSITE:
+                flag[OPPOSITE[field]] = False
     if "note" in change:
         flag["note"] = str(change["note"])[:500]
     if flag.get("going") and event:
         flag["event"] = {k: event.get(k) for k in SNAPSHOT}
     if not flag.get("going"):
         flag.pop("event", None)
+    if not any(flag.get(field) for field in ("star", "going", "like", "dislike")):
+        flag.pop("about", None)
+    elif event:
+        flag["about"] = {k: event.get(k) or "" for k in ("title", "venue", "category")}
     flag = {k: v for k, v in flag.items() if v}
     return flag or None
