@@ -1528,7 +1528,8 @@ function tasteSignals(only = false) {
   });
 }
 
-function row(group, more) {
+// `brief`: a film at several theaters says how many; the movies list has the rest.
+function row(group, more, { brief = false } = {}) {
   const e = group[0], lines = theaterLines(group), shared = lines.length > 1;
   const flags = group.map((x) => state.flags[x.id] || {});
   const going = flags.some((f) => f.going);
@@ -1589,7 +1590,8 @@ function row(group, more) {
   if ((hidden || undoing) && hiddenWith(e)) sub.append(el("span", "badge why-hidden", hiddenWith(e)));
   if (e.status === "gone") sub.append(el("span", "badge", "no longer listed"));
   what.append(sub);
-  if (shared) {
+  if (shared && brief) what.append(el("div", "showing-place", countText(new Set(group.map(venueName)).size, "theater")));
+  else if (shared) {
     const list = el("div", "showings");
     for (const line of lines) {
       const at = el("div", "showing"), miles = distance(line[0]);
@@ -1721,7 +1723,7 @@ function pickedDay(day, shows) {
   for (const [name, list] of parts) {
     const box = el("section", "day-part"), weeknight = weekday(day) >= 1 && weekday(day) <= 4;
     const body = el("div");
-    body.append(...list.map(({ facts, group }) => row(leadFirst(group, facts.event))));
+    body.append(...list.map(({ facts, group }) => row(leadFirst(group, facts.event), undefined, { brief: folds.has("film") })));
     box.append(partHead(`${day}|${name}`, name === "Evening" && weeknight && day === today() ? "Tonight" : name, list.length, body), body);
     content.push(box);
   }

@@ -212,6 +212,7 @@ main { max-width: var(--page); margin: 0 auto; padding: 0 16px 48px; }
 .showing { display: flex; flex-wrap: wrap; column-gap: 8px; }
 .showing-times { font-weight: 600; font-variant-numeric: tabular-nums; }
 .showing-place { color: var(--muted); }
+.what > .showing-place { font-size: 13px; }
 .what { min-width: 0; }
 .title {
   font-weight: 650; font-size: 15px; line-height: 1.25;
