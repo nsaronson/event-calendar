@@ -65,8 +65,9 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
 - **Which events come first** (`site/picks.js`): `pickDay` chooses a short, varied set for each part
   of a day and leaves the rest to be folded. Rare things score highest (one date, a run opening or
   closing, a film at few theaters), and each one chosen lowers the score of others in its category
-  or at its venue, and slightly of those starting around the same time. Weekly events stay folded, except comedy, where who's on isn't listed. The page
-  doesn't use it yet.
+  or at its venue, and slightly of those starting around the same time. Weekly
+  events stay folded, except comedy, where who's on isn't listed. A library's own classes and
+  clubs only fill a place nothing else could. The page doesn't use it yet.
 - **Map** (All → Map): the events your filters leave, one marker per place, with the
   places listed beside it. It follows the same dates. The background
   comes from [OpenFreeMap](https://openfreemap.org) (free, no key, OpenStreetMap data) and

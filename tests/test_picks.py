@@ -121,6 +121,38 @@ class PicksTest(unittest.TestCase):
         self.assertNotIn("Book club", pick([row("Book club", "community"), *others], SATURDAY)[0]["Evening"])
         self.assertIn("Book club", pick([row("Book club", "community"), *others[:3]], SATURDAY)[0]["Evening"])
 
+    def test_library_programs_rank_lowest(self):
+        knitting = row("Knitting 101", "community", 10, library=True)
+        others = [row("Matinee", "theater", 14, dates=20), row("Band", "music", 14), row("Comic", "comedy", 14), row("Small film", "film", 14, dates=9)]
+        self.assertEqual(pick([knitting, *others], SATURDAY)[1], ["Knitting 101"])
+        self.assertIn("Knitting 101", pick([{**knitting, "library": False}, *others], SATURDAY)[0]["Daytime"])
+        # With a place to spare it gets in, but not a second one, or one that's on a lot.
+        spare = [knitting, row("Sewing 101", "community", 11, library=True), *others[:2]]
+        self.assertEqual(pick(spare, SATURDAY), ({"Daytime": ["Knitting 101", "Band", "Matinee"]}, ["Sewing 101"]))
+        self.assertEqual(pick([{**knitting, "dates": 4}], SATURDAY)[0], {})
+        self.assertEqual(pick([{**knitting, "pinned": True}, *others], SATURDAY)[0]["Daytime"][0], "Knitting 101")
+
+    def test_a_library_class_only_fills_an_empty_place(self):
+        # Sat, Dec 26, 2026: films at two theaters, one play opening and others mid-run.
+        knitting = row("Knitting 101", "community", 10, library=True)
+        films = [row("Ray Gunn", "film", 12, dates=2), *[row(t, "film", at, dates=2, venue="Brattle") for t, at in (("Spirited Away", 13.75), ("Sleeping Beauty", 16.5))]]
+        opening, midrun = row("Oh, Mary!", "theater", 16, dates=7, edge="opening"), row("Nutcracker", "theater", 13.5, dates=6)
+        for day in ([*films, opening], [*films[:2], opening, midrun], [*films, opening, midrun]):  # a third film, a second play, both
+            self.assertIn("Knitting 101", pick([knitting, *day], SATURDAY)[1])
+            self.assertEqual(self.sizes([knitting, *day], SATURDAY), {"Daytime": 4})
+        self.assertEqual(self.sizes([knitting, *films], SATURDAY), {"Daytime": 4})  # nothing else could
+        self.assertEqual(pick([knitting], SATURDAY)[0], {"Daytime": ["Knitting 101"]})
+        # Even at the same time as everything else.
+        self.assertIn("Knitting 101", pick([{**r, "minutes": 720} for r in (knitting, *films[:2])], SATURDAY)[0]["Daytime"])
+
+    def test_only_a_librarys_own_community_events(self):
+        # A bookstore's talk held at a library, and a library's film, rank as usual.
+        talk = row("Author talk", "community", venue="Cambridge Main Library")
+        club = row("Book club", "community", 18, venue="Cambridge Main Library", library=True)
+        crowd = [r for c in ("music", "comedy", "sports") for r in several(2, c)] + [row("Play", "theater")]
+        self.assertEqual(pick([talk, club, *crowd])[1], ["Book club"])
+        self.assertEqual(pick([row("Library film", "film", library=True), *several(3, "film", 18, dates=3)])[1], ["film 18 2"])
+
     def test_most_of_one_category(self):
         rows = several(9)
         self.assertEqual(self.sizes(rows), {"Evening": 3})

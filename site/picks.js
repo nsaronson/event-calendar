@@ -33,7 +33,9 @@ function rarity(row, weekend) {
   // Who's on isn't listed, so any night of comedy could be a good one. A visiting act still beats a house show.
   if (category === "comedy") return few ? 3 : 2.4;
   if (row.weekly || category === "trivia") return 0;
-  if (category === "community") return few ? 1.6 : 0; // there are a lot of them, so not just for being different
+  // There are a lot of these, so not just for being different. A library's classes and
+  // clubs only take a place nothing else could: just enough to clear PICK_SAME_TIME.
+  if (category === "community") return !few ? 0 : row.library ? 0.1 : 1.6;
   const film = category === "film", small = film && !row.chain ? 0.5 : 0;
   if (film && row.screens >= 3) return 0; // playing all over town
   // Theaters list a film's dates a week or two at a time, so the last one listed isn't the end of its run.
@@ -47,9 +49,10 @@ function rarity(row, weekend) {
 // A day's rows as `{ parts: [{ name, rows }], rest: [rows] }`, each row in one of them.
 // `weekday`: 0 is Sunday. `more`, `less`: Sets of category keys. `savedVenues`: a Set of
 // venue names. A row is `{ category, title, venue, minutes, dates, edge, screens, chain,
-// weekly, pinned }`: `minutes` after midnight, null if no time is given; `dates`, how many
+// weekly, pinned, library }`: `minutes` after midnight, null if no time is given; `dates`, how many
 // the venue lists; `edge`, "opening" or "closing" at either end of a longer run; `screens`,
-// how many theaters have the film; `chain`, at a big chain's; `pinned`, always shown.
+// how many theaters have the film; `chain`, at a big chain's; `pinned`, always shown;
+// `library` (may be left out), from a library's own calendar, not just held at one.
 function pickDay(rows, { weekday, more = new Set(), less = new Set(), savedVenues = new Set() }) {
   const weekend = weekday === 0 || weekday === 6;
   const parts = PICK_PARTS[weekend ? "weekend" : weekday === 5 ? "friday" : "weeknight"];
