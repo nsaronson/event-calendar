@@ -49,10 +49,14 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
 ## What the site does for you
 - **Opens on Upcoming, the next 14 days.** The row at the top of All is the one place to
   choose dates: Upcoming, Tonight (from 5 PM), This weekend, Later, or Pick dates
-  (tomorrow, weeknights, a from/to range and so on). Each day is split into
-  Play, Listen, Watch and Explore. Each starts with two events (one-off shows before films,
-  trivia and weekly nights) and a "Show more" line; its heading closes it entirely. Goofs and
-  anything you've starred, favorited or are going to always show. Later puts one-off shows first
+  (tomorrow, weeknights, a from/to range and so on). Each day opens with a few
+  picked events in time order (Daytime, Evening and Late at weekends; from 5 PM on weekdays).
+  Above them are closed lines for Trivia and what's on every week; below, one for each kind of
+  everything else, the movies (each film, then its theaters and times) and events with no time
+  listed. Goofs and anything you've starred, favorited or are going to always show; trivia
+  you've starred is named first on its line. A day's events are chosen once and stay put while
+  the page is open, so a star never moves anything. Searching or picking a category lists
+  everything in time order instead. Later puts one-off shows first
   and leaves weekly events out until you ask. A search that finds nothing in these dates
   says how many matches there are on others.
 - **Search** (`site/search.js`) goes by word: each word typed must begin a word in the title,
@@ -67,7 +71,8 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
   closing, a film at few theaters), and each one chosen lowers the score of others in its category
   or at its venue, and slightly of those starting around the same time. Weekly
   events stay folded, except comedy, where who's on isn't listed. A library's own classes and
-  clubs only fill a place nothing else could. The page doesn't use it yet.
+  clubs only fill a place nothing else could. `site/day.js` turns a
+  day's shows into the rows it asks for and says which line each of the rest goes in.
 - **Map** (All → Map): the events your filters leave, one marker per place, with the
   places listed beside it. It follows the same dates. The background
   comes from [OpenFreeMap](https://openfreemap.org) (free, no key, OpenStreetMap data) and
@@ -105,7 +110,7 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
 - **Only from favorites** (Somewhere → Hidden, or an event's Hide menu): pick a
   category, such as Trivia, to see it only from venues and shows you've favorited.
 - **Hidden, by day**: in Do Smth each day ends with a closed Hidden part holding what
-  you've hidden that day, grouped as usual. Unhiding offers Undo, and says if
+  you've hidden that day, in time order. Unhiding offers Undo, and says if
   something else (its venue, say) still hides the event.
 - **Added by hand** (in the Dashboard): weekly events, including the ones
   typed into `config.toml`, can be added, edited, removed and put back. An event's

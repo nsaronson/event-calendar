@@ -26,6 +26,7 @@ button { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 /* One arrow everywhere: beside a heading that folds, or after a button that opens a menu. */
 .fold-head::before, .part-fold::before, .day-fold::before, .block-fold::before, .hood-toggle::before,
+.tuck-line::before, .film-line::after,
 .coverage-box summary::before, .pick-dates summary::before,
 .filter::after, #pickDates::after, .tag.can-change::after, .opens-menu::after {
   content: ""; display: inline-block; flex: none; width: 12px; height: 12px; background: currentColor;
@@ -39,6 +40,7 @@ button { font: inherit; color: inherit; }
 .coverage-box summary::-webkit-details-marker, .pick-dates summary::-webkit-details-marker { display: none; }
 .fold-head[aria-expanded="false"]::before, .part-fold[aria-expanded="false"]::before, .day-fold[aria-expanded="false"]::before,
 .block-fold[aria-expanded="false"]::before, .hood-toggle[aria-expanded="false"]::before,
+.tuck-line[aria-expanded="false"]::before, .film-line[aria-expanded="false"]::after,
 .coverage-box:not([open]) > summary::before, .pick-dates:not([open]) > summary::before { transform: rotate(-90deg); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -671,15 +673,53 @@ body:not(.admin) .admin-only { display: none !important; }
   .wide-word { display: none; } .cap { display: inline-block; } .cap::first-letter { text-transform: uppercase; }
   .ranges > button { flex: 1 1 0; font-size: 14px; }
 }
-.part-head { margin: 10px 0 2px; font-size: 14px; }
+.part-head { display: flex; align-items: baseline; gap: 7px; margin: 10px 0 2px; font-size: 15px; }
 .part-fold { display: flex; align-items: center; gap: 7px; width: 100%; padding: 6px 0; border: 0; background: none; font: inherit; font-weight: 700; text-align: left; cursor: pointer; color: color-mix(in srgb, var(--cat, var(--muted)) 75%, var(--ink)); }
 .part-fold:hover .part-name { text-decoration: underline; }
 .part-count { color: var(--muted); font-size: 13px; font-weight: 500; }
 .day + .day { margin-top: 26px; }
-.part-more { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 10px 4px 10px 12px; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
-.part-more strong { flex: none; font-weight: 600; color: color-mix(in srgb, var(--cat, var(--muted)) 75%, var(--ink)); }
-.part-more:hover strong { text-decoration: underline; }
-.part-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
+/* A closed line of a day (Trivia, More comedy…): its name, what's in it and how many. */
+.tuck-head, .film-head { margin: 0; font-size: inherit; }
+.tuck, .film { border-bottom: 1px solid var(--line); }
+.tuck-line, .film-line { display: flex; align-items: center; gap: 4px 8px; width: 100%; min-height: 44px; padding: 11px 6px 11px 0; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 400; text-align: left; cursor: pointer; }
+.tuck-line::before, .film-line::after { color: var(--muted); }
+.tuck-line:focus-visible, .film-line:focus-visible, .small-main:focus-visible { outline-offset: -2px; border-radius: 6px; }
+.tuck-line .glyph { width: 18px; height: 18px; margin-right: -2px; }
+.tuck-name { flex: none; font-weight: 650; color: color-mix(in srgb, var(--cat, var(--muted)) 75%, var(--ink)); }
+.tuck-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
+.tuck-line[aria-expanded="true"] > .tuck-words, .film-line[aria-expanded="true"] > .film-words { visibility: hidden; }
+.tuck-line .part-count { margin-left: auto; }
+.tuck-line:hover .tuck-name, .film-line:hover .film-name { text-decoration: underline; }
+.tuck-body { padding: 0 0 8px 14px; }
+.tuck-body > :last-child { border-bottom: 0; }
+/* The movies: a heading for each kind, a line for each film, then its theaters. */
+.film-kind { margin: 12px 0 2px; font-size: 13px; color: var(--muted); }
+.film-line { padding-right: 0; }
+.film-name { flex: 1 1 auto; min-width: 0; font-weight: 600; }
+.film-words { flex: 0 1 auto; color: var(--muted); font-size: 13px; text-align: right; }
+.film-body { padding: 0 0 8px 12px; }
+.small-row { display: flex; align-items: center; gap: 4px; }
+.small-main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; min-height: 36px; padding: 6px 0; border: 0; background: none; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.small-row:hover { background: color-mix(in srgb, var(--chip) 60%, transparent); }
+.small-time { flex: 0 0 66px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.small-what { min-width: 0; }
+.small-what strong { font-weight: 600; }
+.small-row .row-buttons { flex: none; margin: 0; }
+.small-row.hidden-event { opacity: 0.45; }
+.tuck-more { min-height: 40px; padding: 6px 0; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: color-mix(in srgb, var(--cat, var(--muted)) 75%, var(--ink)); cursor: pointer; }
+.tuck-more:hover { text-decoration: underline; }
+.small-place { color: var(--muted); font-size: 13px; }
+.small-times { display: block; font-size: 13px; font-variant-numeric: tabular-nums; }
+@media (max-width: 759px) {
+  .tuck-line { flex-wrap: wrap; }
+  .tuck-name { flex: 1; }
+  .tuck-words { order: 1; flex: 1 0 100%; padding-left: 20px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .tuck-line[aria-expanded="true"] > .tuck-words { display: none; }
+  .tuck-body { padding-left: 8px; }
+  .small-main, .small-row .star, .tuck-more { min-height: 44px; }
+  .small-row .star { width: 44px; }
+  .small-row .hide-row { display: none; } /* no room: Hide is in its details */
+}
 .search-note { margin: 4px 0 10px; font-size: 14px; }
 .range-note { margin: 22px 0; text-align: center; color: var(--muted); font-size: 14px; }
 
@@ -780,7 +820,7 @@ body:not(.admin) .admin-only { display: none !important; }
 .day-body[hidden] { display: none; }
 @media (max-width: 480px) { main, .masthead, .top { padding-left: 12px; padding-right: 12px; } .day-head:has(.day-fold) + .day-body { padding-left: 10px; padding-right: 8px; } }
 .day-part + .day-part { margin-top: 16px; }
-.day-part > div > :last-child { border-bottom: 0; }
+.day-part > .row:last-child, .day-part > .tuck:last-child, .day-hidden > div > :last-child { border-bottom: 0; }
 
 /* ------------------------------------------------------------ first visit */
 .welcome p { margin: 0 0 14px; line-height: 1.45; }
