@@ -149,11 +149,10 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
   neighborhood maps; the Census town elsewhere). Fix an odd one in
   `config.toml` under `[neighborhoods]`. Rebuild the maps rarely with
   `scripts/build_areas.py`.
-- **Star and hide from the list**: ☆ and ✕ on each row, or swipe a row left to hide
-  it. The message that follows has Undo, and "Hide every date" for repeating events.
+- **Hide from the list**: swipe a row left, or click its ✕, to hide it for that day. The message that follows has Undo, and "Hide every date" for repeating events.
   For a film it's "Hide at all theaters": every theater, date and format, including ones
   added later. Undo that in Somewhere → Hidden, under Films.
-  Starred and Going events can't be hidden, and stay when their venue, series or film is.
+  Saved and Going events can't be hidden, and stay when their venue, series or film is.
 - **Favorites**: open an event → Favorite for its show or venue, or ♡ a venue
   under Somewhere. They're listed in Saved, and under Somewhere to remove.
 - **Stays signed in** for 30 days after one Google sign-in. Profile menu → Sign out.
@@ -179,7 +178,8 @@ that show, some for its venue, a little for its category (`tasteFor` in `site/da
 not for you stays in its line but is never picked. The message after a thumb offers the second step,
 **Save it too** or **Hide it too**; a lit thumb offers them again. Saved (`star` in the data) keeps that
 date in Saved and your calendar feed, emails you if it changes, and can't be hidden; saving or going
-also counts as a like. Swiping a row left still hides it at once. Somewhere → Hidden lists every
+also counts as a like. To just tidy up, swipe a row left, or click the ✕ that shows when
+you point at it: that hides every time that day, for a film at every theater, and doesn't count as a dislike. Somewhere → Hidden lists every
 thumb, to take back.
 
 Saved to your account, not the browser. On this computer they're in
