@@ -150,6 +150,26 @@ class DuplicateTest(unittest.TestCase):
         for done in (whole, streamed):
             self.assertEqual([[e.uid for e in r.events] for r in done], [[], ["2", "4"], ["5"]])
 
+    def test_neighbors_with_different_names_are_different_places(self):
+        when = datetime(2027, 1, 12, 19, tzinfo=TZ)
+
+        def open_mics():
+            return [SourceResult("passim", [Event("passim", "1", "Open Mic", when, "Club Passim, 47 Palmer St, Cambridge, MA", "u", geo=(42.37428, -71.12005))]),
+                    SourceResult("comedy", [Event("comedy", "2", "Free Comedy Open-Mic", when, "The Comedy Studio, 5 John F. Kennedy St, Cambridge, MA", "u", geo=(42.37334, -71.11964))])]
+
+        self.assertEqual(merge_duplicates(open_mics(), {"sources": {}}), 0)
+        for order in (1, -1):  # sources finish in any order
+            dedupe = Deduper()
+            self.assertEqual([dedupe.add(r) for r in open_mics()[::order]], [0, 0])
+
+    def test_one_place_under_two_names(self):
+        day, spot = datetime(2027, 1, 9, 9, 30, tzinfo=TZ), (42.39100, -71.10500)
+        for here, there in (("Arts at the Armory, 191 Highland Ave", spot), ("191 Highland Avenue", spot)), \
+                           (("Remnant Brewing, 2 Bow Market Way", spot), ("Remnant Brewing Satellite", (42.39190, -71.10500))):
+            rows = [SourceResult(str(i), [Event(str(i), "1", "Winter Farmers Market", day, venue, "u", geo=geo)])
+                    for i, (venue, geo) in enumerate((here, there))]
+            self.assertEqual(merge_duplicates(rows, {"sources": {}}), 1)
+
     def test_different_shows_same_time_kept(self):
         when = datetime(2027, 1, 12, 20, tzinfo=TZ)
         a = Event("a", "1", "Leah Rudick", when, "Laugh Boston", "u")

@@ -167,11 +167,14 @@ def words(text: str) -> set[str]:
 
 
 def same_place(a: Event, b: Event) -> bool:
+    """Close by isn't enough: Club Passim and the Comedy Studio are 350 feet apart,
+    each with an open mic at 7. The names must share a word, or the address be the same."""
+    named_alike = bool(words(a.venue.split(",")[0]) & words(b.venue.split(",")[0]))
     if a.geo and b.geo:
         from .geo import miles
 
-        return miles(a.geo, b.geo) < 0.15
-    return words(a.venue.split(",")[0]) & words(b.venue.split(",")[0]) != set()
+        return miles(a.geo, b.geo) < (0.15 if named_alike else 0.001)
+    return named_alike
 
 
 def on_eventbrite(event: Event) -> bool:
