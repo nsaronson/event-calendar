@@ -1179,6 +1179,8 @@ function tagOf(key, name = categoryName(key), kind = "tag") {
   return tag;
 }
 const colorOf = (key) => state.categoryInfo[key]?.color || "#8a8f98";
+// Play, Listen, Watch or Explore's own color, from any category in it.
+const groupColorOf = (key) => state.categoryInfo[key]?.group_color || colorOf(key);
 
 const categoryName = (key) => state.categoryInfo[key]?.name || state.events.find((e) => e.category === key)?.category_name || key;
 
@@ -1284,7 +1286,7 @@ function buildCategories() {
     box.append(...keys.map((key) => pickRow({ key, name: categoryName(key), color: colorOf(key),
       count: counts.get(key) || 0, on: state.categories.has(key), off: state.notCategories.has(key), within, glyphFor: key })));
     if (!name) return [box];
-    const head = pickRow({ key: `group|${name}`, name, color: colorOf(keys[0]), count: keys.reduce((n, k) => n + (counts.get(k) || 0), 0),
+    const head = pickRow({ key: `group|${name}`, name, color: groupColorOf(keys[0]), count: keys.reduce((n, k) => n + (counts.get(k) || 0), 0),
       on: keys.every((k) => state.categories.has(k)), off: keys.every((k) => state.notCategories.has(k)),
       within: within && !keys.some((k) => state.notCategories.has(k)), some: keys.some((k) => state.categories.has(k) || state.notCategories.has(k)) });
     head.classList.add("pick-group");
