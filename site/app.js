@@ -1570,7 +1570,7 @@ function showing(e, day) {
     event: e, category: e.category, title: e.title, venue: venueName(e), minutes: e.all_day ? null : startMinutes(e), dates: dates.length,
     // Only a stage show's dates are a run: elsewhere the last one listed is just the last one listed so far.
     edge: e.category === "theater" ? edgeOf(dates, day, today()) : "",
-    screens: film ? new Set(filmListings(e).map(venueName)).size : 0, chain: isChain(e),
+    screens: film ? new Set(filmListings(e).map(venueName)).size : 0, chain: isChain(e), big: film && isBigRelease(e),
     weekly: e.category === "trivia" || (!["comedy", "film"].includes(e.category) && isWeekly(e)), // who's on differs, and films have their own line
     library: ["cambridge-library", "somerville-library"].includes(e.source),
     pinned: pickedOut(e) || e.source === "goofs",

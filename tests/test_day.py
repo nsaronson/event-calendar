@@ -15,7 +15,7 @@ def showing(title, category="music", at=19, **more):
     """One time of a show; `at` is the hour, or None."""
     return {"category": category, "title": title, "venue": f"{title}'s venue", "minutes": None if at is None else int(at * 60),
             "dates": 1, "edge": "", "screens": 1 if category == "film" else 0, "chain": False, "weekly": False, "library": False,
-            "pinned": False, **more}
+            "pinned": False, "big": False, **more}
 
 
 def run(script, code=CODE):
@@ -30,9 +30,9 @@ def lead(showings, weekday=TUESDAY):
     return run(f"return showRow({json.dumps(showings)}, {weekday});")
 
 
-def plan(shows, weekday=TUESDAY):
+def plan(shows, weekday=TUESDAY, less=()):
     """{key: part} for a dict of key: showings, in the order they're listed."""
-    found = run(f"return [...planDay(new Map({json.dumps(list(shows.items()))}), {{ weekday: {weekday} }})].map(([key, {{ part }}]) => [key, part]);")
+    found = run(f"return [...planDay(new Map({json.dumps(list(shows.items()))}), {{ weekday: {weekday}, less: new Set({json.dumps(list(less))}) }})].map(([key, {{ part }}]) => [key, part]);")
     return dict(found)
 
 
@@ -65,7 +65,28 @@ class DayTest(unittest.TestCase):
         self.assertCountEqual(found, shows)
         self.assertEqual(found["trivia"], "")  # starred or not, on its own line
         self.assertEqual(found["later"], "")
-        self.assertEqual(sum(part == "Evening" for part in found.values()), 3)  # no more than three alike
+        self.assertEqual(sum(part == "Evening" for part in found.values()), 4)  # three alike, and one more for a quiet day
+
+    def test_a_quiet_day_is_filled_to_four(self):
+        run_of = lambda title, category, at=19, **more: [showing(title, category, at, dates=20, **more)]
+        shows = {"trivia": run_of("Quiz", "trivia", weekly=True), "session": run_of("Session", "music", weekly=True), "sometime": run_of("Sometime", "music", None),
+                 "matinee": run_of("Matinee", "theater", 14), "ballet": run_of("Ballet", "theater"), "play": run_of("Play", "theater"),
+                 "indie": run_of("Indie", "film", 20, screens=2), "small": run_of("Small", "film", 21), "dune": run_of("Dune", "film", 18, big=True, screens=5)}
+        picked = lambda *args, **more: {key for key, part in plan(*args, **more).items() if part}
+        self.assertEqual(picked(shows), {"ballet", "play", "indie", "small"})
+        self.assertEqual(picked({k: v for k, v in shows.items() if k != "play"}), {"ballet", "indie", "small", "dune"})  # big releases last
+        self.assertEqual(picked(shows, less=["film"]), {"ballet", "play"})
+        self.assertEqual(picked({k: shows[k] for k in ("trivia", "session", "sometime", "matinee")}), set())
+        self.assertIn("matinee", picked(shows, weekday=SATURDAY))
+        # Only up to four, counting what's picked; more than that already is left alone.
+        bands = {f"b{n}": [showing(f"Band {n}", ("music", "comedy", "sports", "games")[n])] for n in range(4)}
+        self.assertEqual(picked({**shows, **bands}), set(bands))
+        self.assertEqual(len(picked({**shows, "b0": bands["b0"]})), 4)
+
+    def test_a_filled_day_is_still_in_time_order(self):
+        shows = {t: [showing(t, c, at, dates=20)] for t, c, at in [("late", "theater", 21.5), ("early", "film", 18), ("noon", "theater", 12)]}
+        shows["seven"] = [showing("seven", at=19)]
+        self.assertEqual(list(plan(shows, SATURDAY).items()), [("noon", "Daytime"), ("early", "Evening"), ("seven", "Evening"), ("late", "Late")])
 
     def test_folds(self):
         for row, wanted in [(showing("a", "trivia", None, weekly=True), "trivia"), (showing("b", weekly=True), "weekly"), (showing("c", "film", None), "time"),

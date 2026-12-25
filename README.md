@@ -73,6 +73,8 @@ list", which arrives in the Dashboard with the other notes. A person can have 20
   events stay folded, except comedy, where who's on isn't listed. A library's own classes and
   clubs only fill a place nothing else could. `site/day.js` turns a
   day's shows into the rows it asks for and says which line each of the rest goes in.
+  A day with fewer than four picked is filled up to four from the rest, big releases last;
+  what you've hidden is never used.
 - **Map** (All → Map): the events your filters leave, one marker per place, with the
   places listed beside it. It follows the same dates. The background
   comes from [OpenFreeMap](https://openfreemap.org) (free, no key, OpenStreetMap data) and
