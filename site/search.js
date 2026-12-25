@@ -146,6 +146,7 @@ function closeWord(index, word) {
 // The events matching a search, as {events: a Set, instead: "karaoke"}, with `instead`
 // what it looked for when a word was misspelled. null if nothing was typed.
 function searchEvents(events, query) {
+  if (!query.trim()) return null; // before the index: it's slow to build, and most visits never search
   const index = searchIndex(events);
   if (index.query !== query) { index.found = findEvents(index, query); index.query = query; }
   return index.found;
